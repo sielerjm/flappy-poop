@@ -4680,17 +4680,27 @@ tools/
 
 docs/                       Living specs kept with the code: save-code-spec.md (the
                             user code, fp1.<payload>.<sig>), finish-divider.svg.
-.claude/plans/              Pending build plans numbered in build order
-                            (NN-name.plan.md), indexed by ROADMAP.md (order,
-                            dependencies, open decisions). Local only: gitignored and
+.claude/plans/              Live build plans numbered in build order
+                            (NN-name.plan.md), indexed by ROADMAP.md (live rows only,
+                            order, dependencies, open decisions, plus an "Open items
+                            from archived plans" table). Local only: gitignored and
                             untracked since 12 Nov (plan 21, P1), because plans can
                             quote players; tests/privacy.test.js keeps it so. A new
                             plan takes the next free number and a ROADMAP row; when
                             Status is complete, move it into Archive/ and mark its row.
                             Each plan opens with a Progress (resume here) roadmap,
-                            updated and timestamped at every sub-task.
-.claude/plans/Archive/      Completed build plans (historical record + decision
-                            log). Don't edit archived plans.
+                            updated and timestamped at every sub-task. Also at the top
+                            level: ROADMAP-history-2026-11-25.md (rows of done plans,
+                            old banners and lists, moved verbatim), ADMIN.md (the
+                            chief-of-staff's ledger), and the tool folders 26-tools/
+                            and 30-tools/. Themes merged into one plan (50 versus, 51
+                            accessibility, 52 sound, 53 run modes and inspect) send
+                            their members to Archive/ unedited.
+.claude/plans/Archive/      Completed and merged-away plans (historical record +
+                            decision log), flat: entries are cited by path, never
+                            renamed. INDEX.md groups every entry by theme with why it
+                            is archived. Finished plans' NN-logs/ and NN-previews/
+                            folders live here too. Don't edit archived plans.
 .claude/skills/audit-repo/   The repo audit procedure as a Claude skill (/audit-repo):
                             SKILL.md (phases, hard rules), zones.md (which zone owns
                             which file: add new src/ files there), prompts.md,
