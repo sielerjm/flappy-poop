@@ -1091,7 +1091,7 @@ test('the field fit: never wider than this side; its own width before it hears a
 // --- 5.1: the quota (Appendix A's cost notes; the Verification section's "record the real number in 5.1") ---
 
 // 0.3 measured the Realtime bill on the test project: each broadcast is 1 sent + 1 received, and its
-// 5 Hz keyframes + flaps came to 1,541 billed messages per match-minute (39-logs/0.3-spike.md), so
+// 5 Hz keyframes + flaps came to 1,541 billed messages per match-minute (.claude/plans/Archive/39-logs/0.3-spike.md), so
 // about 1.4 taps a second. The shipped protocol (2 Hz keyframes, item 34) over a whole race, every
 // message the feed and the referee send counted: well under 0.3's figure, and a match-minute bill
 // that leaves Free's 2 M a month at least 2,000 match-minutes. Measured 22 Nov: 781 billed per

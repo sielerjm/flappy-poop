@@ -687,7 +687,7 @@ goes to the network. About 6.45 MB per build in Cache Storage (152 files, 6,447,
 - Checked by `tests/sw.test.js`, `tests/swStamp.test.js`, `tests/swClient.test.js`, and in a real browser
   by `node tools/sw_check.mjs`.
 
-**Education mode** (📚, 2026-11-13, v0.16.1, plan `.claude/plans/21-education.plan.md`: the tester
+**Education mode** (📚, 2026-11-13, v0.16.1, plan `.claude/plans/Archive/21-education.plan.md`: the tester
 build, its playtest polish and Stage 3, "tester-complete"; the old plans 22 and 23 are merged into
 it). **For everyone since plan 28 (0.19.0):** no unlock word; every device has the 📚 switch while
 `EDUCATION.enabled` (the off switch: false hides 📚, its tab, its profile sections and Education data for

@@ -8,7 +8,7 @@
 //
 // SUPABASE_PLATFORM: the parts of Supabase's own `auth` and `realtime` schemas that the online
 // tables (plan 39) refer to, in the shapes the 0.3 spike saw on a live project
-// (.claude/plans/39-logs/0.3-spike.md, finding 21): auth.users and auth.uid() / auth.jwt() from the
+// (.claude/plans/Archive/39-logs/0.3-spike.md, finding 21): auth.users and auth.uid() / auth.jwt() from the
 // request's JWT claims; realtime.messages (RLS on: the schema's policies decide who may read or
 // write a channel topic), realtime.topic() from the channel being checked, and realtime.send(), the
 // server-side broadcast, here a plain insert. A test acts as a signed-in device by setting
