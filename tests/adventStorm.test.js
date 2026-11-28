@@ -207,7 +207,7 @@ test('swirlCentres: inside the field, every two at least 2R apart (two that over
     for (const c of cs) assert.ok(c.x >= area.x && c.x <= area.x + area.width && c.y >= area.y && c.y <= area.y + area.height);
     for (let i = 0; i < cs.length; i += 1) for (let j = i + 1; j < cs.length; j += 1) assert.ok(Math.hypot(cs[i].x - cs[j].x, cs[i].y - cs[j].y) >= 2 * S.swirlR);
     assert.deepEqual(cs.map((c) => c.dir), cs.map((_, i) => (i % 2 ? -1 : 1)), 'alternating turns');
-    for (const c of cs) assert.deepEqual([c.R, c.S, c.pull], [S.swirlR, S.swirlS, S.swirlPull], 'each head spirals in (pull)');
+    for (const c of cs) assert.deepEqual([c.R, c.S, c.pull], [S.swirlR, S.swirlS, S.swirlPull], 'each head turns at swirlS, with no pull (plan 57)');
   }
   // B10: the heads fit their box. K heads 2R apart in a row or a column of the margin box, with room to spare.
   const bw = area.width - 2 * S.swirlMargin.x;
@@ -220,7 +220,9 @@ test('swirlCentres: inside the field, every two at least 2R apart (two that over
     const cs = swirlCentres(createRng(seed), area, T);
     for (let i = 0; i < cs.length; i += 1) for (let j = i + 1; j < cs.length; j += 1) assert.ok(Math.hypot(cs[i].x - cs[j].x, cs[i].y - cs[j].y) >= 2 * S.swirlR, `seed ${seed}`);
   }
-  assert.ok(S.swirlPull > 0 && S.swirlPull < 1, `pull ${S.swirlPull}: curls in, never straight at the centre`);
+  // Plan 57 (D1 = b, Michael 28 Nov): pure rotation. Any pull in is a sink the snow gathers on (a pull of 0.45 held every
+  // flake 8 to 35 px under a head's centre: clumps that never broke up); tests/snowfall.test.js measures it.
+  assert.equal(S.swirlPull, 0, `pull ${S.swirlPull}: the heads only turn the snow`);
 });
 
 test('stepFlakes in the air: the wind carries a flake sideways (wrapping across the field), a swirl turns it, calm air is as before', () => {
@@ -258,13 +260,18 @@ test('stepFlakes in the air: the wind carries a flake sideways (wrapping across 
   const longest = (F, tau) => F * SNOW.windMax * tau;
   assert.ok(longest(S.fartWind, S.fartTau) >= 15 && longest(S.fartWind, S.fartTau) <= 30, `fart ${longest(S.fartWind, S.fartTau)} px`);
   assert.ok(longest(S.superWind, S.superTau) >= 35 && longest(S.superWind, S.superTau) <= 62, `super ${longest(S.superWind, S.superTau)} px`);
-  // A head's pull (T5's spirals): a flake inside it moves toward its centre as well as around it.
-  const head = { x: 400 - S.swirlR / 2, y: 600, R: S.swirlR, S: S.swirlS, dir: 1, pull: 0.45 };
+  // A head as the storm makes it (plan 57: pure rotation): a still flake at R/2 goes round it, its distance from the
+  // centre held (16 ms steps over 100 ms), not drawn in. stepFlakes still honours a pull, which would draw it in.
+  const head = { x: 400 - S.swirlR / 2, y: 600, R: S.swirlR, S: S.swirlS, dir: 1, pull: S.swirlPull };
   const a = [{ x: 400, y: 600, px: 8, vy: 0, phase: 0, m: 1 }];
   const b = [{ x: 400, y: 600, px: 8, vy: 0, phase: 0, m: 1 }];
-  stepFlakes(a, 100, 0, area, SNOW, { wind: 0, swirls: [head] });
-  stepFlakes(b, 100, 0, area, SNOW, { wind: 0, swirls: [{ ...head, pull: 0 }] });
-  assert.ok(a[0].x < b[0].x - 5, `pulled in toward the head (${a[0].x.toFixed(1)} vs ${b[0].x.toFixed(1)})`);
+  for (let i = 0; i < 6; i += 1) stepFlakes(a, 16, 0, area, SNOW, { wind: 0, swirls: [head] });
+  for (let i = 0; i < 6; i += 1) stepFlakes(b, 16, 0, area, SNOW, { wind: 0, swirls: [{ ...head, pull: 0.45 }] });
+  const ra = Math.hypot(a[0].x - head.x, a[0].y - head.y);
+  const rb = Math.hypot(b[0].x - head.x, b[0].y - head.y);
+  assert.ok(a[0].y < 590, `turned round the head (${a[0].y.toFixed(1)})`);
+  assert.ok(Math.abs(ra - S.swirlR / 2) < 3, `its distance held at R/2 (${ra.toFixed(1)})`);
+  assert.ok(rb < S.swirlR / 2 - 5, `a pull would draw it in (${rb.toFixed(1)})`);
 });
 
 // ---- Play's wiring (2.7), on stub scenes: the storm's ramp, pull and banner; a fart's wind on the snow.
@@ -307,7 +314,7 @@ test('Play.tickAir: the storm eases in over its pairs (flap weaker, scroll dragg
   const air = calls.air.at(-1);
   assert.ok(air.wind < 0 && air.swirls.length === S.swirls, 'a headwind, right to left, with its whirls');
   assert.ok(!air.tau && !air.soft, 'no streaks in a storm: it reads as drag, not speed');
-  assert.ok(air.swirls.every((w) => w.pull === S.swirlPull), 'spirals');
+  assert.ok(air.swirls.every((w) => w.pull === S.swirlPull), 'the heads as swirlCentres made them (no pull, plan 57)');
   s.pipesPassed = 19 + S.pairs; // past it
   for (let i = 0; i < 60; i += 1) s.tickAir(S.rampMs / 30);
   assert.equal(s.stormRun.level, 0);

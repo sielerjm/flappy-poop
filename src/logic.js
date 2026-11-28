@@ -2698,7 +2698,7 @@ export function fartWind(elapsedMs, durationMs, t, superFart = false) {
 /**
  * advent.storm.swirls whirl centres in `area` from `rng` (decoration: Math.random in the game), each at least
  * 2 × swirlR from the others (two that overlap, one turning each way, cancel out: Gate A, 26 Nov), turning
- * counter-clockwise (dir 1) and clockwise (dir −1) in turn, each pulling flakes in by swirlPull: [{ x, y, R, S, pull, dir }].
+ * counter-clockwise (dir 1) and clockwise (dir −1) in turn, with swirlPull (0 since plan 57: no sink): [{ x, y, R, S, pull, dir }].
  */
 export function swirlCentres(rng, area, t) {
   const s = t.advent.storm;

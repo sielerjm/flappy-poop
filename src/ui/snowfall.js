@@ -39,7 +39,7 @@ export function makeFlakes(n, rng, area, snow) {
  * past the bottom comes back in at the top. In `air` ({ wind, swirls }, 2.7) a flake also moves sideways at
  * wind × its m (a flake that leaves one side comes in at the other) and each swirl ({ x, y, R, S, pull, dir }) turns
  * it within R at up to S px/s (S × sin(π r / R), counter-clockwise for dir 1) and draws it in toward its centre at
- * pull × that (a spiral, 1c.6). Each flake keeps its drawn velocity in vx, dvy (the drift sine's slope in vx), which
+ * pull × that (a spiral, 1c.6; the storm's pull is 0 since plan 57, as any pull gathers the snow in clumps). Each flake keeps its drawn velocity in vx, dvy (the drift sine's slope in vx), which
  * a streak is drawn along. Returns each flake's drawn x.
  */
 export function stepFlakes(flakes, dtMs, nowMs, area, snow, air = null) {

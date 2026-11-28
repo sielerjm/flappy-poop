@@ -619,14 +619,15 @@ export const TUNING = {
     // The look is Gate A's option H2 (Michael, 27 Nov, sheet 11; 1c.6): a headwind, `extra` storm flakes over the light
     // snow, falling fallMul times as fast, minPx to maxPx, blown right to left at their mean fall over tan(angleDeg) (about
     // 20° below the horizontal) with gusts of ±gust that never reverse, and `swirls` whirls of radius swirlR (tangential
-    // speed up to swirlS, a pull of swirlPull of it toward the centre, so flakes spiral in) whose centres sit 2 × swirlR
-    // apart. No streaks: it reads as drag. A fart blows the snow right to left at fartWind px/s (a super fart superWind),
+    // speed up to swirlS; swirlPull 0, plan 57: any pull toward the centre is a sink the snow gathers on in clumps that
+    // never break up, so the whirls only turn it, tests/snowfall.test.js) whose centres sit 2 × swirlR apart. No streaks:
+    // it reads as drag. A fart blows the snow right to left at fartWind px/s (a super fart superWind),
     // eased over fartRampMs, in every December run, each flake drawn as a streak fartTau (superTau) s of its speed long
     // (TUNING.advent.snow.streak); in a storm the fart's look takes over over the same ramp while the pull keeps rampMs.
     storm: {
       matches: true, fromLevel: 3, linePairs: 3, // T16: storms in every match, from level 3, none within 3 pairs of a level line
       firstPair: 6, chance: 0.15, pairs: 4, gapPairs: 8, rampMs: 600, flapMul: 0.92, scrollMul: 0.7,
-      extra: 200, fallMul: 2, minPx: 5, maxPx: 14, angleDeg: 20, gust: 0.5, swirls: 4, swirlR: 120, swirlS: 300, swirlPull: 0.45,
+      extra: 200, fallMul: 2, minPx: 5, maxPx: 14, angleDeg: 20, gust: 0.5, swirls: 4, swirlR: 120, swirlS: 300, swirlPull: 0,
       fartWind: 560, superWind: 760, fartTau: 0.035, superTau: 0.06, fartRampMs: 250, bannerPx: 48, bannerY: 320,
       // The gusts' wobble: two sines in [−1, 1] (share, period in s, phase), and how far from the field's edges a swirl's
       // centre may sit (px) and how fast it drifts (a share of the wind). Gate A's model (tools/advent_preview.py).
