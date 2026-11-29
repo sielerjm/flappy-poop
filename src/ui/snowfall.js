@@ -40,9 +40,11 @@ export function makeFlakes(n, rng, area, snow) {
  * wind × its m (a flake that leaves one side comes in at the other) and each swirl ({ x, y, R, S, pull, dir }) turns
  * it within R at up to S px/s (S × sin(π r / R), counter-clockwise for dir 1) and draws it in toward its centre at
  * pull × that (a spiral, 1c.6; the storm's pull is 0 since plan 57, as any pull gathers the snow in clumps). Each flake keeps its drawn velocity in vx, dvy (the drift sine's slope in vx), which
- * a streak is drawn along. Returns each flake's drawn x.
+ * a streak is drawn along. With `rng`, a flake that comes back in at the top takes a fresh x and drift phase from it
+ * and keeps its own fall speed and size (plan 57, 1.3), so no column of the field stays bare or crowded after a
+ * storm. Returns each flake's drawn x.
  */
-export function stepFlakes(flakes, dtMs, nowMs, area, snow, air = null) {
+export function stepFlakes(flakes, dtMs, nowMs, area, snow, air = null, rng = null) {
   const bottom = area.y + area.height;
   const dt = dtMs / 1000;
   const driftRate = (snow.driftPx * 2 * Math.PI * 1000) / snow.driftMs;
@@ -65,8 +67,14 @@ export function stepFlakes(flakes, dtMs, nowMs, area, snow, air = null) {
     f.x += vx * dt;
     f.y += vy * dt;
     if (air) f.x = area.x + ((((f.x - area.x) % area.width) + area.width) % area.width);
-    if (f.y - f.px > bottom) f.y = area.y - f.px;
-    else if (f.y + f.px < area.y) f.y = area.y - f.px; // a swirl that lifts a flake past the top keeps it there
+    // a flake past the bottom comes back in at the top; one a swirl lifts past the top is held there
+    if (f.y - f.px > bottom || f.y + f.px < area.y) {
+      f.y = area.y - f.px;
+      if (rng) {
+        f.x = area.x + rng() * area.width;
+        f.phase = rng() * Math.PI * 2;
+      }
+    }
     const ph = f.phase + (nowMs / snow.driftMs) * Math.PI * 2;
     f.vx = vx + Math.cos(ph) * driftRate;
     f.dvy = vy; // f.vy stays the flake's own fall
@@ -158,10 +166,10 @@ export function createSnowfall(scene, area, snow, rng = Math.random) {
   };
   const tick = (now, delta) => {
     if (!shown) return;
-    const xs = stepFlakes(flakes, delta, now, area, snow, air);
+    const xs = stepFlakes(flakes, delta, now, area, snow, air, rng);
     dots.forEach((d, i) => draw(d, flakes[i], xs[i], flakes[i].y, 1));
     if (pool && level > 0) {
-      const px = stepFlakes(pool.flakes, delta, now, area, pool.snow, air);
+      const px = stepFlakes(pool.flakes, delta, now, area, pool.snow, air, rng);
       pool.dots.forEach((d, i) => draw(d, pool.flakes[i], px[i], pool.flakes[i].y, level));
     }
   };

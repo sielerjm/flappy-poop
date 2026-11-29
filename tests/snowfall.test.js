@@ -87,8 +87,8 @@ function run(seed, { stormy = true, swirlPatch = null } = {}) {
     const sw = stormWind(look, t / 1000, T);
     if (look > 0) for (const s of swirls) s.x = ((((s.x + (S.swirlDrift * sw * DT) / 1000) % AREA.width) + AREA.width) % AREA.width);
     const air = sw || look ? { wind: sw, swirls: look > 0 ? swirls.map((s) => ({ ...s, S: s.S * look })) : [], tau: 0, soft: false } : null;
-    stepFlakes(light, DT, now, AREA, SNOW, air);
-    if (look > 0 || !stormy) stepFlakes(pool, DT, now, AREA, STORM_SNOW, air);
+    stepFlakes(light, DT, now, AREA, SNOW, air, rng);
+    if (look > 0 || !stormy) stepFlakes(pool, DT, now, AREA, STORM_SNOW, air, rng);
     if (t >= SAMPLE_FROM_MS && t < STORM_MS && (t - SAMPLE_FROM_MS) % SAMPLE_EVERY_MS < DT) {
       worstClump = Math.max(worstClump, clump([...light, ...pool]));
       worstDisc = Math.max(worstDisc, discMax(pool, swirls));
@@ -139,7 +139,7 @@ test('after a storm the light snow is even again: its coverage 5 s after is with
   assert.ok(Math.abs(storm.coverage - calm.coverage) <= 0.1 * calm.coverage, `coverage: after ${storm.coverage.toFixed(3)} vs calm ${calm.coverage.toFixed(3)}`);
 });
 
-test('a flake that falls off the bottom comes back in at a fresh x (stepFlakes with an rng)', { todo: 'step 1.3, only if a check above is still red after 1.2' }, () => {
+test('a flake that falls off the bottom comes back in at a fresh x (stepFlakes with an rng)', () => {
   const f = { x: 100, y: AREA.height + 50, px: 8, vy: 40, phase: 0, m: 1 };
   const flakes = [f];
   const vy = f.vy;
