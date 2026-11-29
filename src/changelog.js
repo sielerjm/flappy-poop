@@ -8,6 +8,20 @@ import { LOCALES } from './i18n.js';
 
 export const CHANGELOG = [
   {
+    version: '0.38.1',
+    date: '29 Nov 2026',
+    notes: {
+      en: [
+        '❄️ Snowstorms still swirl the snow, but no longer gather it into clumps, and once a storm has passed the snow falls evenly again.',
+        '🧩 In a Daily Dump run the puzzle piece now tends to turn up a little later: it still shows from pipe 5 on and grows more likely with each pipe you pass and each run that day that ended without it, just more gently.',
+      ],
+      'zh-Hans': [
+        '❄️ 暴风雪里的雪花照样打着旋儿，但不再聚成一团一团；暴风雪过后，雪花又会均匀地飘落。',
+        '🧩 每日一拉里的拼图现在往往会出现得晚一点：仍然从第 5 根管道起才会出现，每多过一根管道、当天每有一局没找到，机会都会变大，只是变大得慢一些。',
+      ],
+    },
+  },
+  {
     version: '0.38.0',
     date: '28 Nov 2026',
     notes: {
