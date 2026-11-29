@@ -553,7 +553,7 @@ export const TUNING = {
     // first band slot nothing else took from the pair drawn at the run's start (per-attempt RNG, never the course): none
     // before minPair (the slot after pipe 5), then a chance of startChance at it rising stepChance a pair, plus missChance for
     // each run of the day that ended without it; no guarantee pair (Michael, 27 Nov, Stage 1c T9 / T10).
-    piece: { count: 24, minPair: 5, startChance: 0.05, stepChance: 0.01, missChance: 0.01, todayWeight: 3 },
+    piece: { count: 24, minPair: 5, startChance: 0.03, stepChance: 0.006, missChance: 0.005, todayWeight: 3 },
     // The home screen's Advent button (2.15a; S14, Gate A sheet 5): the piece's box at iconPx in the round button, and
     // "N/24" (countPx, gold) centred countDx / countDy from the button's centre, on its lower right as the 📚's count.
     button: { iconPx: 60, countPx: 24, countDx: 40, countDy: 40 },

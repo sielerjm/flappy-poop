@@ -29,9 +29,9 @@ const hiddenRuns = (runs, clock = adventClock()) => runs.reduce((c, [reach, miss
 test('adventHidden: the chance the piece stays hidden through a pair: 1 before pipe 5, then the product of 1 - each pair\'s odds', () => {
   assert.equal(adventHidden(0, 0, T), 1);
   assert.equal(adventHidden(P.minPair - 1, 7, T), 1, 'nothing is offered before pipe 5');
-  assert.ok(Math.abs(adventHidden(5, 0, T) - 0.95) < 1e-12);
-  assert.ok(Math.abs(adventHidden(6, 0, T) - 0.95 * 0.94) < 1e-12);
-  assert.ok(Math.abs(adventHidden(15, 0, T) - 0.312) < 0.001, "adventSpawnPair's 68.8 % by pipe 15, the other way round");
+  assert.ok(Math.abs(adventHidden(5, 0, T) - 0.97) < 1e-12);
+  assert.ok(Math.abs(adventHidden(6, 0, T) - 0.97 * 0.964) < 1e-12);
+  assert.ok(Math.abs(adventHidden(15, 0, T) - 0.505) < 0.001, "adventSpawnPair's 49.5 % by pipe 15, the other way round");
   assert.equal(adventHidden(200, 0, T), 0, 'the odds reach 1');
   assert.ok(adventHidden(10, 3, T) < adventHidden(10, 0, T), "the day's misses raise the odds");
 });
@@ -66,14 +66,14 @@ test('the clock starts at s 1, nothing held, no runs, no pipes', () => {
   assert.notEqual(adventClock(), adventClock(), 'a fresh object each time');
 });
 
-test("his worked cases (plan 54): run 1 shown at pipe 8 is over 50 %; 20 runs dying at pipe 3, then pipe 5, over 50 %; 3 runs to pipe 15 unseen, 3 % or under whatever the roll", () => {
-  // Run 1, the piece at pipe 8: 76 to 83 %.
+test("his worked cases (plan 54, on plan 57's odds): run 1 shown at pipe 8 is over 50 %; 20 runs dying at pipe 3, then pipe 5, over 50 %; 3 runs to pipe 15 unseen, about 11 %; 3 runs to pipe 20 unseen, 3 % or under whatever the roll", () => {
+  // Run 1, the piece at pipe 8: 85 to 90 %.
   for (const keep of keepsAt(8, 0)) {
     const { held } = adventClockShown(adventClock(), { keep, pair: 8, today: true });
-    assert.ok(held.q > 5000 && held.q >= 7640 && held.q <= 8305, `run 1 at pipe 8: ${held.q}`);
+    assert.ok(held.q > 5000 && held.q >= 8529 && held.q <= 8956, `run 1 at pipe 8: ${held.q}`);
     assert.deepEqual([held.run, held.pipes, held.today], [1, 7, true], 'the first run, 7 pairs before the one it showed at');
   }
-  // 20 runs that die at pipe 3: no pair could offer it, so s stays 1; the misses lift pipe 5's odds to 25 %.
+  // 20 runs that die at pipe 3: no pair could offer it, so s stays 1; the misses lift pipe 5's odds to 13 %.
   const short = hiddenRuns(Array.from({ length: 20 }, (_, m) => [3, m]));
   assert.deepEqual(short, { s: 1, held: null, runs: 20, pipes: 60 });
   for (const keep of keepsAt(5, 20)) {
@@ -81,17 +81,21 @@ test("his worked cases (plan 54): run 1 shown at pipe 8 is over 50 %; 20 runs dy
     assert.ok(held.q > 5000, `20 short runs, then pipe 5: ${held.q}`);
     assert.deepEqual([held.run, held.pipes], [21, 64]);
   }
-  // 3 runs to pipe 15 with the piece unseen: about 2.1 % left, so any roll after them is 3 % or under.
+  // 3 runs to pipe 15 with the piece unseen: about 10.8 % left (2.1 % on the odds before plan 57), so any roll after
+  // them is in the 10 to 25 % band or under; 3 runs to pipe 20 unseen leave about 1.8 %, 3 % or under.
   const long = hiddenRuns([[15, 0], [15, 1], [15, 2]]);
-  assert.ok(Math.abs(long.s - 0.0209) < 0.0005, `s ${long.s}`);
-  assert.ok(adventClockShown(long, { keep: 1, pair: 5, today: true }).held.q <= 300, 'even the plainest roll');
-  // 1 run to pipe 25 unseen, then pipe 10: 1.8 to 2.1 %.
+  assert.ok(Math.abs(long.s - 0.1081) < 0.0005, `s ${long.s}`);
+  assert.ok(adventClockShown(long, { keep: 1, pair: 5, today: true }).held.q <= 1081, 'even the plainest roll');
+  const longer = hiddenRuns([[20, 0], [20, 1], [20, 2]]);
+  assert.ok(Math.abs(longer.s - 0.0179) < 0.0005, `s ${longer.s}`);
+  assert.ok(adventClockShown(longer, { keep: 1, pair: 5, today: true }).held.q <= 300, 'even the plainest roll');
+  // 1 run to pipe 25 unseen, then pipe 10: 10.0 to 10.7 %.
   for (const keep of keepsAt(10, 1)) {
     const q = adventClockShown(hiddenRuns([[25, 0]]), { keep, pair: 10, today: true }).held.q;
-    assert.ok(q >= 183 && q <= 206, `pipe 25 unseen, then pipe 10: ${q}`);
+    assert.ok(q >= 997 && q <= 1066, `pipe 25 unseen, then pipe 10: ${q}`);
   }
   // A first run can be very rare when the piece first shows very late (Q1: pure odds, no per-run cap).
-  for (const keep of keepsAt(27, 0)) assert.ok(adventClockShown(adventClock(), { keep, pair: 27, today: true }).held.q <= 300);
+  for (const keep of keepsAt(35, 0)) assert.ok(adventClockShown(adventClock(), { keep, pair: 35, today: true }).held.q <= 300);
 });
 
 test('the freeze: the first showing holds the score; a later showing, a hidden run or an ignored piece never moves it', () => {
@@ -285,13 +289,13 @@ test("Play: catching today's piece stores its score and restarts the clock; a ca
   assert.deepEqual(storeOf(k).quality(), { 5: { q: frozen.held.q, run: frozen.held.run, pipes: frozen.held.pipes } });
 });
 
-test('Play, his worked case: three runs to pipe 15 with the piece unseen, then the plainest roll at pipe 5: 3 % or under', () => {
+test('Play, his worked case: three runs to pipe 20 with the piece unseen, then the plainest roll at pipe 5: 3 % or under (pipe 15 before plan 57)', () => {
   const s = qualityScene({ draws: [0, 0.999] });
-  for (let i = 0; i < 3; i += 1) flyRun(s, { reach: 15 });
+  for (let i = 0; i < 3; i += 1) flyRun(s, { reach: 20 });
   flyRun(s, { reach: 30, draws: [0, 0] });
   const q = storeOf(s).quality()[5];
   assert.ok(q.q <= 300, `score ${q.q}`);
-  assert.deepEqual([q.run, q.pipes], [4, 45 + 4], 'the fourth run on the clock, 49 pairs before the one it showed at');
+  assert.deepEqual([q.run, q.pipes], [4, 60 + 4], 'the fourth run on the clock, 64 pairs before the one it showed at');
 });
 
 test('Play: practice keeps its clock and scores in the session sandbox; the real record never moves', () => {

@@ -53,15 +53,15 @@ test('rollAdventTarget: always from the backlog, today\'s piece weighted, null w
   assert.equal(rollAdventTarget([7], '2026-12-27', () => 0.99, T), 7);
 });
 
-test('adventPairChance: none before pipe 5, then 5 % rising 1 % a pipe, plus 1 % for each of the day\'s misses, capped at 1 (Michael, 27 Nov)', () => {
+test('adventPairChance: none before pipe 5, then 3 % rising 0.6 % a pipe, plus 0.5 % for each of the day\'s misses, capped at 1 (Michael, 27 Nov; plan 57)', () => {
   assert.equal(P.minPair, 5, 'not before the first 5 pipes (T9)');
   assert.equal(adventPairChance(P.minPair - 1, 0, T), 0);
   assert.equal(adventPairChance(1, 3, T), 0);
-  assert.ok(Math.abs(adventPairChance(5, 0, T) - 0.05) < 1e-12);
-  assert.ok(Math.abs(adventPairChance(6, 0, T) - 0.06) < 1e-12);
-  assert.ok(Math.abs(adventPairChance(10, 0, T) - 0.10) < 1e-12);
-  assert.ok(Math.abs(adventPairChance(5, 1, T) - 0.06) < 1e-12, 'run 2 starts at 6 %');
-  assert.ok(Math.abs(adventPairChance(5, 2, T) - 0.07) < 1e-12, 'run 3 starts at 7 %');
+  assert.ok(Math.abs(adventPairChance(5, 0, T) - 0.03) < 1e-12);
+  assert.ok(Math.abs(adventPairChance(6, 0, T) - 0.036) < 1e-12);
+  assert.ok(Math.abs(adventPairChance(10, 0, T) - 0.06) < 1e-12);
+  assert.ok(Math.abs(adventPairChance(5, 1, T) - 0.035) < 1e-12, 'run 2 starts at 3.5 %');
+  assert.ok(Math.abs(adventPairChance(5, 2, T) - 0.04) < 1e-12, 'run 3 starts at 4 %');
   assert.equal(adventPairChance(500, 0, T), 1, 'capped');
   assert.equal(adventPairChance(5, -4, T), adventPairChance(5, 0, T), 'a negative miss count reads as none');
 });
@@ -78,15 +78,15 @@ test('adventSpawnPair: one draw from the rising-chance model; his odds of being 
     return n / N;
   };
   const near = (a, b, what) => assert.ok(Math.abs(a - b) < 0.005, `${what}: ${a.toFixed(3)} vs ${b}`);
-  near(cdf(5, 0), 0.05, 'run 1 by pipe 5');
-  near(cdf(10, 0), 0.374, 'run 1 by pipe 10');
-  near(cdf(15, 0), 0.688, 'run 1 by pipe 15');
-  near(cdf(20, 0), 0.885, 'run 1 by pipe 20');
-  near(cdf(30, 0), 0.994, 'run 1 by pipe 30');
-  near(cdf(5, 2), 0.07, 'run 3 by pipe 5');
-  near(cdf(10, 2), 0.451, 'run 3 by pipe 10');
-  near(cdf(15, 2), 0.757, 'run 3 by pipe 15');
-  near(cdf(20, 2), 0.920, 'run 3 by pipe 20');
+  near(cdf(5, 0), 0.03, 'run 1 by pipe 5');
+  near(cdf(10, 0), 0.242, 'run 1 by pipe 10');
+  near(cdf(15, 0), 0.495, 'run 1 by pipe 15');
+  near(cdf(20, 0), 0.715, 'run 1 by pipe 20');
+  near(cdf(30, 0), 0.946, 'run 1 by pipe 30');
+  near(cdf(5, 2), 0.04, 'run 3 by pipe 5');
+  near(cdf(10, 2), 0.288, 'run 3 by pipe 10');
+  near(cdf(15, 2), 0.551, 'run 3 by pipe 15');
+  near(cdf(20, 2), 0.760, 'run 3 by pipe 20');
   assert.equal(cdf(P.minPair - 1, 30), 0, 'never before pipe 5, however many misses');
   for (let m = 1; m < 12; m += 1) {
     for (const u of [0.1, 0.5, 0.9, 0.999]) {
