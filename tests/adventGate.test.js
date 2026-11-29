@@ -219,7 +219,7 @@ function dayScene({ day, draws = [0], test = false, reg = registry() }) {
     adventRng: drawsOf(draws),
     adventStores: new Map([[2026, store]]),
     adventQueue: createAdventQueue(storage),
-    daily: test ? null : { day, playerId: 'p1' },
+    daily: test ? null : { day, playerId: 'SureGiftPlayer00000001' },
     dailyRunDay: day,
     textures: { exists: () => true },
   });

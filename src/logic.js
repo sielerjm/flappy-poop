@@ -2533,6 +2533,17 @@ export function adventRunChance(misses, t) {
 }
 
 /**
+ * The sure 1 December roll (plan 57, D5; Michael, 29 Nov): on 1 Dec of any season the run's piece shows from pair
+ * advent.piece.firstDayPair, past the run gate and the pipe odds, at the plainest Quality ({ pair, keep: 1, sure: true },
+ * so a sure run that ends without it leaves the clock's s alone, adventClockHidden). Null on any other day, where the
+ * run rolls adventSpawnRoll. Play skips the pair draw's rng() call on a sure day (the piece draw stays).
+ */
+export function adventSureRoll(day, t) {
+  if (!adventSeason(day, t) || day.slice(8, 10) !== '01') return null;
+  return { pair: t.advent.piece.firstDayPair, keep: 1, sure: true };
+}
+
+/**
  * The pair from which a run's piece may show: one draw at the run's start from the run gate and adventPairChance's
  * rising odds (the first pair whose running chance of an offer passes the draw), so a run makes one rng() call.
  * Infinity when the run holds no gift (adventSpawnHere never fires). The chance reaches 1 within
@@ -2605,12 +2616,13 @@ export function adventClockShown(clock, { keep, pair, today }) {
 
 /**
  * A run ended and its piece never showed: s times the chance it stays hidden through `reach` (the last pair the run
- * spawned, from its first) at `misses` (the day's, at the run's start). Nothing once a score is held. A run whose piece
- * showed and was not caught calls nothing (plan 54's step 4).
+ * spawned, from its first) at `misses` (the day's, at the run's start). A `sure` run (1 Dec, adventSureRoll) leaves s
+ * as it is, since its piece was certain; its run and pipes count as any other's. Nothing once a score is held. A run
+ * whose piece showed and was not caught calls nothing (plan 54's step 4).
  */
-export function adventClockHidden(clock, { reach, misses }, t) {
+export function adventClockHidden(clock, { reach, misses, sure = false }, t) {
   if (clock.held) return clock;
-  return { ...clock, s: clock.s * adventHidden(reach, misses, t), runs: clock.runs + 1, pipes: clock.pipes + Math.max(0, reach) };
+  return { ...clock, s: sure ? clock.s : clock.s * adventHidden(reach, misses, t), runs: clock.runs + 1, pipes: clock.pipes + Math.max(0, reach) };
 }
 
 /**

@@ -130,6 +130,7 @@ import {
   adventBacklog,
   rollAdventTarget,
   adventSpawnRoll,
+  adventSureRoll,
   adventSpawnHere,
   adventClockShown,
   adventClockHidden,
@@ -2010,7 +2011,8 @@ export class Play extends Phaser.Scene {
    * with a per-attempt RNG, never the shared course, so two runs of a day offer different pieces at different
    * pairs) and the pair from which it may show (rising odds from pipe 5; the day's misses raise them). Null off season, outside a
    * Daily, or with nothing left to find (finding 21). Since plan 57's run gate (D4) a run may hold no gift: its pair is
-   * Infinity and it never shows. `this.adventRng` stands in for Math.random in tests.
+   * Infinity and it never shows. On 1 Dec (D5) every run's piece is sure from firstDayPair (adventSureRoll; the object
+   * then carries `sure: true`, a normal day's has no such field). `this.adventRng` stands in for Math.random in tests.
    * For the piece's Quality (1c.Q, recording only) it keeps the roll's `keep` (1 − u), the `misses` it was rolled
    * with, and `reach`, the last pair the run has spawned (adventPairHere), counted from the run's first.
    */
@@ -2021,8 +2023,9 @@ export class Play extends Phaser.Scene {
     const piece = rollAdventTarget(adventBacklog(store.found(), daily.day, T), daily.day, rng, T);
     if (piece === null) return null;
     const misses = store.misses(daily.day);
-    const { pair, keep } = adventSpawnRoll(misses, rng, T);
-    return { piece, day: daily.day, season: this.adventSeasonOf(daily.day), startN, pair, keep, misses, reach: 0, spawned: false, found: false };
+    const sure = adventSureRoll(daily.day, T); // 1 Dec: from firstDayPair, keep 1, no pair draw (plan 57, D5)
+    const { pair, keep } = sure ?? adventSpawnRoll(misses, rng, T);
+    return { piece, day: daily.day, season: this.adventSeasonOf(daily.day), startN, pair, keep, ...(sure ? { sure: true } : {}), misses, reach: 0, spawned: false, found: false };
   }
 
   /** Is the run's piece `a` its day's own (piece k on k Dec)? Only that one keeps a Quality score (1c.Q). */
@@ -2068,7 +2071,8 @@ export class Play extends Phaser.Scene {
    * shorter run adds none; no player text says so); for Over, { offered, found (the piece, or null), late (not the day's
    * own piece), status }.
    * A run whose piece never showed also runs the day's Quality clock on (1c.Q: s times the chance it stays hidden
-   * through the run's reach at the misses it was rolled with); one that showed and was let go changes nothing.
+   * through the run's reach at the misses it was rolled with; a sure 1 Dec run leaves s, D5); one that showed and was
+   * let go changes nothing.
    */
   adventOutcome() {
     const day = this.dailyRunDay;
@@ -2077,7 +2081,7 @@ export class Play extends Phaser.Scene {
     const a = this.advent;
     if (a && !a.found) {
       if (this.pipesPassed - a.startN >= T.advent.piece.missMinPipes) store.addMiss(day);
-      if (!a.spawned) store.setClock(day, adventClockHidden(store.clock(day), { reach: a.reach ?? 0, misses: a.misses ?? 0 }, T));
+      if (!a.spawned) store.setClock(day, adventClockHidden(store.clock(day), { reach: a.reach ?? 0, misses: a.misses ?? 0, sure: Boolean(a.sure) }, T));
     }
     return { offered: Boolean(a), found: a?.found ? a.piece : null, late: Boolean(a?.found && a.piece !== Number(day.slice(8, 10))), status: adventStatus(store.found(), day, T) };
   }

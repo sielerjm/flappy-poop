@@ -557,7 +557,10 @@ export const TUNING = {
     // runMissChance for each of the day's misses (capped at 1: certain from the 16th run), folded into the same one draw
     // (adventSpawnRoll); a run holds or not, then shows it from the pipe odds above. A miss is a run that passed at least
     // missMinPipes pipes and ended without its piece (his call: a shorter run adds none; no player text says so).
-    piece: { count: 24, minPair: 5, startChance: 0.03, stepChance: 0.006, missChance: 0.005, runChance: 0.25, runMissChance: 0.05, missMinPipes: 5, todayWeight: 3 },
+    // On 1 December (every year) every run that rolls a piece shows it from pair firstDayPair, past the gate and the pipe
+    // odds, until piece 1 is caught, at the plainest Quality (plan 57, D5; Michael 29 Nov: "so people learn that it's
+    // possible to see the mystery box"). He asked for pipe 10; 9 because 1 Dec 2026 at level 4 storms over pairs 10 to 13.
+    piece: { count: 24, minPair: 5, startChance: 0.03, stepChance: 0.006, missChance: 0.005, runChance: 0.25, runMissChance: 0.05, missMinPipes: 5, todayWeight: 3, firstDayPair: 9 },
     // The home screen's Advent button (2.15a; S14, Gate A sheet 5): the piece's box at iconPx in the round button, and
     // "N/24" (countPx, gold) centred countDx / countDy from the button's centre, on its lower right as the 📚's count.
     button: { iconPx: 60, countPx: 24, countDx: 40, countDy: 40 },
