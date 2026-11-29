@@ -3779,7 +3779,8 @@ tests/                      node --test (schema.test.js, schemaOnline.test.js, s
                             the grace after one, the drift clock (stepPipeMove), the fart wind, the blizzard; T16: the
                             gate by mode (runStorms), a match's level rules and schedule, stormRunFor, the break's calm.
   snowfall.test.js          Plan 57: the snow's look (pure, seeded, 30 seeds): the storm's clump and swirl-disc counts under twice calm
-                            air's, the light snow's coverage 5 s after a storm within 10 % of calm's, a recycled flake's fresh x.
+                            air's (and the 0.38.0 pull of 0.45 failing them), the light snow's coverage 5 s after a storm within 10 % of
+                            calm's, a recycled flake's fresh x and phase.
   adventQuality.test.js     The piece Quality clock (1c.Q): adventSpawnRoll's keep, the clock's hidden / shown / caught steps,
                             the stored score; recording only.
   fairyLights.test.js       The fairy lights (1c.9): layout, bulbs, twinkleAlpha, the strip's seamless ends (tests/support/png.js).

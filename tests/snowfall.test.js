@@ -133,6 +133,12 @@ test('a storm swirls the snow without gathering it: the worst clump and the full
   assert.ok(storm.disc < 2 * calm.disc, msg);
 });
 
+test('the negative control: the same storm with the pull of 0.38.0 (swirlPull 0.45) gathers the snow and fails the clump and disc checks', () => {
+  const calm = mean({ stormy: false });
+  const sink = mean({ swirlPatch: { pull: 0.45 } });
+  assert.ok(sink.clump >= 2 * calm.clump && sink.disc >= 2 * calm.disc, `pull 0.45: ${fmt(sink)} vs calm ${fmt(calm)}`);
+});
+
 test('after a storm the light snow is even again: its coverage 5 s after is within 10 % of calm air\'s', () => {
   const calm = mean({ stormy: false });
   const storm = mean();
@@ -148,4 +154,12 @@ test('a flake that falls off the bottom comes back in at a fresh x (stepFlakes w
   assert.ok(f.y < AREA.y + 1, 'back at the top');
   assert.equal(f.x, AREA.x + 0.75 * AREA.width, 'a fresh x from the rng');
   assert.deepEqual([f.vy, f.px], [vy, px], 'its own fall and size kept');
+  assert.equal(f.phase, 0.75 * Math.PI * 2, 'a fresh drift phase from the rng');
+  const up = { x: 100, y: AREA.y - 50, px: 8, vy: 40, phase: 0, m: 1 };
+  stepFlakes([up], 16, 0, AREA, SNOW, null, () => 0.25);
+  assert.ok(up.y < AREA.y + 1, 'one lifted past the top is held at the top');
+  assert.deepEqual([up.x, up.phase], [AREA.x + 0.25 * AREA.width, 0.25 * Math.PI * 2], 'and also takes a fresh x and phase');
+  const bare = { x: 100, y: AREA.height + 50, px: 8, vy: 40, phase: 0, m: 1 };
+  stepFlakes([bare], 16, 0, AREA, SNOW);
+  assert.deepEqual([bare.x, bare.phase], [100, 0], 'without an rng the x and phase stay');
 });
