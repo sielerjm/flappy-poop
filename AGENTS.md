@@ -434,7 +434,7 @@ day through the game registry.
   (`countdownLine(day, locale, T)` returns `{ text, image }`; text "N sleeps till Christmas" 1 to 24 Dec, "Merry Christmas!" on the 25th, none
   after; `readyLayout`'s `countdown` and `bowelidays` boxes, drawn only), and the snowfall. The line and the image stay on the home screen
   (never a match half's); the snow falls in every mode: runs, the Daily, both match halves, the online race and 📚 runs
-  (`src/ui/snowfall.js`: `createSnowfall`, `makeFlakes`, `stepFlakes`, one renderer for later storms; nothing under `prefers-reduced-motion`).
+  (`src/ui/snowfall.js`: `createSnowfall`, `makeFlakes`, `stepFlakes(flakes, dtMs, nowMs, area, snow, air = null, rng = null)`, one renderer for later storms; with an `rng` a flake that comes back in at the top (past the bottom, or lifted past the top) takes a fresh x and drift phase and keeps its fall speed and size, plan 57; nothing under `prefers-reduced-motion`).
 - **Smoke.** `tools/headless_check.mjs` pins the page's and its own clock (`SMOKE_PIN_DAY` 2026-11-15, `pinOffset`, `clockStubSource`; `--date=YYYY-MM-DD`
   overrides every pin), because every older check expects stock art and the 🌞; the `christmas` section runs on a 5 Dec pin and back (it also checks the holly bean: world `bean-holly`, the stock hitbox circle, the HUD bean wearing its twin; the plain-pool rotation; and the 🎅 choice: both red dots and their reload, the (?) card, the picker by a real tap and the pad, Save, B keeping the saved one, both keys removed at the end),
   and the `advent` section runs each of its parts on its own pin (5 Dec a real Daily, 7 Dec a storm, test mode on a Pretend 5 Dec). Its
@@ -444,8 +444,8 @@ day through the game registry.
   `advent_board` with the trees beside the names. Stage 1c's checks (1c.11): the stored Quality score (a catch of the day's own piece keeps it, a catch-up piece none),
   the odds (no piece before pipe 5), the day's clock, the December twins at Over, the share card and How to play, and the fairy lights in both halves of a race.
   Checked by `tests/advent.test.js`, `tests/adventScene.test.js`, `tests/assets.test.js` and `tests/tools.test.js`.
-- **Advent pieces** (Stage 2b, v0.36.0; `TUNING.advent.piece`: `count` 24, `minPair` 5, `startChance` 0.05, `stepChance` 0.01,
-  `missChance` 0.01, `todayWeight` 3). Piece k comes out on k Dec. A December Daily run (`runIsDaily` and `adventSeason`) offers one: `rollAdvent` in
+- **Advent pieces** (Stage 2b, v0.36.0; `TUNING.advent.piece`: `count` 24, `minPair` 5, `startChance` 0.03, `stepChance` 0.006,
+  `missChance` 0.005, `todayWeight` 3; odds lowered in plan 57, v0.38.1). Piece k comes out on k Dec. A December Daily run (`runIsDaily` and `adventSeason`) offers one: `rollAdvent` in
   `start()` picks the target from the backlog (`adventBacklog`, `rollAdventTarget`; today's piece weighs `todayWeight`) and the spawn pair
   with a per-attempt RNG, never `course.*`. Odds model (1c.5, Michael, 27 Nov): from pipe 5 on (`minPair`, the slot after pipe 5) a free band slot offers
   the piece with a chance of `startChance` at that pair, rising `stepChance` a pair and `missChance` for each of the day's runs that ended without it
@@ -514,7 +514,7 @@ day through the game registry.
   (`stepPipeMove`), so a gap shifts no more during a crossing than in calm air; eased in and out over `rampMs`, lifted
   during a fart and back after it (the 700 ms grace after a fart that ends in a storm still clears a column).
   The snow gets one wind input (`setAir`, `setStorm` in `src/ui/snowfall.js`; `tickAir` in Play). The storm's look (H2, 1c.6) is a headwind right to left
-  at about 20 degrees (`angleDeg`), 200 extra flakes (`extra`) and 4 swirls that pull flakes in (`swirlPull`); in every December run a fart blows the snow
+  at about 20 degrees (`angleDeg`), 200 extra flakes (`extra`) and 4 swirls that only turn the flakes (`swirlPull` 0 since plan 57, v0.38.1: any pull toward a centre gathers the snow in clumps; `tests/snowfall.test.js`); in every December run a fart blows the snow
   right to left (`fartWind`, a super fart `superWind`) and draws each fast flake as a streak (`fartTau`, `superTau`, `snow.streak`; a super fart's softly).
   The look (`st.air`, by the storm's pairs alone) is split from the pull on the flap and scroll (`st.level`, lifted during a fart). `tests/adventStorm.test.js`.
 - **Sounds.** `Advent_PieceFound.mp3` (a piece caught, `foundVolume` 0.54) and `Advent_Blizzard.mp3` (`blizzardVolume` 0.7; a loop faded in from the banner and out as the storm
@@ -2139,7 +2139,7 @@ src/
                             used by the Daily window and the Advent book.
     snowfall.js             Snow (plan 17): createSnowfall(scene, area, snow, rng) (36 white dots drifting down,
                             `TUNING.advent.snow`; { setVisible, destroy }; null under prefers-reduced-motion,
-                            prefersReducedMotion), makeFlakes, stepFlakes (pure). One renderer for the home screen and
+                            prefersReducedMotion), makeFlakes, stepFlakes (pure; optional rng: a recycled flake re-enters at a fresh x, plan 57). One renderer for the home screen and
                             every run in December, and for the storms (setAir, setStorm: a denser second pool, wind, swirls, a fart's streaks).
     tray.js                 Phaser wrapper around trayLayout: leaderboard (🏆) /
                             mute / settings bottom-right, pause directly above the
@@ -3775,9 +3775,11 @@ tests/                      node --test (schema.test.js, schemaOnline.test.js, s
                             store's best, addBetter, drain removing only what it sent.
   adventPieces.test.js      Advent pieces: one a run, free slot only, target from the backlog, the odds model (no piece before pipe 5), the found-day
                             store and queue, the 'kept' / 'refused' / too-soon rules, the merge, Over's lines, the chip.
-  adventStorm.test.js       Storms: course.storm, phase, no piece in a storm, the pull per pair, the drag lifted by a fart and
+  adventStorm.test.js       Storms: course.storm, phase, no piece in a storm, the flap and scroll pull per pair, the swirl heads' no pull (plan 57), the drag lifted by a fart and
                             the grace after one, the drift clock (stepPipeMove), the fart wind, the blizzard; T16: the
                             gate by mode (runStorms), a match's level rules and schedule, stormRunFor, the break's calm.
+  snowfall.test.js          Plan 57: the snow's look (pure, seeded, 30 seeds): the storm's clump and swirl-disc counts under twice calm
+                            air's, the light snow's coverage 5 s after a storm within 10 % of calm's, a recycled flake's fresh x.
   adventQuality.test.js     The piece Quality clock (1c.Q): adventSpawnRoll's keep, the clock's hidden / shown / caught steps,
                             the stored score; recording only.
   fairyLights.test.js       The fairy lights (1c.9): layout, bulbs, twinkleAlpha, the strip's seamless ends (tests/support/png.js).
