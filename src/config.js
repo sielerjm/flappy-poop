@@ -487,7 +487,10 @@ export const TUNING = {
     slideMs: 250, // ms a card takes to slide in
     fadeMs: 200, // ms the splash takes to fade out after Continue
     swipePx: 40, // css px of horizontal travel a swipe (or a mouse drag) needs
-    featureMax: 4, // the newest this many feature notes join the deck; older ones age out
+    featureMax: 5, // the newest this many feature notes join the deck; older ones age out (5 since plan 57's 🎁 card, so 📚 stays)
+    // The 🎁 Advent gift card (plan 57, D6; Michael 29 Nov): in the deck every December, and this year from the push, the
+    // day giftFrom to that month's end. splashPool drops it on any other day, after the featureMax slice.
+    giftFrom: '2026-11-29',
     storageKey: 'flappyPoop.splash', // localStorage key: the deck and the features already shown
     // The ring only ever fills, chasing a target (ringTarget) at a speed (ringStep) of the gap ÷
     // ringEaseMs, held between ringMinPerSec and ringMaxPerSec (shares of the ring per second): the top

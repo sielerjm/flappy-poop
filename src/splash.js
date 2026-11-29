@@ -14,7 +14,7 @@
 // the splash and lets the game start, so the splash is never the reason the game does not load.
 
 import { EDUCATION, TUNING } from './config.js';
-import { padAction, storedLocale, VERSION, hardReloadGame, createSettingsStore } from './logic.js';
+import { padAction, storedLocale, VERSION, hardReloadGame, createSettingsStore, utcDayKey, isDayKey } from './logic.js';
 import { t, initialLocale } from './i18n.js';
 import { achievementById } from './achievements.js';
 import { browserStorage } from './store.js';
@@ -27,14 +27,20 @@ const badge = (id) => achievementById(id)?.glyph ?? '';
 /**
  * Every note card: id (stored in the deck), kind ('feature' = a major addition, labelled NEW;
  * 'hint' = how the game works, labelled TIP), glyph, key (the i18n string), and for a thing the game
- * draws as a sprite its art: { file } under assets/ (Boot loads the same file), { file, frames } for a
+ * draws as a sprite its art: { file } under assets/ (Boot loads the same file, or for a seasonal card Play's
+ * ADVENT_ART.files, at the same `?v=` URL), { file, frames } for a
  * strip whose frame 0 is shown, { file, crop: [x, y, side] } for a square cut (shares of the image). The glyph stays on every note: it is the art's fallback. Features
  * newest first: splashPool keeps only the newest TUNING.splash.featureMax, so old ones age out on
  * their own. A feature worth keeping for good gets reworded as a hint.
  */
 export const SPLASH_NOTES = [
+  // plan 57, D6 (Michael, 29 Nov: "a new tip to the loading screen that appears first for everyone about the Xmas
+  // mystery box"): the 🎁 Advent gift, NEW first on every device from the push. In the deck every December only
+  // (splashPool's window, TUNING.splash.giftFrom for this year's first days). Its art is the gift sprite Play loads in
+  // season (ADVENT_ART.files.advent, the same URL), never a Boot file.
+  { id: 'adventGift', kind: 'feature', glyph: '🎁', key: 'splashAdventGift', art: { file: 'advent/advent.png' } },
   // plan 39 (Michael, 24 Nov, before the push): online races, NEW first on every device. featureMax keeps the
-  // newest 4 features, so 👤 profile ages out of the deck (its hint lives on in the 🏆 card).
+  // newest 5 features (4 until plan 57's 🎁 card), so 👤 profile ages out of the deck (its hint lives on in the 🏆 card).
   { id: 'online', kind: 'feature', glyph: '🌐', key: 'splashOnline' },
   // plan 36 (Michael: "show as NEW again"): the streak card, reworded for streaks on every profile (34.14), under
   // a new id so every device deals it first as NEW once more; it was 'streaks' (plan 34). Its glyph pairs 📅 with
@@ -66,11 +72,29 @@ export const SPLASH_NOTES = [
   { id: 'lowPower', kind: 'hint', glyph: '🔋', key: 'splashLowPower' }, // plan 28, 4.7: every device, in general words (Michael)
 ];
 
-/** The notes this build deals from: every hint, plus the newest t.splash.featureMax features. */
-export function splashPool(notes = SPLASH_NOTES, t = TUNING, education = EDUCATION) {
+/**
+ * Is the 🎁 Advent gift card (adventGift) in the deck on `day` (UTC 'YYYY-MM-DD')? Every December, and this year from
+ * t.splash.giftFrom to that month's end (the push, plan 57; Michael 29 Nov).
+ */
+export function splashGiftDealt(day, t = TUNING) {
+  if (!isDayKey(day)) return false;
+  const from = t.splash.giftFrom;
+  return day.slice(5, 7) === '12' || (day >= from && day.slice(0, 7) === from.slice(0, 7));
+}
+
+/**
+ * The notes this build deals from on `day` (UTC; the real clock, not test mode's Pretend date): every hint, plus the
+ * newest t.splash.featureMax features, less the 🎁 card outside its window (splashGiftDealt). That drop comes after the
+ * slice, so out of December the deck holds one feature fewer and no older one comes back (plan 57).
+ */
+export function splashPool(notes = SPLASH_NOTES, t = TUNING, education = EDUCATION, day = utcDayKey()) {
   // EDUCATION.enabled false (the off switch, plan 28) takes the 📚 card out too.
   if (education?.enabled === false) notes = notes.filter((n) => n.id !== 'education' && n.id !== 'superQ'); // the challenge question is education's (plan 34)
-  const features = notes.filter((n) => n.kind === 'feature').slice(0, t.splash.featureMax);
+  const gift = splashGiftDealt(day, t);
+  const features = notes
+    .filter((n) => n.kind === 'feature')
+    .slice(0, t.splash.featureMax)
+    .filter((n) => gift || n.id !== 'adventGift');
   return notes.filter((n) => n.kind !== 'feature' || features.includes(n));
 }
 
