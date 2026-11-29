@@ -2523,34 +2523,57 @@ export function adventPairChance(pair, misses, t) {
 }
 
 /**
- * The pair from which a run's piece may show: one draw at the run's start from adventPairChance's rising odds
- * (the first pair whose running chance of an offer passes the draw), so a run makes one rng() call. The chance
- * reaches 1 within (1 - startChance) / stepChance pairs, so the walk always ends.
+ * The chance a Daily run holds a gift at all (plan 57, D4; Michael, 29 Nov): runChance, plus runMissChance for each
+ * of the day's runs that ended without it (a run past missMinPipes pipes), capped at 1. A run that holds one shows it
+ * from adventPairChance's pipe odds.
+ */
+export function adventRunChance(misses, t) {
+  const p = t.advent.piece;
+  return Math.min(1, p.runChance + Math.max(0, misses) * p.runMissChance);
+}
+
+/**
+ * The pair from which a run's piece may show: one draw at the run's start from the run gate and adventPairChance's
+ * rising odds (the first pair whose running chance of an offer passes the draw), so a run makes one rng() call.
+ * Infinity when the run holds no gift (adventSpawnHere never fires). The chance reaches 1 within
+ * (1 - startChance) / stepChance pairs, so the walk always ends.
  */
 export function adventSpawnPair(misses, rng, t) {
   return adventSpawnRoll(misses, rng, t).pair;
 }
 
 /**
- * adventSpawnPair's draw with its rest kept (1c.Q, plan 54): { pair, keep: 1 − u }. `keep` lies between the chance
- * the piece stays hidden through `pair` and through the pair before (adventHidden), so it is the piece's Quality
- * factor for its run: scored from the roll, never from the pair it showed at, a busy slot or a storm cannot move it.
+ * adventSpawnPair's draw with its rest kept (1c.Q, plan 54): { pair, keep: 1 − u }. The run gate g is folded into
+ * the one draw (plan 57, D4): u ≥ g holds no gift (pair Infinity, keep ≤ 1 − g); else the piece shows from the first
+ * pair k with u < g × (1 − none_k), none_k the pipe odds' chance of no offer through k. `keep` lies between the
+ * chance the piece stays hidden through `pair` and through the pair before (adventHidden), so it is the piece's
+ * Quality factor for its run: scored from the roll, never from the pair it showed at, a busy slot or a storm cannot move it.
  */
 export function adventSpawnRoll(misses, rng, t) {
   const u = rng();
+  const g = adventRunChance(misses, t);
+  if (u >= g) return { pair: Infinity, keep: 1 - u };
   let none = 1;
   for (let pair = t.advent.piece.minPair; ; pair += 1) {
     const c = adventPairChance(pair, misses, t);
     none *= 1 - c;
-    if (u < 1 - none || c >= 1) return { pair, keep: 1 - u };
+    if (u < g * (1 - none) || c >= 1) return { pair, keep: 1 - u };
   }
 }
 
-/** The chance a run's piece stays hidden through pair `reach` (from the run's first) at `misses`: 1 before minPair. */
+/**
+ * The chance a run's piece stays hidden through pair `reach` (from the run's first) at `misses`: 1 − g × (1 − none),
+ * with the run gate g and none the pipe odds' chance of no offer through `reach`. 1 before minPair; the walk stops
+ * where the odds reach 1, so an Infinity reach ends (at 1 − g).
+ */
 export function adventHidden(reach, misses, t) {
   let none = 1;
-  for (let pair = t.advent.piece.minPair; pair <= reach; pair += 1) none *= 1 - adventPairChance(pair, misses, t);
-  return none;
+  for (let pair = t.advent.piece.minPair; pair <= reach; pair += 1) {
+    const c = adventPairChance(pair, misses, t);
+    none *= 1 - c;
+    if (c >= 1) break;
+  }
+  return 1 - adventRunChance(misses, t) * (1 - none);
 }
 
 // Piece Quality, recording only (plan 17, 1c.Q; plan 54 draws it; Michael's Q1: pure odds, no per-run cap). Per device

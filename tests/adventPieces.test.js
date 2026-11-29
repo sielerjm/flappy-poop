@@ -66,11 +66,14 @@ test('adventPairChance: none before pipe 5, then 3 % rising 0.6 % a pipe, plus 0
   assert.equal(adventPairChance(5, -4, T), adventPairChance(5, 0, T), 'a negative miss count reads as none');
 });
 
-test('adventSpawnPair: one draw from the rising-chance model; his odds of being offered the piece by a pipe', () => {
+test('adventSpawnPair: one draw from the run gate and the rising-chance model; his odds of being offered the piece by a pipe', () => {
   assert.equal(adventSpawnPair(0, () => 0, T), P.minPair, 'the lowest draw is pipe 5');
-  const top = adventSpawnPair(0, () => 0.999999999, T);
-  assert.ok(Number.isInteger(top) && top > P.minPair && top <= P.minPair + 100, `a long run always reaches its pair (${top})`);
-  // P(pair <= k): the share of an even grid of draws landing at k or before.
+  // Plan 57's run gate (D4): a draw at or past 0.25 (a day's first run) holds no gift; one just under it shows late.
+  assert.equal(adventSpawnPair(0, () => 0.25, T), Infinity, 'no gift this run');
+  const top = adventSpawnPair(0, () => 0.25 * 0.999999999, T);
+  assert.ok(Number.isInteger(top) && top > P.minPair && top <= P.minPair + 100, `a long run with a gift always reaches its pair (${top})`);
+  // P(pair <= k): the share of an even grid of draws landing at k or before; the gate scales each by 0.25 at no miss and
+  // 0.35 at two (before the gate: 0.03 / 0.242 / 0.495 / 0.715 / 0.946 and 0.04 / 0.288 / 0.551 / 0.760).
   const N = 20000;
   const cdf = (k, m) => {
     let n = 0;
@@ -78,15 +81,15 @@ test('adventSpawnPair: one draw from the rising-chance model; his odds of being 
     return n / N;
   };
   const near = (a, b, what) => assert.ok(Math.abs(a - b) < 0.005, `${what}: ${a.toFixed(3)} vs ${b}`);
-  near(cdf(5, 0), 0.03, 'run 1 by pipe 5');
-  near(cdf(10, 0), 0.242, 'run 1 by pipe 10');
-  near(cdf(15, 0), 0.495, 'run 1 by pipe 15');
-  near(cdf(20, 0), 0.715, 'run 1 by pipe 20');
-  near(cdf(30, 0), 0.946, 'run 1 by pipe 30');
-  near(cdf(5, 2), 0.04, 'run 3 by pipe 5');
-  near(cdf(10, 2), 0.288, 'run 3 by pipe 10');
-  near(cdf(15, 2), 0.551, 'run 3 by pipe 15');
-  near(cdf(20, 2), 0.760, 'run 3 by pipe 20');
+  near(cdf(5, 0), 0.25 * 0.03, 'run 1 by pipe 5');
+  near(cdf(10, 0), 0.25 * 0.242, 'run 1 by pipe 10');
+  near(cdf(15, 0), 0.25 * 0.495, 'run 1 by pipe 15');
+  near(cdf(20, 0), 0.25 * 0.715, 'run 1 by pipe 20');
+  near(cdf(30, 0), 0.25 * 0.946, 'run 1 by pipe 30');
+  near(cdf(5, 2), 0.35 * 0.04, 'run 3 by pipe 5');
+  near(cdf(10, 2), 0.35 * 0.288, 'run 3 by pipe 10');
+  near(cdf(15, 2), 0.35 * 0.551, 'run 3 by pipe 15');
+  near(cdf(20, 2), 0.35 * 0.760, 'run 3 by pipe 20');
   assert.equal(cdf(P.minPair - 1, 30), 0, 'never before pipe 5, however many misses');
   for (let m = 1; m < 12; m += 1) {
     for (const u of [0.1, 0.5, 0.9, 0.999]) {
@@ -395,9 +398,10 @@ test('Play: the piece is caught once, into the store and the queue; practice kee
   assert.deepEqual(s.adventQueue.load(), [{ playerId: PID, season: 2026, piece: 1, day: '2026-12-05' }], 'queued once');
   assert.deepEqual(s.adventOutcome(), { offered: true, found: 1, late: true, status: { n: 1, tree: null } }, 'piece 1 on 5 Dec: a catch-up gift');
   assert.equal(s.adventStores.get(2026).misses('2026-12-05'), 0);
-  // A run that offered a piece and ended without it.
+  // A run that offered a piece (0.99: past plan 57's run gate, no gift this run) and ended without it, past pipe 5.
   const m = pieceScene({ rng: () => 0.99 });
   m.advent = m.rollAdvent({ day: '2026-12-05', level: 3 }, 0);
+  m.pipesPassed = P.missMinPipes;
   assert.equal(m.advent.piece, 5, "the day's own piece (weighted)");
   assert.deepEqual(m.adventOutcome(), { offered: true, found: null, late: false, status: { n: 0, tree: null } });
   assert.equal(m.adventStores.get(2026).misses('2026-12-05'), 1, "a miss raises the next run's chance");

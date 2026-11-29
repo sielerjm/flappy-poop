@@ -2009,7 +2009,8 @@ export class Play extends Phaser.Scene {
    * A Daily run's Advent piece (start): on a December day, one piece from those out that the store lacks (rolled
    * with a per-attempt RNG, never the shared course, so two runs of a day offer different pieces at different
    * pairs) and the pair from which it may show (rising odds from pipe 5; the day's misses raise them). Null off season, outside a
-   * Daily, or with nothing left to find (finding 21). `this.adventRng` stands in for Math.random in tests.
+   * Daily, or with nothing left to find (finding 21). Since plan 57's run gate (D4) a run may hold no gift: its pair is
+   * Infinity and it never shows. `this.adventRng` stands in for Math.random in tests.
    * For the piece's Quality (1c.Q, recording only) it keeps the roll's `keep` (1 − u), the `misses` it was rolled
    * with, and `reach`, the last pair the run has spawned (adventPairHere), counted from the run's first.
    */
@@ -2062,8 +2063,10 @@ export class Play extends Phaser.Scene {
   }
 
   /**
-   * At a December Daily's end (endRun): a run that offered a piece and ended without it counts a miss for the day
-   * (the window's pity); for Over, { offered, found (the piece, or null), late (not the day's own piece), status }.
+   * At a December Daily's end (endRun): a run that rolled a piece (a gift or none, plan 57's gate) and ended without it
+   * counts a miss for the day (the gate's and the window's pity), once it passed missMinPipes pipes (Michael, 29 Nov: a
+   * shorter run adds none; no player text says so); for Over, { offered, found (the piece, or null), late (not the day's
+   * own piece), status }.
    * A run whose piece never showed also runs the day's Quality clock on (1c.Q: s times the chance it stays hidden
    * through the run's reach at the misses it was rolled with); one that showed and was let go changes nothing.
    */
@@ -2073,7 +2076,7 @@ export class Play extends Phaser.Scene {
     if (!store) return null;
     const a = this.advent;
     if (a && !a.found) {
-      store.addMiss(day);
+      if (this.pipesPassed - a.startN >= T.advent.piece.missMinPipes) store.addMiss(day);
       if (!a.spawned) store.setClock(day, adventClockHidden(store.clock(day), { reach: a.reach ?? 0, misses: a.misses ?? 0 }, T));
     }
     return { offered: Boolean(a), found: a?.found ? a.piece : null, late: Boolean(a?.found && a.piece !== Number(day.slice(8, 10))), status: adventStatus(store.found(), day, T) };

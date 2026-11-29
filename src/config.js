@@ -552,8 +552,12 @@ export const TUNING = {
     // offers one, rolled from the pieces out that the device has not found (today's weighs todayWeight, each other 1), in the
     // first band slot nothing else took from the pair drawn at the run's start (per-attempt RNG, never the course): none
     // before minPair (the slot after pipe 5), then a chance of startChance at it rising stepChance a pair, plus missChance for
-    // each run of the day that ended without it; no guarantee pair (Michael, 27 Nov, Stage 1c T9 / T10).
-    piece: { count: 24, minPair: 5, startChance: 0.03, stepChance: 0.006, missChance: 0.005, todayWeight: 3 },
+    // each run of the day that ended without it; no guarantee pair (Michael, 27 Nov, Stage 1c T9 / T10). Since plan 57's run
+    // gate (D4, Michael 29 Nov: about 5 Daily runs a piece) a run holds a gift at all with chance runChance, plus
+    // runMissChance for each of the day's misses (capped at 1: certain from the 16th run), folded into the same one draw
+    // (adventSpawnRoll); a run holds or not, then shows it from the pipe odds above. A miss is a run that passed at least
+    // missMinPipes pipes and ended without its piece (his call: a shorter run adds none; no player text says so).
+    piece: { count: 24, minPair: 5, startChance: 0.03, stepChance: 0.006, missChance: 0.005, runChance: 0.25, runMissChance: 0.05, missMinPipes: 5, todayWeight: 3 },
     // The home screen's Advent button (2.15a; S14, Gate A sheet 5): the piece's box at iconPx in the round button, and
     // "N/24" (countPx, gold) centred countDx / countDy from the button's centre, on its lower right as the 📚's count.
     button: { iconPx: 60, countPx: 24, countDx: 40, countDy: 40 },
