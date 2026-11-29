@@ -360,7 +360,7 @@ per player, not per device (off season; in December the Daily is open all day, s
 device becomes this device's final attempt ("Checking…" meanwhile; offline it falls back to Play,
 and the server still keeps only the first post). A daily
 run (`runIsDaily`, latched in `start()` like `runIsTest`) builds `createCourse(dailySeed(day),
-tune, { shared: true })` at `dailyLevel(day)` (3–7, `TUNING.daily`) with `dailyRunStart` (that
+tune, { shared: true })` at `dailyLevel(day)` (3–7, `TUNING.daily`; 1 Dec of every year is `firstAdventLevel` 4, plan 57 D7, so the sure Advent gift is in reach) with `dailyRunStart` (that
 level's pairs, score 0) and never leaves the level: no finish line (the spawn branch and the
 pre-fill stop), a box's skip and coin draws open as fiber (`dailyDraw`), no kernel or rolled coin,
 `takeCoins` refuses, "🌞 LV n" (`dailyHud`) in place of the level bar. A box's reward comes from
@@ -381,7 +381,7 @@ today's Daily Dump again (Over sets the registry flag `playAgain` to 'daily'; `P
 starts it only while the popup would offer it: a username and the day not used), leaves the rank cell
 blank (no board lookup) and shows `dailyNotCounted` in the countdown's place.
 The server (`submit_daily_score`) takes today or yesterday (UTC), checks the day's level with its
-own FNV-1a (`daily_level` = the client's `dailyLevel`), keeps the first post per player and day
+own FNV-1a (`daily_level` = the client's `dailyLevel`, including the `12-01` case, whose else branch keeps the hash), keeps the first post per player and day
 ('duplicate' after), and follows the score board's name claim.
 **December exception** (plan 17, Stage 2a, v0.36.0): when `adventSeason` holds for the run's own day, the Daily stays open
 all day, every final is posted and the board keeps each player's best of the day (`submit_daily_score`'s December branch
@@ -442,15 +442,15 @@ day through the game registry.
   the landing for its click, the glow is off after closing, a book closed mid-flight does not land the piece twice on the next open,
   the Daily window's 🧩 line opens the book and closing goes back to the Daily window, and the 🧩 board tab reads a stubbed
   `advent_board` with the trees beside the names. Stage 1c's checks (1c.11): the stored Quality score (a catch of the day's own piece keeps it, a catch-up piece none),
-  the odds (no piece before pipe 5), the day's clock, the December twins at Over, the share card and How to play, and the fairy lights in both halves of a race.
+  the odds (no piece before pipe 5; its second, lower run holds no gift past the run gate and adds no miss under `missMinPipes`), the day's clock, the December twins at Over, the share card and How to play, and the fairy lights in both halves of a race.
   Checked by `tests/advent.test.js`, `tests/adventScene.test.js`, `tests/assets.test.js` and `tests/tools.test.js`.
 - **Advent pieces** (Stage 2b, v0.36.0; `TUNING.advent.piece`: `count` 24, `minPair` 5, `startChance` 0.03, `stepChance` 0.006,
-  `missChance` 0.005, `todayWeight` 3; odds lowered in plan 57, v0.38.1). Piece k comes out on k Dec. A December Daily run (`runIsDaily` and `adventSeason`) offers one: `rollAdvent` in
+  `missChance` 0.005, `runChance` 0.25, `runMissChance` 0.05, `missMinPipes` 5, `todayWeight` 3, `firstDayPair` 9; odds lowered and the run gate added in plan 57, v0.38.1). Piece k comes out on k Dec. A December Daily run (`runIsDaily` and `adventSeason`) offers one: `rollAdvent` in
   `start()` picks the target from the backlog (`adventBacklog`, `rollAdventTarget`; today's piece weighs `todayWeight`) and the spawn pair
   with a per-attempt RNG, never `course.*`. Odds model (1c.5, Michael, 27 Nov): from pipe 5 on (`minPair`, the slot after pipe 5) a free band slot offers
   the piece with a chance of `startChance` at that pair, rising `stepChance` a pair and `missChance` for each of the day's runs that ended without it
   (`adventPairChance`, capped at 1); one draw at the run's start (`adventSpawnRoll`, one `rng()` call) fixes the first pair it may show, so no pair is
-  guaranteed. The piece is caught even mid-fart (`takeAdvent`) and never sits in a
+  guaranteed. **Run gate** (plan 57, D4, Michael 29 Nov: about 5 Daily runs a piece): a run holds a gift at all with chance `adventRunChance(misses, t)`, `runChance` 0.25 plus `runMissChance` 0.05 for each of the day's misses (capped at 1, so certain from the 15th miss). The gate is folded into `adventSpawnRoll`'s one draw (a run past it gets pair `Infinity`: no gift) and into `adventHidden`, which stops where the odds reach 1, so the Quality clock stays pure. A miss counts only once the run passed `missMinPipes` 5 pipes (a shorter run adds none; no player text says so). **The sure 1 Dec gift** (D5): on 1 Dec of every year `adventSureRoll(day, t)` makes every run that rolls a piece show it from pair `firstDayPair` 9 (keep 1, `sure: true` on the roll), past the gate and the pipe odds, until piece 1 is caught; `adventClockHidden(…, { sure })` leaves s alone on such a run. 1 Dec is also Daily level 4 (see the Daily rule above). Tests: `tests/adventGate.test.js`. The piece is caught even mid-fart (`takeAdvent`) and never sits in a
   storm's band slots (`stormCovers`). No piece when nothing is left to find. **Found-day store** `flappyPoop.advent.<season>`
   (`createAdventStore`, `{ found: { piece: day }, miss, seen, quality }`, `miss` holding the day's misses and its Quality clock; the device's own record, so a test run or a Pretend date uses a
   session sandbox, and Sign out clears it, `clearAdventStores`). **Piece Quality clock** (1c.Q): private and recording only (nothing drawn, sent or in What's new; plan 54 shows it later): `adventClock*` and `adventHidden` in `src/logic.js` keep the day's chance of still being hidden, `Play.adventPairHere` records a showing and `adventQualityScore` stores the score (an integer 0 to 10000) of a day's own piece (`tests/adventQuality.test.js`). **Queue** `flappyPoop.adventQueue` (`createAdventQueue`, max 48): one
@@ -596,7 +596,7 @@ square `crop`; the emoji if it fails), else the emoji; a note about something th
 that badge's glyph via `achievementById` (the hints include 🔋 battery saver / low power mode, for every
 device: plan 28, 4.7). Cards are dealt from a shuffled deck kept in `flappyPoop.splash`
 (`nextNote`: a feature this device never showed comes first; every card once per cycle; a reshuffle
-never repeats the last card; `splashPool` keeps the newest `splash.featureMax` features; the newest are 🌐 online races (plan 39, `online`, 24 Nov: dealt first as NEW; it aged 👤 profile out), 📅🔥 day streaks (plan 36: reworded for streaks on every profile and dealt as NEW again under the id `streaksAll`, it was `streaks`), ❓ challenge questions, plan 34, then 📚 education, plan 28; the ❓ card leaves the pool with education). The player
+never repeats the last card; `splashPool(notes, t, education, day)` keeps the newest `splash.featureMax` (5) features, then drops 🎁 outside its window (`splashGiftDealt`: any December, and this year `TUNING.splash.giftFrom` '2026-11-29' to that month's end; after the slice, so no older card returns); the newest are 🎁 the Advent gift (plan 57, D6, `adventGift`: dealt first as NEW on every device; its art is Play's `ADVENT_ART.files.advent`, not a Boot file), 🌐 online races (plan 39, `online`, 24 Nov: dealt first as NEW; it aged 👤 profile out), 📅🔥 day streaks (plan 36: reworded for streaks on every profile and dealt as NEW again under the id `streaksAll`, it was `streaks`), ❓ challenge questions, plan 34, then 📚 education, plan 28; the ❓ card leaves the pool with education). The player
 browses at any time (swipe or mouse drag, ‹ ›, ← →, the d-pad by its own `getGamepads` poll, since
 Phaser's pad plugin is bound only in Play); the first browse stops the `hintMs` auto-advance. Boot
 drives the ring (`load.on('progress', setSplashProgress)`) and its `create()` hands
@@ -3297,7 +3297,7 @@ db/schema.sql               Supabase schema: scores table (player_id = save-code
                             medals and re-points matchups and receipts. Daily Dump
                             (🌞): daily_scores (one row per player and UTC day, no
                             role reads it); fnv1a32 / daily_level (internal, = the
-                            client's dailyLevel); submit_daily_score (today or
+                            client's dailyLevel, 1 Dec = firstAdventLevel 4); submit_daily_score (today or
                             yesterday in UTC via `now() at time zone 'utc'`, the
                             day's level, the name claim, the first post kept →
                             'duplicate'); daily_board (a day's top, `me`, `total`);
@@ -3564,7 +3564,7 @@ tests/                      node --test (schema.test.js, schemaOnline.test.js, s
                             no borrowed ones), the sprites (files Boot loads by that
                             path, the coin's frames, crops inside the image), the
                             ring (creep, monotonic, capped per frame, 0.6–1.1 s
-                            empty to full; ringFast and ringCachedLoad, ~300 ms), splashPool, the deck (features first and
+                            empty to full; ringFast and ringCachedLoad, ~300 ms), splashPool (featureMax 5, the 🎁 card's December window and `day` argument, plan 57), the deck (features first and
                             NEW once, every card once per cycle, no repeat across a
                             reshuffle, pool changes), createBrowser, swipeIntent,
                             the store, the inert DOM part in Node
@@ -3773,8 +3773,9 @@ tests/                      node --test (schema.test.js, schemaOnline.test.js, s
                             frame's twin, Settings' Date row layout.
   adventDaily.test.js       Plan 17, 2.2 and 2.3: the practice Daily on the Pretend date, the open December Daily, the
                             store's best, addBetter, drain removing only what it sent.
-  adventPieces.test.js      Advent pieces: one a run, free slot only, target from the backlog, the odds model (no piece before pipe 5), the found-day
+  adventPieces.test.js      Advent pieces: one a run, free slot only, target from the backlog, the odds model (no piece before pipe 5; the gate's odds follow in adventGate), the found-day
                             store and queue, the 'kept' / 'refused' / too-soon rules, the merge, Over's lines, the chip.
+  adventGate.test.js        Plan 57, D4 and D5: adventRunChance (25 % plus 5 % a miss, capped), the gate folded into adventSpawnRoll's one draw (Infinity = no gift) and adventHidden, a miss only after missMinPipes pipes, the sure 1 Dec gift (adventSureRoll, keep 1, adventClockHidden's `sure`), through Play.
   adventStorm.test.js       Storms: course.storm, phase, no piece in a storm, the flap and scroll pull per pair, the swirl heads' no pull (plan 57), the drag lifted by a fart and
                             the grace after one, the drift clock (stepPipeMove), the fart wind, the blizzard; T16: the
                             gate by mode (runStorms), a match's level rules and schedule, stormRunFor, the break's calm.
@@ -3821,13 +3822,14 @@ tests/                      node --test (schema.test.js, schemaOnline.test.js, s
                             runDeltas and its caps, addCounters = merge_counters,
                             quest windows, bestFacts, catalog ↔ achievement_defs
   daily.test.js             Daily Dump: the UTC day key and countdown, FNV-1a
-                            vectors, seed / level stable and spread over 3–7,
+                            vectors, seed / level stable and spread over 3–7, 1 Dec of every year level 4 (firstAdventLevel, D7),
                             dailyRunStart, the per-pair reward stream, the daily
                             store and queue, the result's date / rank / share words
   schema.test.js            db/schema.sql in PGlite, applied twice: anon reads no
                             tournament table; medals = placings() for 2–8 players (2: a lone
                             final, gold and silver)
-                            (the floor pinned to minPostPlayers);
+                            (the floor pinned to minPostPlayers); daily_level's 12-01 case = firstAdventLevel, and
+                            submit_daily_score takes level 4 and refuses the hash's 6 on 1 Dec 2026 (plan 57, D7);
                             300 legal brackets accepted, 16 forgeries rejected (no
                             receipt left); duplicate / 60 s pacing; guests; board
                             order and `me`; names; merge_players folds medals;
@@ -4931,7 +4933,7 @@ Commits follow `type(scope): summary` (`feat`, `fix`, `docs`, `chore`, `test`, `
   a glyph another badge means (whole glyphs: the streak card pairs 📅🔥, Michael's call,
   plan 36; an emoji box widens for a pair, `.art[data-kind="glyph"]` in index.html). To
   show a reworded feature as NEW again, give it a new id (plan 36's `streaksAll`). A thing the game draws as a sprite also gets
-  `art: { file }` (a file Boot loads; `frames` for a strip, `crop` when the art
+  `art: { file }` (a file Boot loads, or for a seasonal card a file in `ADVENT_ART.files` at the same URL; `frames` for a strip, `crop` when the art
   fills only part of its frame).
 - New UI chrome → `src/ui/` (Phaser wrapper) with any pure layout helper in
   `src/logic.js`, positioned inside the chrome column (`this.col`: pass
