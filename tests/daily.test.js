@@ -60,6 +60,16 @@ test("a day's seed and level are stable, differ between days, and the levels spr
   assert.ok(T.daily.minLevel >= 1 && T.daily.maxLevel <= T.levels.lastLevel);
 });
 
+test('every 1 December is level daily.firstAdventLevel (4), not the hash (plan 57, D7); the days around it keep the hash', () => {
+  assert.equal(T.daily.firstAdventLevel, 4);
+  const hash = (day) => T.daily.minLevel + (fnv1a32(`${day}:level`) % (T.daily.maxLevel - T.daily.minLevel + 1));
+  assert.equal(hash('2026-12-01'), 6, '1 Dec 2026 hashes to level 6, where few players would reach the sure gift');
+  for (const day of ['2026-12-01', '2027-12-01', '2028-12-01', '2035-12-01']) assert.equal(dailyLevel(day, T), 4, day);
+  // 12 Jan (MM-DD 01-12) guards against a swapped month and day.
+  for (const day of ['2026-11-30', '2026-12-02', '2027-11-30', '2027-12-02', '2026-01-12', '2026-12-10']) assert.equal(dailyLevel(day, T), hash(day), day);
+  assert.ok(T.daily.firstAdventLevel >= T.daily.minLevel && T.daily.firstAdventLevel <= T.daily.maxLevel, "inside daily_scores' level check");
+});
+
 test('dailyRunStart reads like the level (pairs, bean guarantee) but scores from 0', () => {
   for (let lv = T.daily.minLevel; lv <= T.daily.maxLevel; lv += 1) {
     const d = dailyRunStart(lv, T);

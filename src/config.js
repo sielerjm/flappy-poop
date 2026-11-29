@@ -445,6 +445,9 @@ export const TUNING = {
   daily: {
     minLevel: 3,
     maxLevel: 7,
+    // Every 1 December's Daily is this level, not the hash's (plan 57, D7; Michael 29 Nov: 1 Dec 2026 hashes to level 6,
+    // where few players would reach the sure Advent gift at pair 9). db/schema.sql's daily_level has the same case.
+    firstAdventLevel: 4,
   },
   // Education mode (📚, plan 21; src/education.js): quiz cards on a spaced-repetition scheduler (FSRS-6,
   // as in Anki: src/fsrs.js, plan 26), graded from the tap alone: wrong = again; right on a card's

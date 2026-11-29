@@ -913,13 +913,16 @@ end;
 $$;
 revoke execute on function public.fnv1a32(text) from public, anon, authenticated;
 
--- A day's level, as the client's dailyLevel: 3 + fnv1a32('YYYY-MM-DD:level') % 5. Internal.
+-- A day's level, as the client's dailyLevel: 3 + fnv1a32('YYYY-MM-DD:level') % 5, except every 1 December, which is
+-- level 4 (TUNING.daily.firstAdventLevel; added 2026-11-29, plan 57, D7: the Advent season's first day, whose gift is
+-- sure from pair 9). Internal.
 create or replace function public.daily_level(p_day date)
 returns int
 language sql
 immutable
 as $$
-  select (3 + public.fnv1a32(to_char(p_day, 'YYYY-MM-DD') || ':level') % 5)::int;
+  select case when to_char(p_day, 'MM-DD') = '12-01' then 4
+              else (3 + public.fnv1a32(to_char(p_day, 'YYYY-MM-DD') || ':level') % 5)::int end;
 $$;
 revoke execute on function public.daily_level(date) from public, anon, authenticated;
 
@@ -6363,7 +6366,7 @@ returns text
 language sql
 immutable
 as $$
-  select '0ba4d9dc950ea93b'::text; -- schema stamp
+  select '17903448a43bcb44'::text; -- schema stamp
 $$;
 revoke execute on function public.schema_version() from public, authenticated;
 grant  execute on function public.schema_version() to anon;

@@ -2981,9 +2981,13 @@ export function dailySeed(day) {
   return fnv1a32(`${day}:course`);
 }
 
-/** The day's level, daily.minLevel–daily.maxLevel, fixed for the whole run. */
+/**
+ * The day's level, daily.minLevel–daily.maxLevel, fixed for the whole run: every 1 December daily.firstAdventLevel (plan
+ * 57, D7: the Advent season's first day, the sure gift), else from the day's hash. db/schema.sql's daily_level agrees.
+ */
 export function dailyLevel(day, t) {
-  const { minLevel, maxLevel } = t.daily;
+  const { minLevel, maxLevel, firstAdventLevel } = t.daily;
+  if (firstAdventLevel != null && String(day).slice(5) === '12-01') return firstAdventLevel;
   return minLevel + (fnv1a32(`${day}:level`) % (maxLevel - minLevel + 1));
 }
 

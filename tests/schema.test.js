@@ -433,6 +433,7 @@ test('the daily schema pins the cap and the level range the game uses', () => {
   assert.match(SQL, new RegExp(`p_score > ${LEADERBOARD.dailyMaxScore} then`), 'submit_daily_score guard');
   assert.match(SQL, new RegExp(`level between ${T.daily.minLevel} and ${T.daily.maxLevel}\\)`), 'daily_scores.level CHECK = TUNING.daily');
   assert.match(SQL, new RegExp(`\\(${T.daily.minLevel} \\+ public\\.fnv1a32\\(to_char\\(p_day, 'YYYY-MM-DD'\\) \\|\\| ':level'\\) % ${T.daily.maxLevel - T.daily.minLevel + 1}\\)`), 'daily_level = dailyLevel');
+  assert.match(SQL, new RegExp(`when to_char\\(p_day, 'MM-DD'\\) = '12-01' then ${T.daily.firstAdventLevel}\\b`), "daily_level's 1 Dec case = TUNING.daily.firstAdventLevel (plan 57, D7)");
   // The 🏆 caps still read first in the file (tests/leaderboard.test.js pins them by first match).
   assert.equal(/score\s+int\s+not null check \(score between 0 and (\d+)\)/.exec(SQL)[1], String(LEADERBOARD.maxScore));
   assert.equal(/p_score > (\d+) then/.exec(SQL)[1], String(LEADERBOARD.maxScore));
@@ -449,6 +450,21 @@ test("the server's FNV-1a and daily_level agree with the client's over a year", 
   const rows = (await db.query("select to_char(d, 'YYYY-MM-DD') as day, public.daily_level(d) as lv from unnest($1::date[]) as d", [days])).rows;
   for (const r of rows) assert.equal(r.lv, dailyLevel(r.day, T), r.day);
   assert.equal(Number((await db.query('select public.fnv1a32($1) as h', ['2026-11-10:course'])).rows[0].h), fnv1a32('2026-11-10:course'));
+});
+
+test("1 December's Daily is level 4 on the server too (plan 57, D7): daily_level agrees with dailyLevel, and submit_daily_score takes 4 and refuses the hash's 6", async () => {
+  const db = await freshDb();
+  const { dailyLevel } = await import('../src/logic.js');
+  const days = ['2026-11-30', '2026-12-01', '2026-12-02', '2027-12-01', '2028-12-01', '2030-12-01', '2026-01-12'];
+  const rows = (await db.query("select to_char(d, 'YYYY-MM-DD') as day, public.daily_level(d) as lv from unnest($1::date[]) as d", [days])).rows;
+  for (const r of rows) assert.equal(r.lv, dailyLevel(r.day, T), r.day);
+  assert.deepEqual(rows.filter((r) => r.day.endsWith('-12-01')).map((r) => r.lv), [4, 4, 4, 4]);
+  await pinServerDay(db, '2026-12-01');
+  await assert.rejects(dsubmit(db, id('DF'), 'Dora', '2026-12-01', 50, 6, 20), /bad level/, "the hash's level 6 (an old build's 1 Dec run)");
+  assert.equal(await dsubmit(db, id('DF'), 'Dora', '2026-12-01', 50, 4, 20), 'ok');
+  await pinServerDay(db, '2026-12-02');
+  assert.equal(await dsubmit(db, id('DG'), 'Ezra', '2026-12-01', 30, 4, 12), 'ok', 'a 1 Dec run posted on 2 Dec still checks against level 4');
+  assert.equal(await dsubmit(db, id('DG'), 'Ezra', '2026-12-02', 30, dailyLevel('2026-12-02', T), 12), 'ok', '2 Dec keeps the hash');
 });
 
 test('submit_daily_score keeps the first post of a day, takes today and yesterday only, and checks the level', async () => {

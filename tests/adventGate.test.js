@@ -311,3 +311,35 @@ test('Play: a Pretend 1 Dec practice Daily does the same in the sandbox, the rea
   assert.deepEqual(real.found(), {}, 'the real record as it was');
   assert.deepEqual(s.adventQueue.load(), [], 'nothing queued');
 });
+
+// ---- 1 Dec at level 4 (plan 57, D7) and the sure gift's pair: the D7 audit's course model (29 Nov), as Play's
+// spawnPipePair takes a band slot in a Daily: a bean or a band item (fiber, a box, a coin) on the pair, or a storm over it
+// (starting there or at the next pair). A Daily arms no kernel, its guaranteed first box is a level 3 pair, and the
+// challenge bubble is 📚's, so none of those can take a slot at level 4.
+function daySlots(day, level, upTo = 20) {
+  const course = logic.createCourse(logic.dailySeed(day), T, { shared: true });
+  const begin = logic.dailyRunStart(level, T);
+  const startN = begin.pipes;
+  const mysteryPair = course.mysteryPair();
+  const starts = [];
+  let beanSpawned = begin.beanSpawned;
+  const out = [];
+  for (let n = startN + 1; n <= startN + upTo; n += 1) {
+    const kind = course.item(n, { score: n, hazards: logic.hazardsAllowed(n, T), mystery: logic.mysteryRolls(n, mysteryPair) });
+    const bean = course.bean(n, { score: n, spawnedThisRun: beanSpawned, holding: false });
+    if (bean) beanSpawned = true;
+    if (logic.stormStartsHere(course.storm(n), n, starts.at(-1) ?? null, startN, T, null)) starts.push(n);
+    const stormy = logic.stormCovers(starts, n, T) || logic.stormStartsHere(course.storm(n + 1), n + 1, starts.at(-1) ?? null, startN, T, null);
+    out.push({ pair: n - startN, taken: Boolean(bean) || logic.BAND_ITEMS.includes(kind), stormy });
+  }
+  return out;
+}
+
+test("1 Dec 2026's Daily at its level 4 (D7): from firstDayPair the first free, calm slot is pair 9 itself; a storm covers 10 to 13", () => {
+  const day = '2026-12-01';
+  assert.equal(logic.dailyLevel(day, T), 4, '1 Dec is level 4');
+  const slots = daySlots(day, logic.dailyLevel(day, T));
+  const free = slots.find((x) => x.pair >= P.firstDayPair && !x.taken && !x.stormy);
+  assert.equal(free?.pair, 9, 'the sure gift shows at pair 9');
+  assert.deepEqual(slots.filter((x) => x.pair >= 9 && x.pair <= 14 && x.stormy).map((x) => x.pair), [10, 11, 12, 13], 'why 9 and not 10');
+});
