@@ -639,7 +639,7 @@ export const TUNING = {
     // (TUNING.advent.snow.streak); in a storm the fart's look takes over over the same ramp while the pull keeps rampMs.
     storm: {
       matches: true, fromLevel: 3, linePairs: 3, // T16: storms in every match, from level 3, none within 3 pairs of a level line
-      firstPair: 6, chance: 0.15, pairs: 4, gapPairs: 8, rampMs: 600, flapMul: 0.92, scrollMul: 0.7,
+      firstPair: 6, chance: 0.075, pairs: 4, gapPairs: 8, rampMs: 600, flapMul: 0.92, scrollMul: 0.7,
       extra: 200, fallMul: 2, minPx: 5, maxPx: 14, angleDeg: 20, gust: 0.5, swirls: 4, swirlR: 120, swirlS: 300, swirlPull: 0,
       fartWind: 560, superWind: 760, fartTau: 0.035, superTau: 0.06, fartRampMs: 250, bannerPx: 48, bannerY: 320,
       // The gusts' wobble: two sines in [−1, 1] (share, period in s, phase), and how far from the field's edges a swirl's
