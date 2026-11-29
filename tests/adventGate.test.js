@@ -178,3 +178,136 @@ test('Play: a run that ends before pipe 5 adds no miss, gift or not (his call); 
   assert.equal(flyRun(caught, { reach: 30 }).shown, true);
   assert.equal(storeOf(caught).misses(DAY), 0);
 });
+
+// ---- The sure 1 December gift (plan 57, D5; Michael, 29 Nov: "at pipe ten on the first day Dec 1st, no matter what. So
+// people learn that it's possible to see the mystery box"; pair 9 since 1 Dec 2026 at level 4 storms over 10 to 13).
+// Every 1 Dec run that rolls a piece shows it from pair firstDayPair, past the gate and the pipe odds, until piece 1 is
+// caught; plainest Quality (keep 1, and a sure run that ends without it leaves the clock's s at 1).
+
+/** adventSureRoll, or a failed assertion (not a crash) while it does not exist. */
+function sureRoll(day) {
+  assert.equal(typeof logic.adventSureRoll, 'function', 'adventSureRoll is exported from src/logic.js');
+  return logic.adventSureRoll(day, T);
+}
+
+test('adventSureRoll: on 1 December (every year) the roll is pair firstDayPair (9) with keep 1 and sure; any other day null', () => {
+  assert.equal(P.firstDayPair, 9, 'pair 9 (he asked for 10; 1 Dec 2026 at level 4 storms over 10 to 13)');
+  for (const day of ['2026-12-01', '2027-12-01', '2030-12-01']) assert.deepEqual(sureRoll(day), { pair: 9, keep: 1, sure: true }, day);
+  for (const day of ['2026-11-30', '2026-12-02', '2026-12-24', '2027-01-01', '2026-01-12', 'nope', null]) assert.equal(sureRoll(day), null, String(day));
+});
+
+test('adventClockHidden on a sure run: s stays (the piece was certain), the runs and pipes count as before', () => {
+  assert.equal(typeof logic.adventSureRoll, 'function', 'adventSureRoll is exported from src/logic.js');
+  const c = adventClockHidden({ s: 1, held: null, runs: 2, pipes: 11 }, { reach: 8, misses: 2, sure: true }, T);
+  assert.deepEqual(c, { s: 1, held: null, runs: 3, pipes: 19 });
+  const plain = adventClockHidden({ s: 1, held: null, runs: 2, pipes: 11 }, { reach: 8, misses: 2 }, T);
+  near(plain.s, adventHidden(8, 2, T), 1e-12, 'a normal run still runs s on');
+});
+
+/** A Play stand-in on `day`'s Daily with the pieces before it found (on 1 Dec: nothing; piece 1 is the only one out). */
+function dayScene({ day, draws = [0], test = false, reg = registry() }) {
+  const storage = fakeStorage();
+  const store = createAdventStore(storage, 2026);
+  const date = Number(day.slice(8, 10));
+  store.merge(Array.from({ length: date - 1 }, (_, i) => ({ piece: i + 1, day: `2026-12-${String(i + 1).padStart(2, '0')}` })));
+  return playScene({
+    cache: { audio: { exists: () => false } },
+    sound: { play() {} },
+    registry: reg,
+    runIsTest: test,
+    isTestMode: () => test,
+    adventRng: drawsOf(draws),
+    adventStores: new Map([[2026, store]]),
+    adventQueue: createAdventQueue(storage),
+    daily: test ? null : { day, playerId: 'p1' },
+    dailyRunDay: day,
+    textures: { exists: () => true },
+  });
+}
+
+/** One run on `day` from pair 0: pairs 1 to `reach` spawn (`taken` slots are busy); caught where it shows unless `skip`. */
+function dayRun(s, day, { reach, pipes = reach, skip = false, taken = [] }) {
+  s.pipesPassed = 0;
+  s.advent = s.rollAdvent({ day, level: 4 }, 0);
+  let at = null;
+  for (let n = 1; n <= reach; n += 1) {
+    if (s.adventPairHere(n, taken.includes(n))) {
+      at = n;
+      if (!skip) s.takeAdvent();
+      break;
+    }
+  }
+  s.pipesPassed = pipes;
+  return { at, roll: s.advent, outcome: s.adventOutcome() };
+}
+
+const FIRST = '2026-12-01';
+
+test('Play on 1 Dec: every roll is pair 9 with keep 1 and sure, whatever the draw and the misses, with one rng() call fewer (the piece draw only)', () => {
+  sureRoll(FIRST);
+  for (const u of [0, 0.2, 0.25, 0.7, 0.999999]) {
+    for (const misses of [0, 3, 20]) {
+      const s = dayScene({ day: FIRST });
+      for (let i = 0; i < misses; i += 1) s.adventStores.get(2026).addMiss(FIRST);
+      let calls = 0;
+      s.adventRng = () => ((calls += 1), u);
+      const a = s.rollAdvent({ day: FIRST, level: 4 }, 30);
+      assert.deepEqual(a, { piece: 1, day: FIRST, season: 2026, startN: 30, pair: 9, keep: 1, sure: true, misses, reach: 0, spawned: false, found: false }, `u ${u}, ${misses} misses`);
+      assert.equal(calls, 1, `u ${u}: the piece draw only`);
+    }
+  }
+  // 2 Dec: the normal gated roll, two draws (piece, then pair), and no sure field.
+  const s = dayScene({ day: '2026-12-02' });
+  let calls = 0;
+  s.adventRng = () => ((calls += 1), 0.1);
+  const a = s.rollAdvent({ day: '2026-12-02', level: 3 }, 0);
+  assert.equal(calls, 2);
+  assert.equal('sure' in a, false, "a normal day's roll has no sure field");
+  assert.deepEqual({ pair: a.pair, keep: a.keep }, adventSpawnRoll(0, () => 0.1, T));
+});
+
+test('Play on 1 Dec: the gift shows at pair 9 (a taken slot pushes it to 10); a run that ends before it leaves s at 1; one that lets it go is a miss, and the next run shows it at 9 again', () => {
+  sureRoll(FIRST);
+  assert.equal(dayRun(dayScene({ day: FIRST, draws: [0.99] }), FIRST, { reach: 40 }).at, 9, 'pair 9, even on a draw past the gate');
+  assert.equal(dayRun(dayScene({ day: FIRST }), FIRST, { reach: 40, taken: [9] }).at, 10, 'a busy slot at 9: pair 10');
+  const s = dayScene({ day: FIRST, draws: [0.5] });
+  const short = dayRun(s, FIRST, { reach: 8 });
+  assert.equal(short.at, null, 'it ends at pair 8, before the gift');
+  assert.equal(s.adventStores.get(2026).misses(FIRST), 1, 'past pipe 5: a miss as usual');
+  assert.deepEqual(s.adventStores.get(2026).clock(FIRST), { s: 1, held: null, runs: 1, pipes: 8 }, 's held at 1; the run and its pipes counted');
+  const letGo = dayRun(s, FIRST, { reach: 40, skip: true });
+  assert.equal(letGo.at, 9);
+  assert.equal(s.adventStores.get(2026).misses(FIRST), 2, 'seen and let go: a miss');
+  assert.deepEqual(s.adventStores.get(2026).clock(FIRST).held, { q: 10000, run: 2, pipes: 16, today: true }, 'held at the plainest score on its first showing');
+  assert.equal(dayRun(s, FIRST, { reach: 40 }).at, 9, 'the next 1 Dec run: pair 9 again');
+});
+
+test('Play on 1 Dec: the catch stores q 10000, its run and pipes counting the short sure runs before it; then nothing is left to roll', () => {
+  sureRoll(FIRST);
+  const s = dayScene({ day: FIRST, draws: [0.3] });
+  dayRun(s, FIRST, { reach: 3 }); // dies at pipe 3: no miss
+  dayRun(s, FIRST, { reach: 8 }); // ends at pair 8: a miss
+  const caught = dayRun(s, FIRST, { reach: 30 });
+  assert.equal(caught.at, 9);
+  assert.equal(caught.outcome.found, 1);
+  const store = s.adventStores.get(2026);
+  assert.deepEqual(store.found(), { 1: FIRST });
+  assert.deepEqual(store.quality(), { 1: { q: 10000, run: 3, pipes: 3 + 8 + 8 } }, 'the plainest score; run 3, after 11 pipes of short runs and 8 before its pair');
+  assert.deepEqual(s.adventQueue.load().map((e) => [e.piece, e.day]), [[1, FIRST]], 'queued for the board');
+  assert.equal(s.rollAdvent({ day: FIRST, level: 4 }, 0), null, 'piece 1 caught: nothing left on 1 Dec');
+});
+
+test('Play: a Pretend 1 Dec practice Daily does the same in the sandbox, the real record untouched', () => {
+  sureRoll(FIRST);
+  const reg = registry();
+  const s = dayScene({ day: FIRST, draws: [0.95], test: true, reg });
+  const real = s.adventStores.get(2026);
+  const r = dayRun(s, FIRST, { reach: 20 });
+  assert.equal(r.roll.sure, true);
+  assert.equal(r.at, 9);
+  const box = reg.get('adventSandbox').get(2026);
+  assert.deepEqual(box.found(), { 1: FIRST });
+  assert.deepEqual(box.quality(), { 1: { q: 10000, run: 1, pipes: 8 } });
+  assert.deepEqual(real.found(), {}, 'the real record as it was');
+  assert.deepEqual(s.adventQueue.load(), [], 'nothing queued');
+});
