@@ -1650,7 +1650,7 @@ Inspired by Flappy Bird`,
     splashProfile: '你的个人资料会显示数据和成就。在排行榜上点名字，就能看别人的。',
     splashDaily: '每日一拉：每天一次机会，和所有人飞同一条赛道。',
     splashOnline: '在线比赛来了！打开 👥 并点击开始。打开 🌐，就能和朋友各用自己的手机比赛。',
-    splashAdventGift: '十二月：在每日一拉里接住礼物盒，每个都装着一块圣诞拼图！',
+    splashAdventGift: '十二月：在每日一拉里接住礼物盒，每个都装着一块圣\u2060诞\u2060拼\u2060图！', // word joiners keep 圣诞拼图 on one line (360 px phone)
     splashTournament: '锦标赛：最多 8 名玩家，一张对阵表，一台设备。',
     splashShop: '关卡之间可以在商店花掉玉米粒。',
     splashFiber: '纤维 +3 分，在管道之间吃到它。',

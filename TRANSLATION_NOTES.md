@@ -952,7 +952,7 @@ Inspired by Flappy Bird
 | splashStreaks | Streaks: play days in a row. Your streaks show on 🌞 and 📚, and on every player's profile. (plan 36: a NEW card again, id streaksAll, glyph 📅🔥; streaks show on every profile since 34.14) | 连续天数：连续几天玩。你的连续天数显示在 🌞 和 📚 上，也显示在每位玩家的个人资料里。 |
 | splashDaily | Daily Dump: one try a day on the same course as everyone. | 每日一拉：每天一次机会，和所有人飞同一条赛道。 |
 | splashOnline | Online races are here! Turn on 👥 and tap to start. With 🌐 on, race a friend on their own phone. (plan 39: a NEW card on the loading splash, dealt first; at most 100 characters) | 在线比赛来了！打开 👥 并点击开始。打开 🌐，就能和朋友各用自己的手机比赛。 |
-| splashAdventGift | December: catch the wrapped gifts in the Daily Dump. Each holds a puzzle piece for the Advent book! (plan 57, D6: the 🎁 loading card, NEW first on every device from the push and in the deck every December; at most 100 characters; true before 1 Dec too, and it promises no gift every run) | 十二月：在每日一拉里接住礼物盒，每个都装着一块圣诞拼图！ |
+| splashAdventGift | December: catch the wrapped gifts in the Daily Dump. Each holds a puzzle piece for the Advent book! (plan 57, D6: the 🎁 loading card, NEW first on every device from the push and in the deck every December; at most 100 characters; true before 1 Dec too, and it promises no gift every run; the Chinese has a word joiner, U+2060, between the letters of 圣诞拼图 so a narrow phone never breaks it across lines) | 十二月：在每日一拉里接住礼物盒，每个都装着一块圣诞拼图！ |
 | splashTournament | Tournaments: up to 8 players, one bracket, one device. | 锦标赛：最多 8 名玩家，一张对阵表，一台设备。 |
 | splashShop | Spend corn kernels in the shop between levels. | 关卡之间可以在商店花掉玉米粒。 |
 | splashFiber | Fiber is worth +3. Grab it between pipes. | 纤维 +3 分，在管道之间吃到它。 |
