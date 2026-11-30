@@ -2,7 +2,7 @@
 """process_art.py — crop, knock out background white, and resize Michael's
 drawings into the gameplay art-contract PNGs.
 
-Created by Michael Sieler. Last updated: 2026-11-25 (plan 17, 1.2: the December art entries, run only through --only; 1.1: --only / --out / --src, a layer mode, a same-body-scale mode for
+Created by Michael Sieler. Last updated: 2026-11-30 (plan 59: the ornaments item and a tile mode for the floor snow; plan 17, 1.2: the December art entries, run only through --only; 1.1: --only / --out / --src, a layer mode, a same-body-scale mode for
 poop twins and items, and a fit-height option; plan 35, 2.1: frames at 2x their drawn size, 192 px, and
 every PNG losslessly recompressed with oxipng when it is installed).
 
@@ -473,6 +473,20 @@ def process_layer(src: Path, dest_name: str, scale: float = 0.5, anchor=None, se
     print(line)
 
 
+def process_tile(src: Path, dest_name: str, box, scale: float = 0.5):
+    """Tile mode (plan 59, the floor snow): a strip drawn on a guide canvas that repeats sideways. Cut the fixed
+    box (left, top, right, bottom in source px: the guide's tile, so the frame and its seam never move with the
+    ink), no white knockout, scale by `scale` (4x art to 2x). Ink outside the box (the guide's wrap previews) is dropped."""
+    im = Image.open(src).convert("RGBA")
+    if not (0 <= box[0] < box[2] <= im.width and 0 <= box[1] < box[3] <= im.height):
+        raise SystemExit(f"{src.name}: box {box} is outside {im.size}")
+    out = im.crop(box)
+    if scale != 1:
+        out = out.resize((int(round(out.width * scale)), int(round(out.height * scale))), Image.Resampling.LANCZOS)
+    save_png(out, OUT / dest_name)
+    print(f"{dest_name}: {out.size}  (tile box {tuple(box)} of {im.size}, scale {scale}; edges {edge_band(out, 0)} / {edge_band(out, out.width - 1)})")
+
+
 def process_sheet(src: Path, dest_name: str, size: int = SIZE):
     """Animated GIF -> one row of size x size frames. Every frame is cut on the same
     square (centred on the union of all frames' ink), so the animation never jitters."""
@@ -616,12 +630,20 @@ ENTRIES["pipe-snow"] = {"kind": "layer", "src": "pipe-snow-layer.png", "scale": 
 ENTRIES["bowelidays"] = {"kind": "layer", "src": "Bowelidays-straight.png", "scale": 0.5}
 ENTRIES["fairy-lights"] = {"kind": "layer", "src": "fairy-lights.png", "scale": 0.5, "seam": 96}  # tiled along the ceiling (1c.9, L1: drawn at 0.5 more, 384 x 76); its ends evened
 
+# Plan 59 (30 Nov): the postbiotic's December twin, a plain item fit like the candy cane; and the floor snow, two
+# tiles cut from Michael's drawings on meta/advent-previews/art-guides/ground-snow-4x-legend.png (3392 x 772: a
+# 260 px legend over the guide, whose 2880 x 512 tile sits at x 256), each 720 x 128 game px at 2x.
+ENTRIES["ornaments"] = {"kind": "item", "src": "Ornaments-xmas.png"}
+ENTRIES["ground-snow-back"] = {"kind": "tile", "src": "GroundSnow-back-xmas.png", "box": (256, 260, 3136, 772)}
+ENTRIES["ground-snow-front"] = {"kind": "tile", "src": "GroundSnow-front-xmas.png", "box": (256, 260, 3136, 772)}
+
 RUNNERS = {
     "bean-twin": process_bean_twin,
     "body": process_body_frame,
     "twin": process_twin,
     "item": lambda name, s: process_item(SRC / s["src"], f"{name}.png", s.get("size", SIZE), s.get("body_like"), s.get("fit_height")),
     "sheet": lambda name, s: process_sheet(SRC / s["src"], f"{name}.png", s.get("size", SIZE)),
+    "tile": lambda name, s: process_tile(SRC / s["src"], f"{name}.png", s["box"], s.get("scale", 0.5)),
     "layer": lambda name, s: process_layer(SRC / s["src"], f"{name}.png", s.get("scale", 0.5), s.get("anchor"), s.get("seam")),
 }
 
