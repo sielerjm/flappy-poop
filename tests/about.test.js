@@ -25,6 +25,10 @@ test('ABOUT_TEXT names the author, LLM assistance, engine, language, and sound c
     assert.match(body, /fart sound effect \(reed\)/);
     assert.match(body, /Shine 11/);
     assert.match(body, /BenKirb/);
+    // every file in assets/sfx/ is credited in About too, not only in CREDITS.md (plan 60, Michael 30 Nov)
+    for (const author of ['freesound_gamestudio', 'Universfield', 'PhilSavlem', 'FreeSounds-4U', 'Soumages', 'krnash', 'chancelombardo', 'ShidenBeatsMusic', 'Dragon-Studio', 'tanweraman', 'djartmusic']) {
+      assert.ok(body.includes(author), `${locale}: About credits ${author}`);
+    }
     assert.match(body, /Tori Schummer/);
     assert.match(body, /Niklas Werner/);
     assert.match(body, /Flappy Poop/);

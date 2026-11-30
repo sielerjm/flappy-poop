@@ -69,6 +69,16 @@ New level: "Shine 11" by BenKirb (Pixabay)
 Coin: "Drop Coin" by freesound_gamestudio (Pixabay)
 Purchase: "Coin Drop" by Universfield (Pixabay)
 Shop: "Money Bag" by PhilSavlem (Pixabay)
+Two-player GO: "Toilet Flush 1" by FreeSounds-4U (Pixabay)
+Quiz opens: "Book Opening" by Soumages (Pixabay)
+Quiz page: "Turning Book Page" by krnash (Pixabay)
+Quiz closes: "Book Closing" by chancelombardo (Pixabay)
+Win back: "Sound Effect: Twinkle/Sparkle" by ShidenBeatsMusic (Pixabay)
+Challenge bubble: "Bubble Pop 06" by Universfield (Pixabay)
+Advent piece: "Christmas Twinkle Effect" by Dragon-Studio (Pixabay)
+Snowstorm: "Blizzard" by tanweraman (Pixabay)
+Advent piece flies in: "Christmas Chimes Whoosh" by djartmusic (Pixabay)
+Advent piece clicks in: "Click Button" by Universfield (Pixabay)
 Card scheduling: FSRS by Open Spaced Repetition (MIT)
 Thanks to Tori Schummer and Niklas Werner for help with ideation and testing
 Inspired by Flappy Bird`,
@@ -942,6 +952,16 @@ Inspired by Flappy Bird`,
 金币音效："Drop Coin"，freesound_gamestudio（Pixabay）
 购买音效："Coin Drop"，Universfield（Pixabay）
 商店音效："Money Bag"，PhilSavlem（Pixabay）
+双人开赛音效："Toilet Flush 1"，FreeSounds-4U（Pixabay）
+答题开始音效："Book Opening"，Soumages（Pixabay）
+答题翻页音效："Turning Book Page"，krnash（Pixabay）
+答题结束音效："Book Closing"，chancelombardo（Pixabay）
+找回奖励音效："Sound Effect: Twinkle/Sparkle"， ShidenBeatsMusic（Pixabay）
+挑战题气泡音效："Bubble Pop 06"，Universfield（Pixabay）
+找到拼图音效："Christmas Twinkle Effect"，Dragon-Studio（Pixabay）
+暴风雪声："Blizzard"，tanweraman（Pixabay）
+拼图飞入音效："Christmas Chimes Whoosh"，djartmusic（Pixabay）
+拼图归位音效："Click Button"，Universfield（Pixabay）
 卡片复习安排：FSRS，Open Spaced Repetition（MIT）
 感谢 Tori Schummer 和 Niklas Werner 协助构思和测试
 灵感来自 Flappy Bird`,
