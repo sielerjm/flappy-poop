@@ -413,7 +413,7 @@ day through the game registry.
   `dailyHelp`; not an overlay; `Daily.close()` takes the card down first). The glyph is `dailyGlyph(day, santa, T)` / `dailyGlyphNow`. The seven strings that
   named the 🌞 (`itemDailyDetail`, `itemLeaderboardDetail`, `dailyTitle`, `dailyBody`, `dailyNeedName`, `dailyBoardJoin`, `statsDaily`)
   carry `{daily}`, filled by `fillDaily(text, glyph)` (`src/i18n.js`; `howToItems(locale, { daily })`); the loading splash keeps its literal 🌞. The splash's bouncing poop wears its Santa hat in December: `index.html` holds a second, hidden `img.splash-poop-xmas` (`assets/advent/poop-santa.png`) and its own small guarded script swaps which image shows when the real UTC month is 12 or the URL has `?xmas=1` (a December class on the box; `tests/html.test.js`).
-- **Twins** (`src/advent.js`, `ADVENT_ART`: `twins`, `fartFrames`, `snowCap`, `files`). The map is data in its own module, not in
+- **Twins** (`src/advent.js`, `ADVENT_ART`: `twins`, `fartFrames`, `snowCap`, `groundSnow`, `files`). The map is data in its own module, not in
   `config.js`, because `tests/push.test.js` stamps a copy of `config.js` alone and `config.js` names no asset file. `seasonalSkin(day, T, art)`
   gives the twins in season and nothing off season; `twinKey(stock, skin, fartFrame, has)` gives the twin once it has loaded, else the stock key.
   **The stock key stays the state:** `Play.poopStockKey` (set by `setPoopTexture`) is what the race snapshot, the match slot and the ghost
@@ -423,7 +423,7 @@ day through the game registry.
   The crash shows `poop-dead-santa` too (the stock key `poop-dead` stays the state). Pickups swap on the world only (`itemTexture`, `skinItem`: candy cane, gingerbread
   drawn 5 % taller than the probiotic at 185 px ink height, hatted bacterium, and the bean with holly: a 346 px canvas on the stock bean's centre, set with `kind: 'bean'` in the bean's data, so
   the 48 px hitbox circle stays on the bean and the leaves add nothing). Since T12 (1c.8, Michael, 27 Nov: December art everywhere) the twins also show at the HUD's probiotic and bean icons and the bean button
-  (`skinHud`), the shop's rows, mystery reel and reveal, Over's cells and card, the share card and How to play: `seasonIcon(stock, skin, has, width)` in `src/logic.js`
+  (`skinHud`), the shop's rows, mystery reel and reveal, Over's cells and card, the share card and How to play (the postbiotic's twin `ornaments`, Michael's ornament cluster, plan 59, shows at these sites too; it is never a field pickup): `seasonIcon(stock, skin, has, width)` in `src/logic.js`
   gives the twin's key and `mul` (its frame width over the stock's, so a box sized for the stock draws the item at its usual size), and `Play.seasonIcon` / `Play.setSeasonIcon(img, stock, px)`
   serve the scenes. The emoji sites, Settings' test powers and the loading cards stay stock. Each bottom pipe
   gets a snow layer on its cap (`addSnowCap`, `placeSnowCaps` on `postupdate`; offset `TUNING.advent.snowCap`).
@@ -442,7 +442,7 @@ day through the game registry.
   the landing for its click, the glow is off after closing, a book closed mid-flight does not land the piece twice on the next open,
   the Daily window's 🧩 line opens the book and closing goes back to the Daily window, and the 🧩 board tab reads a stubbed
   `advent_board` with the trees beside the names. Stage 1c's checks (1c.11): the stored Quality score (a catch of the day's own piece keeps it, a catch-up piece none),
-  the odds (no piece before pipe 5; its second, lower run holds no gift past the run gate and adds no miss under `missMinPipes`), the day's clock, the December twins at Over, the share card and How to play, and the fairy lights in both halves of a race. Plan 54's checks (0.39.0): the HUD gift row after the catch and none in the no-gift run, the caught piece's star look, the stars' toggle by a real tap and by the pad, held across a reopen and gone after a reload, an on-day piece with no score in gold, and the (?) card inside y 40 to 1240 in en and zh-Hans. Stage 3's checks: the first catch's queue entry carries its score, and the page load's pull on a stubbed `advent_progress` restores piece 3's score (its gold star takes that score's look) and sends piece 5's score in one `fill_advent_quality`.
+  the odds (no piece before pipe 5; its second, lower run holds no gift past the run gate and adds no miss under `missMinPipes`), the day's clock, the December twins at Over, the share card and How to play, and the fairy lights in both halves of a race. Plan 59's checks: the floor snow (both layers at their depths in December, scrolled with the ground, in both race halves; none on the 15 Nov pin) and the postbiotic's ornaments in the HUD. Plan 54's checks (0.39.0): the HUD gift row after the catch and none in the no-gift run, the caught piece's star look, the stars' toggle by a real tap and by the pad, held across a reopen and gone after a reload, an on-day piece with no score in gold, and the (?) card inside y 40 to 1240 in en and zh-Hans. Stage 3's checks: the first catch's queue entry carries its score, and the page load's pull on a stubbed `advent_progress` restores piece 3's score (its gold star takes that score's look) and sends piece 5's score in one `fill_advent_quality`.
   Checked by `tests/advent.test.js`, `tests/adventScene.test.js`, `tests/assets.test.js` and `tests/tools.test.js`.
 - **Advent pieces** (Stage 2b, v0.36.0; `TUNING.advent.piece`: `count` 24, `minPair` 5, `startChance` 0.03, `stepChance` 0.006,
   `missChance` 0.005, `runChance` 0.25, `runMissChance` 0.05, `missMinPipes` 5, `todayWeight` 3, `firstDayPair` 9; odds lowered and the run gate added in plan 57, v0.38.1). Piece k comes out on k Dec. A December Daily run (`runIsDaily` and `adventSeason`) offers one: `rollAdvent` in
@@ -506,6 +506,7 @@ day through the game registry.
   Decoration only, no body; under reduced motion the strip stays and the bulbs neither glow nor twinkle; every mode with a ceiling has them (runs, the Daily, both
   match halves, the online race, education, home). While they show, `setHudShadow` gives the HUD texts a faint white shadow and its icons a soft white copy.
   `tests/fairyLights.test.js` (with `tests/support/png.js`: the strip's seam), plus the smoke's lights checks.
+- **Floor snow** (plan 59, Michael 30 Nov, his layering A). `Play.refreshGroundSnow` (called beside `refreshLights` from `refreshSeasonHome`) makes two tile sprites the field's width at `groundSnowLayout(gameHeight, t)` once both files are in, in December only, gone off season: the grey blanket `ground-snow-back` at `TUNING.advent.groundSnow.backDepth` 4.5 (over the pipes and their snow caps at 0.5, under the ground strip `ground.png` at depth 5, so it shows only between the arch tips) and the white puffs `ground-snow-front` at `frontDepth` 5.5 (over the strip, under the fairy lights at 6). `syncGroundSnow` scrolls both with the ground each frame. Every mode with a floor has them, like the lights; decoration only, no body. Knobs `TUNING.advent.groundSnow` { `texW` 1440, `texH` 256, `scale` 0.5, `above` 32, `backDepth` 4.5, `frontDepth` 5.5 }. `tests/groundSnow.test.js`, plus the smoke's christmas checks.
 - **The trees** (v0.36.0). `advent_tree_2026` (🎄, all 24 by 24 Dec) and `advent_pine_2026` (🌲, by 31 Dec) are `seasonal`
   `ACHIEVEMENTS`, quest rows in `achievement_defs` (1 to 31 Dec, claims close 2 Jan), claimed by the game from the found-day store
   (`adventAward`, mirrored by the server's `advent_award`; `claim_achievements` has no award check) and judged on a Daily run's own
@@ -636,7 +637,7 @@ and Esc: Play's `onlineRepeat(event)`, plan 39 5.2b, AUD-149 / AUD-144), tests/r
 **Service worker** (plan 35, Stage 3, 0.29.0): `sw.js` at the root, scope the game's folder
 (`registration.scope`). It gives an offline launch, and a launch more than 10 minutes after the last
 (GitHub Pages' `max-age=600`) no longer revalidates every module and asset one by one; only index.html
-goes to the network. About 6.3 MB per build in Cache Storage (149 files; December's 0.47 MB jigsaw picture, the 57 KB fairy lights and sounds are in it, and `tests/swStamp.test.js` caps a build at 6.5 MB, raised from 6 MB in 0.36.0; Michael kept that cap at the push, 27 Nov). Its page side is `src/swClient.js`.
+goes to the network. About 6.44 MB per build in Cache Storage (152 files, 6,442,656 bytes; December's 0.47 MB jigsaw picture, the 57 KB fairy lights, plan 59's three files (about 118 KB: the ornaments and the two floor-snow tiles) and sounds are in it, and `tests/swStamp.test.js` caps a build at 6.5 MB, raised from 6 MB in 0.36.0; Michael kept that cap at the push, 27 Nov). Its page side is `src/swClient.js`.
 - **Stamp.** `npm run push` writes `BUILD` and `FILES` into `sw.js` (`tools/sw_stamp.mjs`): `FILES` pairs
   every URL exactly as the page asks for it with the SHA-256 of its bytes: index.html, every module
   (`?h=<content hash>`, through the import map `index.html` also gets), art and sounds (`?v=<VERSION>`),
@@ -1431,14 +1432,15 @@ src/
                             VERSION_LINE_OVERLAYS, the odds (adventPairChance, adventSpawnRoll), the Quality clock
                             (adventClock*, adventHidden, adventQualityScore), the stars (adventQualityLook,
                             adventStarLook; plan 54), the lights (fairyLightsLayout,
-                            lightsBulbs, twinkleAlpha); plan 56: adventLockShade. Fully unit-tested.
+                            lightsBulbs, twinkleAlpha), the floor snow (groundSnowLayout; plan 59); plan 56:
+                            adventLockShade. Fully unit-tested.
   changelog.js              What's new data, NO Phaser/DOM: CHANGELOG (one entry per
                             version, newest first: version, date like LAST_UPDATED's
                             day, notes per locale), changelogEntry, changelogNotes
                             (bulleted block for a locale, English fallback).
   advent.js                 Christmas art data (plan 17), NO Phaser/DOM: ADVENT_ART (`twins`: stock key →
                             December key for the poop poses, fiber, probiotic and bacteria; `fartFrames`;
-                            `snowCap`; `files`: every key's full 'assets/advent/….png' literal, so the service
+                            `snowCap`; `groundSnow`; the postbiotic's twin `ornaments`; `files`: every key's full 'assets/advent/….png' literal, so the service
                             worker precaches it, plus the Bowelidays image). Outside config.js on purpose:
                             tests/push.test.js stamps a copy of config.js alone. tests/advent.test.js.
                             (Stage 2 adds the piece, storm and sound logic to logic.js, TUNING.advent.piece /
@@ -3814,6 +3816,7 @@ tests/                      node --test (schema.test.js, schemaOnline.test.js, s
   adventQuality.test.js     The piece Quality clock (1c.Q): adventSpawnRoll's keep, the clock's hidden / shown / caught steps,
                             the stored score; plan 54: adventQualityLook and the cuts.
   fairyLights.test.js       The fairy lights (1c.9): layout, bulbs, twinkleAlpha, the strip's seamless ends (tests/support/png.js).
+  groundSnow.test.js        The floor snow (plan 59): the ornaments twin, the two tiles' files and sizes, groundSnowLayout, the scene stubs.
   adventTrees.test.js       The 🎄 / 🌲 entries on found-day stores (adventAward).
   adventSchema.test.js      The 2a + 2b SQL in PGlite: utc_today, advent_season, pieces, progress, board, award, the
                             December branch of submit_daily_score, daily_board's gift, fold_player, the tree claims; plan 54, Stage 3: the quality columns and their check, submit / progress / fill, advent_quality_share, fold_player's score.
@@ -4292,6 +4295,9 @@ tools/
                             drawn at spriteDisplayScale 0.5 → 96 logical px, art at 2x);
                             runs oxipng -o 4 --strip safe after Pillow's optimized save
                             when oxipng is installed;
+                            plan 59: the `ornaments` item entry and a `tile` mode for the two floor-snow tiles
+                            (ground-snow-back / -front: fixed crop box 256,260,3136,772, scale 0.5, no bbox
+                            crop, keeps the seam; run only through --only, like plan 17's December entries);
                             the poop set (alive / dead / stink1 / stink2 / falling /
                             stink-falling1 / stink-falling2 / scared / stink-scared1 /
                             stink-scared2 / fart / speech) shares
