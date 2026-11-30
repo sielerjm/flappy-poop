@@ -2859,6 +2859,11 @@ export function fairyLightsLayout(fieldW, t) {
   return { y: L.wireTop - L.wireDy * L.scale, height: L.texH * L.scale, tileW: L.texW * L.scale, tileScale: L.scale };
 }
 
+/** Plan 59's floor snow: stub until 1.3. */
+export function groundSnowLayout() {
+  return null;
+}
+
 /**
  * The bulbs on screen with the strip scrolled `scrollPx` (display px, as the ceiling): [{ x, y, color, i }], every
  * tile's bulbs that reach the field (within glowPx of it). i names a bulb along the whole strip (its tile counted from
