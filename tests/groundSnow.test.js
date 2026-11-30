@@ -9,6 +9,7 @@ import { GAME_HEIGHT, TUNING as T } from '../src/config.js';
 import { ADVENT_ART } from '../src/advent.js';
 import { groundSnowLayout } from '../src/logic.js';
 import { readPng, alphaRun } from './support/png.js';
+import { playScene } from './support/scenes.js';
 
 const root = new URL('..', import.meta.url).pathname;
 const G = T.advent.groundSnow;
@@ -55,4 +56,60 @@ test('groundSnowLayout: a 720 x 128 tile at half scale whose top sits `above` px
   assert.equal(G.above, 32, 'the guide: 32 game px over the strip\'s top');
   assert.ok(G.backDepth > 0.5 && G.backDepth < 5, `back ${G.backDepth}: over the pipes (0) and their snow caps (0.5), under the ground strip (5)`);
   assert.ok(G.frontDepth > 5 && G.frontDepth < T.advent.lights.depth, `front ${G.frontDepth}: over the ground strip (5), under the fairy lights (${T.advent.lights.depth})`);
+});
+
+/** A Play stand-in with the textures, a recording add.tileSprite, and a ground strip. */
+function snowScene({ season = true, loaded = true, match = null } = {}) {
+  const made = [];
+  const strip = (x, y, w, h, key) => {
+    const o = {
+      kind: 'strip', key, x, y, w, h, depth: 0, destroyed: false, tilePositionX: 0, tileScaleX: 1,
+      setOrigin() { return o; }, setDepth(d) { o.depth = d; return o; }, setTileScale(s) { o.tileScaleX = s; return o; },
+      destroy() { o.destroyed = true; },
+    };
+    made.push(o);
+    return o;
+  };
+  const s = playScene({
+    fieldW: 720,
+    match,
+    textures: { exists: (k) => loaded || !k.startsWith('ground-snow') },
+    add: { tileSprite: strip },
+    ground: { tilePositionX: 0, tileScaleX: 1 },
+    groundSnow: null,
+  });
+  s.lightsSeason = () => season;
+  return { s, made };
+}
+
+test('Play.refreshGroundSnow: in December once both files are in, the blanket and the puffs as tile sprites the field\'s width at groundSnowLayout; made once; none before the files, none off season (and old ones go)', () => {
+  const { s, made } = snowScene();
+  s.refreshGroundSnow();
+  const lay = groundSnowLayout(GAME_HEIGHT, T);
+  const back = made.find((o) => o.key === 'ground-snow-back');
+  const front = made.find((o) => o.key === 'ground-snow-front');
+  for (const [o, depth] of [[back, G.backDepth], [front, G.frontDepth]]) {
+    assert.ok(o && o.x === 0 && o.w === 720 && o.y === lay.y && o.h === lay.height && o.tileScaleX === G.scale && o.depth === depth, JSON.stringify(o));
+  }
+  s.refreshGroundSnow();
+  assert.equal(made.length, 2, 'made once');
+  s.lightsSeason = () => false;
+  s.refreshGroundSnow();
+  assert.ok(back.destroyed && front.destroyed && s.groundSnow === null, 'off season: gone');
+  const early = snowScene({ loaded: false });
+  early.s.refreshGroundSnow();
+  assert.equal(early.s.groundSnow, null, 'not before the files have landed');
+  const half = snowScene({ match: { side: 0 } });
+  half.s.refreshGroundSnow();
+  assert.ok(half.s.groundSnow, 'a match half has it too (every mode with a floor)');
+});
+
+test('Play.syncGroundSnow: both tiles ride the ground (its scroll in display px over the tile scale); nothing to do without them', () => {
+  const { s } = snowScene();
+  s.syncGroundSnow();
+  s.refreshGroundSnow();
+  s.ground.tilePositionX = 50;
+  s.syncGroundSnow();
+  assert.equal(s.groundSnow.back.tilePositionX, 50 / G.scale);
+  assert.equal(s.groundSnow.front.tilePositionX, 50 / G.scale);
 });
