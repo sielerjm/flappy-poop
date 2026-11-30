@@ -6,6 +6,15 @@ Do **not** require reading `src/i18n.js`; the full table is below.
 Draft and review may both be LLM-assisted. A native speaker pass before shipping to
 GitHub Pages is still preferred.
 
+**DeepL check.** `node tools/deepl_check.mjs --both --keys=<ids>` (plan 58) gives a second
+opinion from DeepL on the zh strings, UI, quiz cards and What's new. It catches drifted
+meaning (the zh run back into English, beside our English), dropped placeholders and
+glossary terms (the forward run uses a DeepL glossary read from the two glossary tables
+below). It cannot judge whether Chinese reads naturally, and it flattens puns such as
+每日一拉 and 彩虹屁. Never "fix" a string toward DeepL; a person reads each flag first.
+Reports go to the gitignored `Claude outputs/translation-checks/`. It needs a key
+(`DEEPL_AUTH_KEY` or `~/.config/deepl/key`) and is skipped without one.
+
 ## Product context
 
 Flappy Poop ("The #1 game to play while going #2!") is a gut-themed Flappy Bird clone for phone browsers (Phaser 4, no
