@@ -592,6 +592,11 @@ export const TUNING = {
       twinkle: { maxAlpha: 0.6, minMs: 900, maxMs: 2200 },
       shadow: { color: 'rgba(255, 255, 255, 0.55)', blur: 8, dx: 0, dy: 3, iconAlpha: 0.4, iconGrow: 1.15 },
     },
+    // December's floor snow (plan 59, Michael 30 Nov): two 1440 x 256 tiles (texW x texH: 720 x 128 game px at `scale`)
+    // whose top sits `above` px over the ground strip (his guide). The grey blanket at backDepth (over the pipes and
+    // their snow caps, 0.5, under the ground strip, 5: seen only between the arch tips, his layering A); the white puffs
+    // at frontDepth (over the strip, under the fairy lights, 6). Scrolled with the ground; decoration only.
+    groundSnow: { texW: 1440, texH: 256, scale: 0.5, above: 32, backDepth: 4.5, frontDepth: 5.5 },
     // The Advent book (2.15, Gate A sheet 5, Michael 26 Nov): a width x height panel centred on the field, "N of 24 found"
     // (countPx) countDy from its centre, the grid's top gridDy from it; slots of cellPx x spriteDisplayScale (166) with no gaps.
     // A locked slot is its own piece's silhouette (the frame under a fill tint) in a checkerboard of lockFill and lockFillB,

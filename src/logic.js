@@ -2859,9 +2859,20 @@ export function fairyLightsLayout(fieldW, t) {
   return { y: L.wireTop - L.wireDy * L.scale, height: L.texH * L.scale, tileW: L.texW * L.scale, tileScale: L.scale };
 }
 
-/** Plan 59's floor snow: stub until 1.3. */
-export function groundSnowLayout() {
-  return null;
+/**
+ * December's floor snow (plan 59): where its two tile sprites sit on a field `gameHeight` tall: the tile's top `above`
+ * px over the ground strip, its height and repeat in display px, the tile scale, and the blanket's and the puffs' depths.
+ */
+export function groundSnowLayout(gameHeight, t) {
+  const G = t.advent.groundSnow;
+  return {
+    y: gameHeight - t.groundHeight - G.above,
+    height: G.texH * G.scale,
+    tileW: G.texW * G.scale,
+    tileScale: G.scale,
+    backDepth: G.backDepth,
+    frontDepth: G.frontDepth,
+  };
 }
 
 /**

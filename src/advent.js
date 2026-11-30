@@ -27,10 +27,14 @@ export const ADVENT_ART = {
     probiotic: 'gingerbread',
     bean: 'bean-holly', // same bean size and the same hitbox circle, the holly sticks out (Michael, 26 Nov); icons at the stock's scale (T12)
     bacteria: 'bacteria-santa',
+    postbiotic: 'ornaments', // Michael's ornament cluster (plan 59, 30 Nov): the HUD's postbiotic row, Over, How to play, the reel; never a field pickup
   },
   fartFrames: ['poop-fart-santa1', 'poop-fart-santa2'],
   snowCap: 'pipe-snow', // on each bottom pipe's cap, at TUNING.advent.snowCap from the cap's top-left (Play.addSnowCap)
   lights: 'fairy-lights', // tiled along the ceiling villi all December (Stage 1c, 1c.9, T14; Play.refreshLights)
+  // The floor snow (plan 59, Michael 30 Nov, layering A): the grey blanket behind the ground strip's front villi (seen
+  // between the arch tips), the white puffs in front of them; tiled the field's width (Play.refreshGroundSnow)
+  groundSnow: { back: 'ground-snow-back', front: 'ground-snow-front' },
   piece: 'advent', // the Advent piece's texture and pickup kind (Stage 2, 2.6): a December Daily run's one gift, never a twin
   files: {
     'poop-santa': 'assets/advent/poop-santa.png',
@@ -54,5 +58,8 @@ export const ADVENT_ART = {
     bowelidays: 'assets/advent/bowelidays.png', // all December over the title (countdownLine's image)
     advent: 'assets/advent/advent.png', // the Advent piece (Play.spawnPipePair, only in a December Daily run)
     'fairy-lights': 'assets/advent/fairy-lights.png', // the fairy lights along the ceiling (1c.9)
+    ornaments: 'assets/advent/ornaments.png', // the postbiotic's twin (plan 59)
+    'ground-snow-back': 'assets/advent/ground-snow-back.png', // the floor snow's blanket (plan 59)
+    'ground-snow-front': 'assets/advent/ground-snow-front.png', // the floor snow's puffs (plan 59)
   },
 };

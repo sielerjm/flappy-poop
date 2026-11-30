@@ -41,7 +41,7 @@ test('the ornaments: the postbiotic\'s December twin, a 192 px item like the sto
 
 test('groundSnowLayout: a 720 x 128 tile at half scale whose top sits `above` px over the ground strip; the blanket under the strip and over the pipes\' snow, the puffs over the strip and under the lights', () => {
   assert.equal(G.scale, 0.5);
-  const lay = groundSnowLayout(720, T);
+  const lay = groundSnowLayout(GAME_HEIGHT, T);
   assert.deepEqual(lay, {
     y: GAME_HEIGHT - T.groundHeight - G.above,
     height: G.texH * G.scale,
