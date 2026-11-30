@@ -421,8 +421,8 @@ day through the game registry.
   The twins are cut on the stock body's centre and scale (`tools/process_art.py`, same-body-scale mode), so the hitbox circle is the stock one.
   The fart (and a start boost) alternates `fartFrames` on one loop clock (`Play.ensureFartClock`, the stink frames' rate, paused with the run).
   The crash shows `poop-dead-santa` too (the stock key `poop-dead` stays the state). Pickups swap on the world only (`itemTexture`, `skinItem`: candy cane, gingerbread
-  drawn 5 % taller than the probiotic at 185 px ink height, hatted bacterium, and the bean with holly: a 346 px canvas on the stock bean's centre, set with `kind: 'bean'` in the bean's data, so
-  the 48 px hitbox circle stays on the bean and the leaves add nothing). Since T12 (1c.8, Michael, 27 Nov: December art everywhere) the twins also show at the HUD's probiotic and bean icons and the bean button
+  drawn 5 % taller than the probiotic at 185 px ink height, hatted bacterium, and the bean with holly: a 294 px canvas on the stock bean's centre, drawn 15 % under the stock bean's size (Michael, 30 Nov, plan 60: `scale` 0.85 on its `process_art.py` entry), set with `kind: 'bean'` in the bean's data, so
+  the 48 px hitbox circle is unchanged and the leaves add nothing). Since T12 (1c.8, Michael, 27 Nov: December art everywhere) the twins also show at the HUD's probiotic and bean icons and the bean button
   (`skinHud`), the shop's rows, mystery reel and reveal, Over's cells and card, the share card and How to play (the postbiotic's twin `ornaments`, Michael's ornament cluster, plan 59, shows at these sites too; it is never a field pickup): `seasonIcon(stock, skin, has, width)` in `src/logic.js`
   gives the twin's key and `mul` (its frame width over the stock's, so a box sized for the stock draws the item at its usual size), and `Play.seasonIcon` / `Play.setSeasonIcon(img, stock, px)`
   serve the scenes. The emoji sites, Settings' test powers and the loading cards stay stock. Each bottom pipe
@@ -642,7 +642,7 @@ and Esc: Play's `onlineRepeat(event)`, plan 39 5.2b, AUD-149 / AUD-144), tests/r
 **Service worker** (plan 35, Stage 3, 0.29.0): `sw.js` at the root, scope the game's folder
 (`registration.scope`). It gives an offline launch, and a launch more than 10 minutes after the last
 (GitHub Pages' `max-age=600`) no longer revalidates every module and asset one by one; only index.html
-goes to the network. About 6.45 MB per build in Cache Storage (152 files, 6,447,599 bytes in 0.39.0; December's 0.47 MB jigsaw picture, the 57 KB fairy lights, plan 59's three files (about 118 KB: the ornaments and the two floor-snow tiles) and sounds are in it, and `tests/swStamp.test.js` caps a build at 6.5 MB, raised from 6 MB in 0.36.0; Michael kept that cap at the push, 27 Nov). Its page side is `src/swClient.js`.
+goes to the network. About 6.45 MB per build in Cache Storage (152 files, 6,447,501 bytes in 0.39.1, 52 KB under the cap; December's 0.47 MB jigsaw picture, the 57 KB fairy lights, plan 59's three files (about 118 KB: the ornaments and the two floor-snow tiles) and sounds are in it, and `tests/swStamp.test.js` caps a build at 6.5 MB, raised from 6 MB in 0.36.0; Michael kept that cap at the push, 27 Nov). Its page side is `src/swClient.js`.
 - **Stamp.** `npm run push` writes `BUILD` and `FILES` into `sw.js` (`tools/sw_stamp.mjs`): `FILES` pairs
   every URL exactly as the page asks for it with the SHA-256 of its bytes: index.html, every module
   (`?h=<content hash>`, through the import map `index.html` also gets), art and sounds (`?v=<VERSION>`),
@@ -2242,8 +2242,9 @@ src/
                             interior, drag / wheel via clampScroll(), thumb, link()
                             that fires on pointerup only when moved < 12 px; offset,
                             scrollBy, scrollTo and addScrolled for the focus ring;
-                            ignore(objs) and setEnabled(on) for a layer above the band.
-                            Used by HowTo and About.
+                            ignore(objs) and setEnabled(on) for a layer above the band;
+                            setContentBottom(y) moves the content's end (About's credits list).
+                            Used by HowTo, About, Changelog, Leaderboard, Over and Stats.
     tabs.js                 createTabs(scene, box, { glyphs, index }): the
                             leaderboard's 🏆 · 🌞 · 🏅 row (a track, a pill that
                             slides behind the chosen glyph); nearestTab(x, xs) picks
@@ -3052,13 +3053,19 @@ src/
                             px (plan 35, 4.2: the "Skip to home when loaded" row and its hint, the label fitted by fitScale); in test mode 1240 px with the test section (start level ◀ ▶, the Pretend date ◀ ▶ (plan 17, 1.6; gold while set),
                             Invincible, TEST_POWERS buttons live only while a test run
                             is paused, Exit → setTestMode(false) + scene.restart()).
-    About.js                Overlay: How to play + feedback links, then the
-                            engine/art/sound credits, author and LLM note, version
-                            and Updated last; longer than its panel, it scrolls
-                            (both fart clips), How to play + feedback links,
-                            the version and "Updated LAST_UPDATED" under it both link to
-                            Changelog (What's new), inside
-                            createScrollView(). Tap outside the panel closes.
+    About.js                Overlay: How to play + feedback links, then under
+                            Credits, always visible: aboutInspired, aboutBlurb,
+                            aboutThanks (Tori and Niklas), aboutLlmNote (names
+                            Claude), aboutCreditsIntro, then a pink link
+                            aboutCreditsShow / aboutCreditsHide over aboutCredits
+                            (engine, the 16 sounds, FSRS, the Chinese note: Claude,
+                            checked by DeepL); the list is hidden on every open and
+                            open under a controller (registry padMode), toggled by
+                            About.toggleCredits (plan 60); version and Updated move
+                            with the list; closed, About fits its panel, open it
+                            scrolls inside createScrollView(). The version and
+                            "Updated LAST_UPDATED" under it both link to Changelog
+                            (What's new). Tap outside the panel closes.
                             Wrapped text uses useAdvancedWrap for CJK.
     HowTo.js                Overlay: flap rules plus pipe / fiber / probiotic /
                             postbiotic / bacteria / bean / mystery box (mystery-icon) /
@@ -3687,7 +3694,7 @@ tests/                      node --test (schema.test.js, schemaOnline.test.js, s
                             the locked draw table with the coin draws), coins (half
                             a box's weight, the locked shop prices, the volumes,
                             the purse row clear of the bean row)
-  about.test.js             About copy (both locales) names author, LLM, Phaser, JS, sound;
+  about.test.js             About copy (both locales) names author, LLM, Phaser, JS, sound; the always-visible credits and the hidden list (DeepL, Claude);
                             LAST_UPDATED has a year and a time; versionText carries
                             the version and the beta tag in both locales
   changelog.test.js         CHANGELOG[0] is VERSION (a bump without notes fails the
@@ -4310,6 +4317,7 @@ tools/
                             plan 59: the `ornaments` item entry and a `tile` mode for the two floor-snow tiles
                             (ground-snow-back / -front: fixed crop box 256,260,3136,772, scale 0.5, no bbox
                             crop, keeps the seam; run only through --only, like plan 17's December entries);
+                            plan 60: the bean-twin mode's `scale` key (bean-holly 0.85, 294 px canvas);
                             the poop set (alive / dead / stink1 / stink2 / falling /
                             stink-falling1 / stink-falling2 / scared / stink-scared1 /
                             stink-scared2 / fart / speech) shares
