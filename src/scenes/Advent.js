@@ -3,6 +3,7 @@ import { GAME_HEIGHT, TUNING as T } from '../config.js';
 import { VERSION, chromeIntent, overlayOutsideHit, adventBookLayout, adventBookPieces, adventLockShade, adventStarLook, adventToGo, adventPieceCard } from '../logic.js';
 import { fetchAdventShare } from '../leaderboard.js';
 import { createFocus, pressable } from '../ui/focus.js';
+import { createToggle } from '../ui/toggle.js';
 import { isTopOverlay, hasOverlayUnder } from '../ui/overlayStack.js';
 import { helpButton, helpCard } from '../ui/helpCard.js';
 import { t } from '../i18n.js';
@@ -100,10 +101,10 @@ export class Advent extends Phaser.Scene {
     const close = this.add.text(L.close.x, L.close.y, '✕', { ...STYLE, fontSize: '48px' }).setOrigin(0.5).setDepth(3).setInteractive({ useHandCursor: true });
     close.on('pointerdown', () => this.close());
     this.input.keyboard?.on('keydown-ESC', () => this.close());
-    // The stars' toggle (plan 54, Q8): a star glyph, struck through while the stars are hidden.
-    this.toggleIcon = this.add.graphics({ x: L.toggle.x, y: L.toggle.y }).setDepth(3);
-    this.drawToggle();
-    const toggle = this.add.zone(L.toggle.x, L.toggle.y, b.toggleHit, b.toggleHit).setInteractive({ useHandCursor: true }).on('pointerdown', () => this.toggleStars());
+    // The stars' toggle (plan 54, Q8): the game's pill switch (Michael at Preview C), on while the stars show; off, the
+    // knob slides left, the track greys and the gold star dims, as the toilet switch's emoji does.
+    this.toggleSwitch = createToggle(this, { track: L.toggle.track, emojiX: L.toggle.emojiX, y: L.toggle.y }, { on: !this.starsHidden, depth: 3, icon: (x, y) => this.toggleStar(x, y) });
+    const toggle = this.add.zone(L.toggle.x, L.toggle.y, L.toggle.width, L.toggle.height).setInteractive({ useHandCursor: true }).on('pointerdown', () => this.toggleStars());
     this.toggleZone = toggle;
     // Stage 4: every drawn piece joins the ring after the header's three (the pad walks it spatially), A opening its card.
     const cells = L.slots.map((s, cell) => ({
@@ -406,26 +407,18 @@ export class Advent extends Phaser.Scene {
     this.starsHidden = !this.starsHidden;
     this.registry?.set?.('adventStarsHidden', this.starsHidden);
     for (const star of this.stars.values()) star.setVisible(!this.starsHidden);
-    this.drawToggle();
+    this.toggleSwitch?.setOn(!this.starsHidden);
   }
 
-  /** The toggle's glyph: the old gold star while the stars show; a pale outline struck through while they are hidden. */
-  drawToggle() {
-    const g = this.toggleIcon;
-    if (!g) return;
-    const b = T.advent.book;
-    const points = starPoints(b.toggleR);
-    g.clear();
-    if (this.starsHidden) {
-      g.lineStyle(3, 0xe2c8d6, 1);
-      g.strokePoints(points, true);
-      g.lineBetween(-b.toggleR, b.toggleR, b.toggleR, -b.toggleR);
-    } else {
-      g.fillStyle(T.advent.quality.gold, 1);
-      g.fillPoints(points, true);
-      g.lineStyle(2, T.advent.quality.outline, 1);
-      g.strokePoints(points, true);
-    }
+  /** The toggle's star at (x, y): the old gold star with its outline (the switch dims it while off). */
+  toggleStar(x, y) {
+    const points = starPoints(T.advent.book.toggle.starR);
+    const g = this.add.graphics({ x, y });
+    g.fillStyle(T.advent.quality.gold, 1);
+    g.fillPoints(points, true);
+    g.lineStyle(2, T.advent.quality.outline, 1);
+    g.strokePoints(points, true);
+    return g;
   }
 
   /** The (?) card: how the pieces turn up, a piece a day to 24 December, the trees (T8; Gate A 11j / 11k). */

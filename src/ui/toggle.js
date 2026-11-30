@@ -7,11 +7,12 @@ import { TOILET_EMOJI } from '../save.js';
  * brown track, full emoji. Purely visual: Play resolves taps with readyHit()
  * and calls setOn(), so there are no pointer handlers here (same as the tray).
  * With `glyphLeft` a second glyph sits at box.leftX and is bright when the switch is off (Settings'
- * 👈 👉 hand row: one of the two is always lit).
+ * 👈 👉 hand row: one of the two is always lit). `icon(x, y)` (plan 54: the Advent book's stars' toggle) gives a Game
+ * Object drawn in place of the emoji, dimmed and lit the same way.
  * @param {Phaser.Scene} scene
  * @param {{ track: {x,y,width,height}, emojiX: number, leftX?: number, y: number }} box from readyLayout().toilet or settingsLayout().hand
  */
-export function createToggle(scene, box, { on = false, depth = 20, glyph = TOILET_EMOJI, glyphLeft = null } = {}) {
+export function createToggle(scene, box, { on = false, depth = 20, glyph = TOILET_EMOJI, glyphLeft = null, icon = null } = {}) {
   const { track } = box;
   const left = track.x - track.width / 2;
   const top = track.y - track.height / 2;
@@ -28,9 +29,7 @@ export function createToggle(scene, box, { on = false, depth = 20, glyph = TOILE
     g.strokeRoundedRect(left, top, track.width, track.height, radius);
   };
   const knob = scene.add.circle(knobX(on), track.y, knobR, 0xffffff, 1).setDepth(depth + 1);
-  const emoji = scene.add
-    .text(box.emojiX, box.y, glyph, { fontFamily: 'sans-serif', fontSize: '48px' })
-    .setOrigin(0.5)
+  const emoji = (icon ? icon(box.emojiX, box.y) : scene.add.text(box.emojiX, box.y, glyph, { fontFamily: 'sans-serif', fontSize: '48px' }).setOrigin(0.5))
     .setDepth(depth + 1)
     .setAlpha(on ? 1 : T.toiletOffAlpha);
   const leftGlyph = glyphLeft

@@ -600,11 +600,12 @@ export const TUNING = {
     // of radius starR on its disc (TUNING.advent.quality, plan 54), centred starInset px in from its slot's top-right
     // corner, so the disc and its rings stay inside the cell's solid corner (Q12, Michael 30 Nov; a cell's corners are
     // always solid picture: the tabs sit in the middle of each edge; tools/advent_puzzle.py checks the disc at 2x).
-    // The stars' toggle (plan 54, Q8) sits on the ✕'s row toggleDx left of it, its hit zone toggleHit px square, its
-    // star glyph toggleR px; never nearer the count's centre than countHalfW (an allowance for "N of 24 found" at
-    // countPx, which the smoke measures) plus half its zone.
+    // The stars' toggle (plan 54, Q8; a pill since Preview C, Michael 30 Nov): the game's switch (ui/toggle.js) on the
+    // ✕'s row, its track toggle.trackW x trackH centred toggle.dx left of the ✕ with the gold star (toggle.starR) toggle.gap
+    // to its left; the hit zone covers both, toggleHit px tall, toggle.pad past each end, never nearer the count's centre
+    // than countHalfW (an allowance for "N of 24 found" at countPx, which the smoke measures: 123 px at 24 in en).
     book: { width: 696, height: 1112, countPx: 36, countDy: -508, gridDy: -460, lockFill: 0x2a1420, lockFillB: 0x371d2a, lockLine: 0x4a2a3a, starR: 15, starInset: 24,
-      countHalfW: 150, toggleHit: 88, toggleDx: 88, toggleR: 20 },
+      countHalfW: 128, toggleHit: 88, toggle: { trackW: 64, trackH: 36, starR: 16, gap: 16, pad: 6, dx: 86 } },
     // Piece Quality (plan 54, Stage 2; Michael 30 Nov): an on-day piece's stored score (0 to 10000, the chance it would
     // still be hidden after what was flown that day) picks a WoW Quality tier by `cuts` (B, Q7: a score above cuts[i] is
     // the plainer tier, at or under it the rarer): Common, Uncommon, Rare, Epic, Legendary in WoW's `colors` (Q3). A piece

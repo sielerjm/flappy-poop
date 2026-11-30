@@ -79,18 +79,22 @@ test('adventBookPieces with the store\'s quality (plan 54, 2.1): each piece\'s l
   assert.deepEqual(adventBookPieces(found, 2026, T, null).map((p) => p.look), ['gold', 'gold', 'poor', 'gold', 'gold', 'gold'], 'null quality: as none');
 });
 
-test('adventBookLayout.toggle (plan 54, 2.1): the stars\' toggle in the header row between the count and the ✕, clear of both', () => {
+test('adventBookLayout.toggle (plan 54, 2.1; a pill since Preview C): the switch and its star in the header row between the count and the ✕, clear of both', () => {
   const b = T.advent.book;
   for (const w of [GAME_WIDTH, 1000]) {
     const L = adventBookLayout(w, GAME_HEIGHT, T);
-    assert.equal(L.toggle.y, L.close.y, 'on the ✕\'s row');
+    const g = L.toggle;
+    assert.equal(g.y, L.close.y, 'on the ✕\'s row');
+    assert.equal(g.track.y, g.y);
     assert.ok(Number.isFinite(b.countHalfW) && b.countHalfW > 0, 'a named half-width allowance for "N of 24 found"');
-    assert.ok(Number.isFinite(b.toggleHit) && b.toggleHit >= T.trayHitMin, 'a thumb-sized hit zone');
-    assert.ok(L.toggle.x - L.count.x >= b.countHalfW + b.toggleHit / 2, `${w}: the toggle's zone clears the count text's allowance`);
-    assert.ok(L.close.x - L.toggle.x >= b.toggleHit / 2 + 24, `${w}: and the ✕ (48 px)`);
-    assert.ok(L.toggle.x + b.toggleHit / 2 <= L.panel.x + L.panel.width / 2, 'inside the panel');
+    assert.ok(g.height >= T.trayHitMin && g.width >= T.trayHitMin, 'a thumb-sized hit zone');
+    assert.ok(g.x - g.width / 2 >= L.count.x + b.countHalfW, `${w}: the zone clears the count text's allowance`);
+    assert.ok(L.close.x - (g.x + g.width / 2) >= 44, `${w}: and the ✕'s 88 px zone`);
+    assert.ok(g.emojiX + b.toggle.starR <= g.track.x - g.track.width / 2 - b.toggle.gap / 2, 'the star left of the track');
+    assert.ok(g.emojiX - b.toggle.starR >= g.x - g.width / 2 && g.track.x + g.track.width / 2 <= g.x + g.width / 2, 'the zone covers star and track');
   }
-  assert.deepEqual(adventBookLayout(GAME_WIDTH, GAME_HEIGHT, T).toggle, { x: 576, y: 128 }, '0.1\'s free spot on the 720 field');
+  const L = adventBookLayout(GAME_WIDTH, GAME_HEIGHT, T);
+  assert.deepEqual(L.toggle, { x: 554, y: 128, width: 124, height: 88, track: { x: 578, y: 128, width: 64, height: 36 }, emojiX: 514 }, 'on the 720 field');
 });
 
 test('adventBookSeason: December shows its own season; after it, last December while it holds a piece', () => {
@@ -620,19 +624,23 @@ test('the stars\' toggle (plan 54, Q8): hides and shows every star, kept in the 
   assert.doesNotMatch(src, /localStorage|browserStorage/, 'no storage key (Q8)');
 });
 
-test('the toggle\'s glyph (plan 54): the gold star while the stars show; a pale outline struck through while hidden', async () => {
+test('the toggle is the game\'s pill (plan 54, Michael at Preview C): the gold star beside it, the switch set on and off with the stars', async () => {
+  const { registry } = await import('./support/scenes.js');
   const { Advent } = await import('../src/scenes/Advent.js');
-  const g = gfx([]);
-  const s = Object.assign(Object.create(Advent.prototype), { toggleIcon: g, starsHidden: false });
-  s.drawToggle();
-  assert.deepEqual(g.ops[0], ['clear']);
-  assert.ok(g.ops.some((op) => op[0] === 'fillStyle' && op[1] === Q54.gold), 'on: the gold star');
-  assert.ok(!g.ops.some((op) => op[0] === 'lineBetween'));
-  g.ops.length = 0;
-  s.starsHidden = true;
-  s.drawToggle();
-  assert.ok(g.ops.some((op) => op[0] === 'lineBetween'), 'off: struck through');
-  assert.ok(!g.ops.some((op) => op[0] === 'fillStyle'), 'off: an outline only');
+  const made = [];
+  const s = Object.assign(Object.create(Advent.prototype), { add: { graphics: (o) => (made.push(gfx([])), Object.assign(made.at(-1), o)) } });
+  const star = s.toggleStar(10, 20);
+  assert.ok(star.ops.some((op) => op[0] === 'fillStyle' && op[1] === Q54.gold), 'the old gold star, always filled (the switch dims it)');
+  assert.ok(!star.ops.some((op) => op[0] === 'lineBetween'), 'never struck through');
+  const calls = [];
+  const sw = { setOn: (v) => calls.push(v) };
+  const reg = registry();
+  const t = Object.assign(Object.create(Advent.prototype), { stars: new Map(), registry: reg, starsHidden: false, helpOpen: false, toggleSwitch: sw, scene: { key: 'Advent', get: () => null, isActive: (k) => k === 'Advent', getIndex: () => 1 } });
+  t.toggleStars();
+  t.toggleStars();
+  assert.deepEqual(calls, [false, true], 'off while hidden, on while shown');
+  const src = readFileSync(`${root}src/scenes/Advent.js`, 'utf8');
+  assert.match(src, /createToggle\(this, \{ track: L\.toggle\.track, emojiX: L\.toggle\.emojiX, y: L\.toggle\.y \}, \{ on: !this\.starsHidden/, 'the shared switch, on while the stars show');
 });
 
 test('the pop (plan 54): a flown piece\'s star waits at scale 0 for the lock click, then scales in; none under reduced motion', async () => {

@@ -2863,13 +2863,26 @@ export function adventBookLayout(width, height, t) {
     close: { x: cx + b.width / 2 - 44, y: cy - b.height / 2 + 44 },
     help: { x: cx - b.width / 2 + 44, y: cy - b.height / 2 + 44 }, // the (?) mirrors the ✕ (1c.7, T8)
     count: { x: cx, y: cy + b.countDy },
-    // The stars' toggle (plan 54): toggleDx left of the ✕, never nearer the count than its text's allowance.
-    toggle: { x: Math.max(cx + b.width / 2 - 44 - b.toggleDx, cx + b.countHalfW + b.toggleHit / 2), y: cy - b.height / 2 + 44 },
+    toggle: starsToggle(cx + b.width / 2 - 44, cy - b.height / 2 + 44, cx + b.countHalfW, b),
     slot,
     frame,
     slots,
     centre: { x: cx, y: top + (p.rows * slot) / 2 },
   };
+}
+
+/**
+ * The stars' toggle (plan 54; a pill since Preview C): on the ✕'s row at y, its track toggle.dx left of the ✕ at closeX
+ * (never left of what keeps its hit zone right of `minLeft`, the count's allowance), the star toggle.gap left of the
+ * track: { x, y, width, height } the hit zone over both, track { x, y, width, height }, emojiX (the star's centre).
+ */
+function starsToggle(closeX, y, minLeft, b) {
+  const g = b.toggle;
+  const lead = g.pad + 2 * g.starR + g.gap; // the zone's left edge to the track's
+  const tx = Math.max(closeX - g.dx, minLeft + lead + g.trackW / 2);
+  const left = tx - g.trackW / 2 - lead;
+  const right = tx + g.trackW / 2 + g.pad;
+  return { x: (left + right) / 2, y, width: right - left, height: b.toggleHit, track: { x: tx, y, width: g.trackW, height: g.trackH }, emojiX: tx - g.trackW / 2 - g.gap - g.starR };
 }
 
 /**
