@@ -4031,6 +4031,10 @@ tests/                      node --test (schema.test.js, schemaOnline.test.js, s
                             copying the fixture, the push's order (pushSteps: the
                             fixture before npm test), and the pasted comparison query
                             run in PGlite over the fixture
+  deeplCheck.test.js        tools/deepl_check.mjs and tools/deepl/lib.mjs, offline (a stub fetch,
+                            no key, no network): the pair lists, masking of placeholders, the
+                            glossary read from TRANSLATION_NOTES.md, the batches and cache,
+                            the report, the exit codes, and that the key is never printed
   push.test.js              tools/push.mjs run for real in a temp copy (stub git and
                             npm on PATH, the live check against a local server, never
                             Supabase): a push tests the committed tree then commits
@@ -4388,6 +4392,19 @@ tools/
                             references and who cites them), mark <ids> --by="Name"
                             [--note=…] [--on=YYYY-MM-DD], unmark <ids>. mark / unmark
                             rewrite only src/questionAudits.js's block and read it back.
+  deepl_check.mjs           node tools/deepl_check.mjs (plan 58): a second opinion on the zh strings from
+                            DeepL, a flag-raiser and not the judge. --back (default) puts our zh into
+                            English beside our en; --forward puts our en into zh beside ours, through a
+                            DeepL glossary built from TRANSLATION_NOTES.md's two glossary tables;
+                            --both runs both. --only=i18n,cards,changelog, --keys=<id,id> (i18n:shopCoins,
+                            card:ST-01:q, changelog:0.38.1:0, or a prefix ending in *), --changed,
+                            --limit=N, --dry-run (no key, no network), --no-glossary, --out=<dir>.
+                            Key from DEEPL_AUTH_KEY or ~/.config/deepl/key, never printed. Reports,
+                            cache.json and last-pairs-<branch>.json go to the main checkout's gitignored
+                            `Claude outputs/translation-checks/`. Exit 0 done, 1 bad arguments, 2 no key,
+                            3 quota, 4 DeepL or network failed. tests/deeplCheck.test.js.
+  deepl/lib.mjs             Its pure helpers (pairs, masking, glossary parsing, batches, cache keys,
+                            placeholder and glossary checks, report text); no network, no key.
   supabase_stubs.mjs        The one PGlite preamble: roles with Supabase's default privileges,
                             and the auth / realtime stand-ins. Every PGlite boot uses it;
                             schema_check.mjs imports it lazily so push.mjs needs no more files.
@@ -4701,6 +4718,12 @@ Claude outputs/             Michael's private hand-over notes (gitignored; never
    If a string must stay identical across locales (brand, language names),
    add its key to the allowlist in `tests/i18n.test.js`. `npm test` fails
    when a locale or the notes file lags; run it before every commit and push.
+   **DeepL check** (plan 58): on every new or edited zh string, run
+   `node tools/deepl_check.mjs --both --keys=<the new ids>` whenever a DeepL key is
+   present (`DEEPL_AUTH_KEY` or `~/.config/deepl/key`). It never blocks a commit and is
+   skipped without a key (the lab account, another machine). Act on placeholder and
+   glossary flags; note the rest. DeepL cannot judge natural Chinese or puns, so never
+   change a string only to match it (`TRANSLATION_NOTES.md`).
 9. **Share inside the tap.** `navigator.share()` needs transient user activation,
    which iOS Safari grants only during the tap itself and which touch gives on
    pointer-up, not pointer-down. Make the file before the tap (Over draws the
@@ -4985,7 +5008,8 @@ Commits follow `type(scope): summary` (`feat`, `fix`, `docs`, `chore`, `test`, `
   bump (spec rule 5): write it only when it differs from the default so older
   codes stay byte-identical, and update the spec's payload table.
 - New UI string → both locales in `src/i18n.js` + a row in `TRANSLATION_NOTES.md`
-  (+ allowlist in `tests/i18n.test.js` only if intentionally identical). Scenes
+  (+ allowlist in `tests/i18n.test.js` only if intentionally identical). With a DeepL key,
+  run `node tools/deepl_check.mjs --both --keys=<the new ids>` too (rule 8). Scenes
   call `t(locale, key)`; never hardcode player English.
 - Code, a knob, a string or a texture kept although nothing uses it (a test hook,
   say) → a one-line reason in the matching allowlist in `tests/orphans.test.js`;

@@ -6,6 +6,15 @@ Do **not** require reading `src/i18n.js`; the full table is below.
 Draft and review may both be LLM-assisted. A native speaker pass before shipping to
 GitHub Pages is still preferred.
 
+**DeepL check.** `node tools/deepl_check.mjs --both --keys=<ids>` (plan 58) gives a second
+opinion from DeepL on the zh strings, UI, quiz cards and What's new. It catches drifted
+meaning (the zh run back into English, beside our English), dropped placeholders and
+glossary terms (the forward run uses a DeepL glossary read from the two glossary tables
+below). It cannot judge whether Chinese reads naturally, and it flattens puns such as
+每日一拉 and 彩虹屁. Never "fix" a string toward DeepL; a person reads each flag first.
+Reports go to the gitignored `Claude outputs/translation-checks/`. It needs a key
+(`DEEPL_AUTH_KEY` or `~/.config/deepl/key`) and is skipped without one.
+
 ## Product context
 
 Flappy Poop ("The #1 game to play while going #2!") is a gut-themed Flappy Bird clone for phone browsers (Phaser 4, no
@@ -896,7 +905,7 @@ Inspired by Flappy Bird
 | achDescScore | Score {n} in one run | 单局得分达到 {n} |
 | achDescLevel | Reach level {n} in one run | 单局到达第 {n} 关 |
 | achDescWin | Clear the rectum and make it out | 通过直肠，成功脱出 |
-| achDescToiletWin | Make it out with toilet mode on | 开启马桶模式并成功脱出 |
+| achDescToiletWin | Make it out with toilet mode on | 开启如厕模式并成功脱出 |
 | achDescGames | Play {n} runs (Daily Dumps count) | 游玩 {n} 局（每日一拉也算） |
 | achDescDeaths | Crash {n} times | 撞毁 {n} 次 |
 | achDescFarts | Fart {n} times | 放屁 {n} 次 |
@@ -1028,7 +1037,7 @@ Inspired by Flappy Bird
 | statsStreakNow | 🔥 Current streak (plan 34: your own profile, under Singleplayer and under Daily Dump; the days in a row this device played that mode, alive while the last day is today or yesterday; the value is in days, waitDay / waitDays) | 🔥 当前连续 |
 | statsStreakBest | ❤️‍🔥 Longest streak (the most such days in a row ever; same words as statsEduBest) | ❤️‍🔥 最长连续 |
 | statsEduLevel | Highest level unlocked (the highest level an education run has continued into, which a run may start at; not the single-player "Highest level", statsMaxLevel, which counts levels reached) | 已解锁的最高关卡 |
-| careerDethroned | Dethroned: took 1st place from someone | 夺冠：从别人手里抢下第一名 |
+| careerDethroned | Dethroned: took 1st place from someone | 篡位：从别人手里抢下第一名 |
 | tagDev | Game dev | 游戏开发者 |
 | tagDevDesc | Makes Flappy Poop | Flappy Poop 的开发者 |
 | tagOg | First month | 元老 |

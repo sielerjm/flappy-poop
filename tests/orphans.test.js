@@ -16,7 +16,6 @@ const ROOT = fileURLToPath(new URL('..', import.meta.url));
 /** Exports nothing in src/ or tools/ uses, kept on purpose: name → why. Tests never count as a use. */
 const ALLOWED_EXPORTS = {
   catalogKeys: 'test hook: tests/i18n.test.js checks every locale against the English keys',
-  catalogFor: 'test hook: tests/i18n.test.js and this audit read a whole locale',
   _resetKeeperForTests: 'test hook: tests/sound.test.js resets the silent-audio keeper between tests',
   pipeMoveShiftPx: "test guard: tests/pipeMove.test.js and tuning.test.js keep every moving-pipe row under half the poop's clearance",
   glowAlphaAt: "test reference: the glow's alpha profile that glowStops() draws (tests/fart.test.js)",
