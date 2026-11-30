@@ -606,7 +606,7 @@ test('the stars\' toggle (plan 54, Q8): hides and shows every star, kept in the 
   const stars = new Map([[1, gfx([])], [2, gfx([])]]);
   const reg = registry();
   const scene = (top) => ({ key: 'Advent', get: () => null, isActive: (k) => k === 'Advent' || (!top && k === 'Leaderboard'), getIndex: (k) => (k === 'Advent' ? 1 : 2) });
-  const s = Object.assign(Object.create(Advent.prototype), { stars, registry: reg, starsHidden: false, helpOpen: false, toggleIcon: null, scene: scene(true) });
+  const s = Object.assign(Object.create(Advent.prototype), { stars, registry: reg, starsHidden: false, helpOpen: false, scene: scene(true) });
   s.toggleStars();
   assert.equal(s.starsHidden, true);
   assert.equal(reg.get('adventStarsHidden'), true, 'kept for the page: the next open reads it');
