@@ -8,6 +8,18 @@ import { LOCALES } from './i18n.js';
 
 export const CHANGELOG = [
   {
+    version: '0.38.2',
+    date: '30 Nov 2026',
+    notes: {
+      en: [
+        '🈶 A few Chinese wordings now match the game\'s own terms (toilet mode, 篡位 for Dethroned), and some older What\'s new lines were corrected.',
+      ],
+      'zh-Hans': [
+        '🈶 几处中文用词改成了与游戏自己的术语一致（如厕模式、“篡位”对应 Dethroned），一些旧的更新说明也已更正。',
+      ],
+    },
+  },
+  {
     version: '0.38.1',
     date: '29 Nov 2026',
     notes: {
