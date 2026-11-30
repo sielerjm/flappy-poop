@@ -3,7 +3,7 @@
 // key, so no network is touched and `npm test` stays offline. The fake key must never reach a log line or a file.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -319,6 +319,35 @@ test('run: a second identical run makes zero translate calls (all cached)', asyn
   assert.equal(await run(['--both', '--only=cards', '--limit=6'], opts(s, second)), 0);
   assert.equal(second.translates().length, 0);
   assert.ok(s.lines.join('\n').includes('all cached'));
+});
+
+test('run: two strings with the same masked text each get their own placeholder names back (stage review)', async () => {
+  // adventBoardYou ends {pieces}, dailyBoardYou ends {score}: both mask to the same text, so they share one DeepL answer.
+  const s = setup();
+  const keys = '--keys=i18n:adventBoardYou,i18n:dailyBoardYou';
+  const api = stubApi();
+  assert.equal(await run(['--back', keys], opts(s, api)), 0);
+  assert.equal(api.translates().reduce((n, c) => n + c.body.text.length, 0), 1, 'one shared text sent');
+  const dir = readdirSync(s.outDir).find((d) => d.endsWith('-back'));
+  const rows = JSON.parse(readFileSync(join(s.outDir, dir, 'results.json'), 'utf8')).rows;
+  const deepl = (id) => rows.find((r) => r.id === id).deepl;
+  assert.match(deepl('i18n:dailyBoardYou'), /\{score\}$/);
+  assert.match(deepl('i18n:adventBoardYou'), /\{pieces\}$/);
+});
+
+test('run: an old-format cache entry (unmasked text) is reused only for a string without placeholders', async () => {
+  const s = setup();
+  mkdirSync(s.outDir, { recursive: true });
+  const plain = mask(ZH.shopCoins);
+  const slotted = mask(ZH.dailyBoardYou);
+  writeFileSync(join(s.outDir, 'cache.json'), JSON.stringify({
+    [cacheKey('back', plain.masked, '')]: 'Your coins (old cache)',
+    [cacheKey('back', slotted.masked, '')]: 'You: {rank} of {total} · {pieces}',
+  }));
+  const api = stubApi();
+  assert.equal(await run(['--back', '--keys=i18n:shopCoins,i18n:dailyBoardYou'], opts(s, api)), 0);
+  const sent = api.translates().flatMap((c) => c.body.text);
+  assert.deepEqual(sent, [slotted.masked], 'only the slotted string is sent again');
 });
 
 test('run: only a glossary named flappy-poop-* is deleted, and the new one is used to translate', async () => {

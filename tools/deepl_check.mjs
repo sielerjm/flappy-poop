@@ -174,6 +174,14 @@ export async function run(argv, {
   const glossaryName = `${GLOSSARY_PREFIX}${glossaryHash(glossary.entries)}`;
   const cachePath = out ? join(out, 'cache.json') : null;
   const cache = (cachePath && readJson(cachePath, null)) || {};
+  // A cache entry is DeepL's masked answer, `{ m }`, unmasked per string: two strings that mask to the same text
+  // (adventBoardYou / dailyBoardYou) share one answer but keep their own placeholder names. An older entry is
+  // plain unmasked text, so it is reused only for a string without placeholders (stage review, 30 Nov).
+  const cachedText = (item) => {
+    const hit = cache[item.key];
+    if (hit && typeof hit === 'object' && typeof hit.m === 'string') return unmask(hit.m, item.slots);
+    return typeof hit === 'string' && item.slots.length === 0 ? hit : undefined;
+  };
 
   // What each direction would send.
   const plans = o.directions.map((direction) => {
@@ -186,14 +194,14 @@ export async function run(argv, {
     const pending = [];
     const seen = new Set();
     for (const item of items) {
-      if (cache[item.key] === undefined && !seen.has(item.key)) {
+      if (cachedText(item) === undefined && !seen.has(item.key)) {
         seen.add(item.key);
         pending.push(item);
       }
     }
     const total = items.reduce((n, i) => n + i.chars, 0);
     const toSend = pending.reduce((n, i) => n + i.chars, 0);
-    const cachedItems = items.filter((i) => cache[i.key] !== undefined);
+    const cachedItems = items.filter((i) => cachedText(i) !== undefined);
     return { direction, spec, gid, items, pending, total, toSend, cachedItems, cachedChars: cachedItems.reduce((n, i) => n + i.chars, 0) };
   });
 
@@ -295,7 +303,7 @@ export async function run(argv, {
         const texts = (answer.translations ?? []).map((t) => t.text);
         if (texts.length !== group.length) throw new Failure(`translate answered ${texts.length} texts for ${group.length}`);
         group.forEach((g, at) => {
-          cache[g.key] = unmask(texts[at], g.slots);
+          cache[g.key] = { m: texts[at] };
           sent += g.chars;
         });
         writeFileSync(cachePath, `${JSON.stringify(cache)}\n`);
@@ -312,7 +320,7 @@ export async function run(argv, {
         const mismatch = placeholderMismatch(p);
         const it = byId.get(p.id);
         if (!it) return { ...p, mismatch };
-        const deepl = cache[it.key];
+        const deepl = cachedText(it);
         return {
           ...p, deepl, mismatch, misses: glossaryMisses(p, glossary.entries),
           score: similarity(plan.direction === 'back' ? p.en : p.zh, deepl),
