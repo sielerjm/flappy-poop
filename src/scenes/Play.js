@@ -2079,7 +2079,7 @@ export class Play extends Phaser.Scene {
    * The image is made at the first catch: by then the `advent` texture has loaded (adventSpawnHere waits for it).
    */
   showGiftIcon() {
-    if (!this.textures?.exists?.(ADVENT_ART.piece)) return; // a scene stub, or (never in play) the art not in
+    if (!this.add || !this.textures?.exists?.(ADVENT_ART.piece)) return; // a scene stub (tests), or (never in play) the art not in
     const hi = T.hudInventory;
     if (!this.giftIcon?.active) {
       this.giftIcon = this.add.image(this.col.x + hi.iconX, hi.y0, ADVENT_ART.piece).setDepth(this.levelBreak ? 26 : 20).setVisible(false);
