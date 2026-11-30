@@ -442,7 +442,7 @@ day through the game registry.
   the landing for its click, the glow is off after closing, a book closed mid-flight does not land the piece twice on the next open,
   the Daily window's 🧩 line opens the book and closing goes back to the Daily window, and the 🧩 board tab reads a stubbed
   `advent_board` with the trees beside the names. Stage 1c's checks (1c.11): the stored Quality score (a catch of the day's own piece keeps it, a catch-up piece none),
-  the odds (no piece before pipe 5; its second, lower run holds no gift past the run gate and adds no miss under `missMinPipes`), the day's clock, the December twins at Over, the share card and How to play, and the fairy lights in both halves of a race. Plan 54's checks (0.39.0): the HUD gift row after the catch and none in the no-gift run, the caught piece's star look, the stars' toggle by a real tap and by the pad, held across a reopen and gone after a reload, an on-day piece with no score in gold, and the (?) card inside y 40 to 1240 in en and zh-Hans.
+  the odds (no piece before pipe 5; its second, lower run holds no gift past the run gate and adds no miss under `missMinPipes`), the day's clock, the December twins at Over, the share card and How to play, and the fairy lights in both halves of a race. Plan 54's checks (0.39.0): the HUD gift row after the catch and none in the no-gift run, the caught piece's star look, the stars' toggle by a real tap and by the pad, held across a reopen and gone after a reload, an on-day piece with no score in gold, and the (?) card inside y 40 to 1240 in en and zh-Hans. Stage 3's checks: the first catch's queue entry carries its score, and the page load's pull on a stubbed `advent_progress` restores piece 3's score (its gold star takes that score's look) and sends piece 5's score in one `fill_advent_quality`.
   Checked by `tests/advent.test.js`, `tests/adventScene.test.js`, `tests/assets.test.js` and `tests/tools.test.js`.
 - **Advent pieces** (Stage 2b, v0.36.0; `TUNING.advent.piece`: `count` 24, `minPair` 5, `startChance` 0.03, `stepChance` 0.006,
   `missChance` 0.005, `runChance` 0.25, `runMissChance` 0.05, `missMinPipes` 5, `todayWeight` 3, `firstDayPair` 9; odds lowered and the run gate added in plan 57, v0.38.1). Piece k comes out on k Dec. A December Daily run (`runIsDaily` and `adventSeason`) offers one: `rollAdvent` in
@@ -453,14 +453,23 @@ day through the game registry.
   guaranteed. **Run gate** (plan 57, D4, Michael 29 Nov: about 5 Daily runs a piece): a run holds a gift at all with chance `adventRunChance(misses, t)`, `runChance` 0.25 plus `runMissChance` 0.05 for each of the day's misses (capped at 1, so certain from the 15th miss). The gate is folded into `adventSpawnRoll`'s one draw (a run past it gets pair `Infinity`: no gift) and into `adventHidden`, which stops where the odds reach 1, so the Quality clock stays pure. A miss counts only once the run passed `missMinPipes` 5 pipes (a shorter run adds none; no player text says so). **The sure 1 Dec gift** (D5): on 1 Dec of every year `adventSureRoll(day, t)` makes every run that rolls a piece show it from pair `firstDayPair` 9 (keep 1, `sure: true` on the roll), past the gate and the pipe odds, until piece 1 is caught; `adventClockHidden(…, { sure })` leaves s alone on such a run. 1 Dec is also Daily level 4 (see the Daily rule above). Tests: `tests/adventGate.test.js`. The piece is caught even mid-fart (`takeAdvent`) and never sits in a
   storm's band slots (`stormCovers`). No piece when nothing is left to find. **Found-day store** `flappyPoop.advent.<season>`
   (`createAdventStore`, `{ found: { piece: day }, miss, seen, quality }`, `miss` holding the day's misses and its Quality clock; the device's own record, so a test run or a Pretend date uses a
-  session sandbox, and Sign out clears it, `clearAdventStores`). **Piece Quality clock** (1c.Q): drawn in the book since plan 54 Stage 2 (0.39.0, see **The Advent book**), never sent or on any board (Stage 3 adds the server copy): `adventClock*` and `adventHidden` in `src/logic.js` keep the day's chance of still being hidden, `Play.adventPairHere` records a showing and `adventQualityScore` stores the score (an integer 0 to 10000) of a day's own piece (`tests/adventQuality.test.js`). **Queue** `flappyPoop.adventQueue` (`createAdventQueue`, max 48): one
+  session sandbox, and Sign out clears it, `clearAdventStores`). **Piece Quality clock** (1c.Q): drawn in the book since plan 54 Stage 2 (0.39.0, see **The Advent book**), saved with the player since plan 54 Stage 3 (see **Queue** and **Server**), on no board: `adventClock*` and `adventHidden` in `src/logic.js` keep the day's chance of still being hidden, `Play.adventPairHere` records a showing and `adventQualityScore` stores the score (an integer 0 to 10000) of a day's own piece (`tests/adventQuality.test.js`). **Queue** `flappyPoop.adventQueue` (`createAdventQueue`, max 48): one
   batch a player a sync, drained after `drainDaily` and before `drainCareer`, each piece waiting for its run's post (`waitsForDailyRun`);
   `submit_advent_piece` answers `{ stored, kept, refused }` (`kept` stays in the queue while its day is today or yesterday, `refused`
-  leaves it and stays in the book, `too soon` keeps the batch). `advent_progress` is merged once a page load (a union, the earlier day
-  per piece). The look: the home Advent button (S14, 0.36.0; see **The Advent book** below; it replaced the home chip), the Daily window's two lines
+  leaves it and stays in the book, `too soon` keeps the batch). An on-day piece's entry (`normalizeAdventEntry`) also carries `q`, `run`, `pipes`
+  (plan 54, Stage 3, Q16), taken by `takeAdvent` from the store's kept score; the drain's batch and `submitAdventPiece` send a whole score, never a junk one.
+  `advent_progress` is merged once a page load (a union, the earlier day
+  per piece); `fetchAdventProgress` returns `quality: { q, run, pipes }` on a scored on-day row, and the store's `merge()` takes the board's score for a
+  same-day on-day piece the device has none for (an earlier board day brings its own score or none; the device's own score always stays, never "rarer wins"; a score alone counts no change).
+  `pullAdventProgress(day = utcDayKey())` then sends one `fill_advent_quality` with `adventQualityToFill(store.quality(), list)` (the device's on-day scores for
+  pieces the board holds on that day without one; a piece still queued is left out), before the home refreshes; it heals itself and marks nothing sent.
+  Storage: `flappyPoop.adventQueue` entries may now hold `q`, `run`, `pipes`. An older build (0.36.0 to 0.38.1) keeps piece and day and sends them without the score;
+  the server stores the row with no score and a 0.39.0 page load back-fills it while the device still holds the score. A 0.39.0 build reading an older entry sends piece
+  and day, and the back-fill covers it the same way. The found-day store keeps its shape (its `quality` map is from 0.36.0); older builds ignore `advent_progress`' new keys.
+  A 0.39.0 client against a database without the paste still works (the extra keys are ignored; `fill_advent_quality` fails quietly and is asked again next page load). The look: the home Advent button (S14, 0.36.0; see **The Advent book** below; it replaced the home chip), the Daily window's two lines
   ("🧩 N of 24 found · M left", today's piece found or not), Over's found line, a 🎁 after the name on 🌞 rows
   (`normalizeDailyRow`'s `gift`). Old builds ignore both new keys and the new `best` field.
-  Tests: `tests/adventPieces.test.js`, `tests/adventDaily.test.js`.
+  Tests: `tests/adventPieces.test.js` (the score on the entry, the merge rule, the fill), `tests/adventDaily.test.js`.
 - **The Advent book** (Stage 2c, v0.36.0; jigsaw pieces since plan 56, v0.38.0; `src/scenes/Advent.js`, overlay id `advent`). A 4 x 6 picture that assembles as pieces are found
   (`TUNING.advent.puzzle`: `cols`, `rows`, `cellPx` 332, `padPx` 92, `order`, one shuffle shared by every player: piece k fills cell `order[k - 1]`).
   The 24 pieces are interlocking jigsaw pieces: each sits in a frame of `cellPx + 2 x padPx` = 516 texture px (258 logical px, `adventBookLayout.frame`)
@@ -530,6 +539,14 @@ day through the game registry.
   `advent_pieces`, the anon `submit_advent_piece(text, jsonb)`, `advent_progress(text, int)`, `advent_board(text, int, int, int)` and the
   internal `advent_award(text, int)`; `submit_daily_score` (December branch), `daily_board` (now with `gift`), `release_run` and
   `fold_player` (the December max; the pieces' union) changed; `claim_achievements` reads today from `utc_today()`.
+  Plan 54, Stage 3 (schema stamp `ce6b77a97e2fbb42`): `advent_pieces` gains `quality` (smallint 0 to 10000), `quality_run` (smallint, 1 or more) and `quality_pipes` (int, 0 or more),
+  all three or none and only on a row found on the piece's own day (check `advent_pieces_quality_whole`). `submit_advent_piece` keeps an entry's optional `{ q, run, pipes }`
+  on a new on-day row (junk is stored as no score, never raised; a late find keeps none; an existing row stays as it was, first stored wins). `advent_progress` adds the three
+  columns to a scored row only. New anon `fill_advent_quality(text, int, jsonb)` (the back-fill: fills a score once on the player's on-day row with none, never moves `day` or
+  `submitted_at`, answers how many, never raises; 1 to 24 entries) and `advent_quality_share(int, int, int)` (`{ at_or_rarer, of }`: on-day scores of a piece at or under q,
+  hidden players out, null for junk; Stage 4's card reads it); internal `advent_quality_parts(jsonb)`. `fold_player` takes the earlier day's row with its score; on the same day the
+  kept player's score, else the merged one's. The score stays private to its owner: `advent_progress` returns it to that player only, `advent_quality_share` returns two counts
+  and nothing per player, and no board, profile or badge reads it.
   `tests/adventSchema.test.js` (PGlite).
 
 **Player profiles and achievements** (👤, 2026-11-11, v0.14.0, plan `.claude/plans/Archive/08-user-stats.plan.md`):
@@ -1928,6 +1945,7 @@ src/
                             createAdventStore / createAdventQueue (flappyPoop.advent.<season>,
                             flappyPoop.adventQueue; the store's `seen` list with unseen() /
                             markSeen(), S14), submitAdventPiece, fetchAdventProgress,
+                            adventQualityToFill, fillAdventQuality (RPC fill_advent_quality, plan 54),
                             fetchAdventBoard (RPC advent_board, the 🧩 tab),
                             clearAdventStores (plan 17, Stage 2),
                             submitDailyScore ('ok' / 'keep' / 'rejected' /
@@ -3784,7 +3802,7 @@ tests/                      node --test (schema.test.js, schemaOnline.test.js, s
   adventDaily.test.js       Plan 17, 2.2 and 2.3: the practice Daily on the Pretend date, the open December Daily, the
                             store's best, addBetter, drain removing only what it sent.
   adventPieces.test.js      Advent pieces: one a run, free slot only, target from the backlog, the odds model (no piece before pipe 5; the gate's odds follow in adventGate), the found-day
-                            store and queue, the 'kept' / 'refused' / too-soon rules, the merge, Over's lines, the chip.
+                            store and queue, the 'kept' / 'refused' / too-soon rules, the merge, Over's lines, the chip; plan 54, Stage 3: the score on the entry, the merge of a board score, the fill.
   adventGate.test.js        Plan 57, D4 and D5: adventRunChance (25 % plus 5 % a miss, capped), the gate folded into adventSpawnRoll's one draw (Infinity = no gift) and adventHidden, a miss only after missMinPipes pipes, the sure 1 Dec gift (adventSureRoll, keep 1, adventClockHidden's `sure`), through Play.
   adventStorm.test.js       Storms: course.storm, phase, no piece in a storm, the flap and scroll pull per pair, the swirl heads' no pull (plan 57), the drag lifted by a fart and
                             the grace after one, the drift clock (stepPipeMove), the fart wind, the blizzard; T16: the
@@ -3797,7 +3815,7 @@ tests/                      node --test (schema.test.js, schemaOnline.test.js, s
   fairyLights.test.js       The fairy lights (1c.9): layout, bulbs, twinkleAlpha, the strip's seamless ends (tests/support/png.js).
   adventTrees.test.js       The 🎄 / 🌲 entries on found-day stores (adventAward).
   adventSchema.test.js      The 2a + 2b SQL in PGlite: utc_today, advent_season, pieces, progress, board, award, the
-                            December branch of submit_daily_score, daily_board's gift, fold_player, the tree claims.
+                            December branch of submit_daily_score, daily_board's gift, fold_player, the tree claims; plan 54, Stage 3: the quality columns and their check, submit / progress / fill, advent_quality_share, fold_player's score.
   adventBook.test.js        The Advent book (plan 17, 2.15 to 2.16): adventBookLayout / Pieces / Season, chromeIntent's advent
                             input, the overlay on the stack, the sheet in its own preload, the found-day store's seen flag,
                             fetchAdventBoard, the 🧩 tab, adventTreeGlyph, the save panel's button; plan 56: the padded
