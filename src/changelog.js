@@ -8,6 +8,18 @@ import { LOCALES } from './i18n.js';
 
 export const CHANGELOG = [
   {
+    version: '0.39.1',
+    date: '30 Nov 2026',
+    notes: {
+      en: [
+        '🎄 The holly bean is now a little smaller.',
+      ],
+      'zh-Hans': [
+        '🎄 戴着冬青的豆子现在小了一点。',
+      ],
+    },
+  },
+  {
     version: '0.39.0',
     date: '30 Nov 2026',
     notes: {
