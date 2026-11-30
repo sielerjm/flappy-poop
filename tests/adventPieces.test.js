@@ -375,7 +375,7 @@ test('the queue carries an on-day piece\'s score (Q16): q, run and pipes ride it
   assert.deepEqual(q.load(), []);
 });
 
-test('the store\'s merge (Q9): the board\'s score for a same-day piece the device has none for; an earlier board day brings its own score or none; never rarer wins', () => {
+test('the store\'s merge (Q9, Q17 b): the board\'s score wins for a same-day piece (first stored wins everywhere); an earlier board day brings its own score or none', () => {
   const storage = fakeStorage();
   const s = createAdventStore(storage, 2026);
   const rare = { q: 100, run: 9, pipes: 300 };
@@ -385,7 +385,7 @@ test('the store\'s merge (Q9): the board\'s score for a same-day piece the devic
   s.add(7, '2026-12-08'); // late on this device
   s.add(8, '2026-12-09');
   const changed = s.merge([
-    { piece: 5, day: '2026-12-05', quality: rare }, // the device's own score stays: first stored, never "rarer wins"
+    { piece: 5, day: '2026-12-05', quality: rare }, // the board's first stored score replaces this device's (Q17 b), whichever is rarer
     { piece: 6, day: '2026-12-06', quality: other }, // filled from the board
     { piece: 7, day: '2026-12-07', quality: rare }, // an earlier board day brings its score
     { piece: 8, day: '2026-12-09' },
@@ -396,7 +396,7 @@ test('the store\'s merge (Q9): the board\'s score for a same-day piece the devic
     { piece: '6', day: '2026-12-06', quality: rare }, null,
   ]);
   assert.equal(changed, 5, 'pieces 7, 9, 10, 11 and 12 moved or arrived; a score alone does not count');
-  const want = { 5: SCORE, 6: other, 7: rare, 9: other };
+  const want = { 5: rare, 6: other, 7: rare, 9: other };
   assert.deepEqual(s.quality(), want);
   assert.deepEqual(createAdventStore(storage, 2026).quality(), want, 'written');
   // An earlier board day without a score (an older build stored it) brings none.
@@ -409,6 +409,12 @@ test('the store\'s merge (Q9): the board\'s score for a same-day piece the devic
   u.add(6, '2027-12-06');
   assert.equal(u.merge([{ piece: 6, day: '2027-12-06', quality: other }]), 0);
   assert.deepEqual(createAdventStore(storage, 2027).quality(), { 6: other });
+  // The board's score replaces a rarer one on this device just the same: never "rarer wins".
+  assert.equal(u.merge([{ piece: 6, day: '2027-12-06', quality: { q: 9000, run: 1, pipes: 2 } }]), 0);
+  assert.deepEqual(u.quality(), { 6: { q: 9000, run: 1, pipes: 2 } });
+  // A board row without a score leaves this device's (the back-fill sends it).
+  assert.equal(u.merge([{ piece: 6, day: '2027-12-06' }]), 0);
+  assert.deepEqual(u.quality(), { 6: { q: 9000, run: 1, pipes: 2 } });
 });
 
 test('adventQualityToFill: the device\'s on-day scores for pieces the board holds on that day with none; nothing for a piece still queued', () => {
@@ -557,10 +563,10 @@ test('Play (plan 54, Q9): the page load\'s pull takes the board\'s scores, then 
     Object.assign(s, { creditCareer: () => (credited += 1), refreshSeasonHome: () => {}, refreshDailyPrompt: () => {} });
     const store = s.adventStores.get(2026);
     store.add(5, '2026-12-05', SCORE); // stored by an older build: the board has the piece, not its score
-    store.add(3, '2026-12-03', { q: 300, run: 6, pipes: 90 }); // the board kept another device's first score
+    store.add(3, '2026-12-03', { q: 300, run: 6, pipes: 90 }); // the board kept another device's first score: it wins (Q17 b)
     store.add(6, '2026-12-05', null); // late, still queued
     await s.pullAdventProgress(TODAY);
-    assert.deepEqual(store.quality(), { 3: { q: 300, run: 6, pipes: 90 }, 4: { q: 900, run: 4, pipes: 50 }, 5: SCORE }, 'piece 4 from the board; 3 and 5 kept');
+    assert.deepEqual(store.quality(), { 3: { q: 8000, run: 1, pipes: 5 }, 4: { q: 900, run: 4, pipes: 50 }, 5: SCORE }, 'pieces 3 and 4 from the board; 5 kept (the board has none)');
     assert.equal(credited, 1, 'piece 4 arrived: its tree claim goes with the sync, as before');
     const fills = api.log.filter((c) => c.fn === 'fill_advent_quality');
     assert.deepEqual(fills.map((c) => c.body.p_scores), [[{ piece: 5, ...SCORE }]], 'one call, the one score the board lacks');

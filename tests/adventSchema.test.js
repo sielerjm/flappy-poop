@@ -269,7 +269,7 @@ test('the December SQL: one submit_daily_score and one daily_board; the internal
 
 const fill = async (db, pid, scores, season = 2026) =>
   (await asAnon(db, 'select public.fill_advent_quality($1, $2::int, $3::jsonb) as r', [pid, season, typeof scores === 'string' ? scores : JSON.stringify(scores)])).rows[0].r;
-const share = async (db, season, piece, q) => (await asAnon(db, 'select public.advent_quality_share($1::int, $2::int, $3::int) as r', [season, piece, q])).rows[0].r;
+const share = async (db, pid, piece, season = 2026) => (await asAnon(db, 'select public.advent_quality_share($1, $2::int, $3::int) as r', [pid, season, piece])).rows[0].r;
 const pieceRow = async (db, pid, piece, season = 2026) =>
   (await db.query("select to_char(day, 'YYYY-MM-DD') as day, submitted_at, quality, quality_run, quality_pipes from public.advent_pieces where player_id = $1 and season = $2 and piece = $3", [pid, season, piece])).rows[0] ?? null;
 const scoreOf = (r) => (r ? [r.quality, r.quality_run, r.quality_pipes] : null);
@@ -401,38 +401,45 @@ test('a merge keeps the earlier day\'s row with its score; on the same day the k
     'a same-day score moves alone; an earlier day brings its own time');
 });
 
-test('advent_quality_share (Q14 b): on-day scores of the piece at or under q, of all its scored on-day finds; hidden players out; nothing for junk', async () => {
+test('advent_quality_share (Q14 b, Q17 b): around the caller\'s own stored score, the piece\'s on-day scores as rare or rarer, of all its scored on-day finds; hidden players out; nothing without a score', async () => {
   const db = await dbOn('2026-12-10');
   const P = (k) => id(`AdvShare${k}`);
   for (const [k, q] of [[1, 500], [2, 2000], [3, 2000], [4, 7000]]) await putPiece(db, P(k), 3, '2026-12-03', q, 1, 10);
-  await putPiece(db, P(5), 3, '2026-12-03'); // on its day, no score (gold): not counted
-  await putPiece(db, P(6), 3, '2026-12-05'); // late: not counted
+  await putPiece(db, P(5), 3, '2026-12-03'); // on its day, no score (gold): not counted, and no share of its own
+  await putPiece(db, P(6), 3, '2026-12-05'); // late: not counted, no share
   await putPiece(db, P(7), 4, '2026-12-04', 100, 1, 1); // another piece
   await putPiece(db, P(8), 3, '2027-12-03', 100, 1, 1, 2027); // another season
   const H = id('AdvShareHidey');
   await putPiece(db, H, 3, '2026-12-03', 100, 1, 1);
   await db.query("insert into public.daily_scores (player_id, day, name, score, level, pipes) values ($1, '2026-12-03', 'Hidey', 1, $2, 1)", [H, await levelOf(db, '2026-12-03')]);
-  assert.deepEqual(await share(db, 2026, 3, 2000), { at_or_rarer: 4, of: 5 }, 'before hiding');
+  assert.deepEqual(await share(db, P(2), 3), { at_or_rarer: 4, of: 5 }, 'before hiding: 100, 500, 2000, 2000 of five');
   await db.query("select public.admin_flag_player('Hidey', 'test')");
-  assert.deepEqual(await share(db, 2026, 3, 2000), { at_or_rarer: 3, of: 4 });
-  assert.deepEqual(await share(db, 2026, 3, 499), { at_or_rarer: 0, of: 4 });
-  assert.deepEqual(await share(db, 2026, 3, 500), { at_or_rarer: 1, of: 4 });
-  assert.deepEqual(await share(db, 2026, 3, 10000), { at_or_rarer: 4, of: 4 });
-  for (const q of [0, 1, 499, 500, 1999, 2000, 6999, 7000, 9999, 10000]) {
-    const s = await share(db, 2026, 3, q);
-    assert.ok(s.at_or_rarer <= s.of, `never above its total at q ${q}`);
+  assert.deepEqual(await share(db, P(2), 3), { at_or_rarer: 3, of: 4 }, 'a tie counts as rare as yours');
+  assert.deepEqual(await share(db, P(1), 3), { at_or_rarer: 1, of: 4 });
+  assert.deepEqual(await share(db, P(4), 3), { at_or_rarer: 4, of: 4 });
+  assert.deepEqual(await share(db, H, 3), { at_or_rarer: 1, of: 5 }, 'a hidden player still counts their own row');
+  for (const pid of [P(1), P(2), P(3), P(4), H]) {
+    const s = await share(db, pid, 3);
+    assert.ok(s.at_or_rarer >= 1 && s.at_or_rarer <= s.of, `never above its total, and never under one (yours): ${JSON.stringify(s)}`);
   }
-  assert.deepEqual(await share(db, 2026, 9, 5000), { at_or_rarer: 0, of: 0 }, 'a piece nobody scored');
-  assert.deepEqual(await share(db, 2027, 3, 5000), { at_or_rarer: 1, of: 1 }, 'its own season only');
-  for (const [season, piece, q] of [[2026, 3, null], [2026, 3, -1], [2026, 3, 10001], [2026, 0, 50], [2026, 25, 50], [2026, null, 50], [null, 3, 50]]) {
-    assert.equal(await share(db, season, piece, q), null, `junk: ${season} ${piece} ${q}`);
+  assert.deepEqual(await share(db, P(8), 3, 2027), { at_or_rarer: 1, of: 1 }, 'its own season only');
+  assert.deepEqual(await share(db, P(7), 4), { at_or_rarer: 1, of: 1 }, 'its own piece only');
+  // No stored score of that piece for the caller, or junk: nothing. There is no way to ask about a score that is not yours.
+  for (const [pid, piece, season, why] of [[P(5), 3, 2026, 'on its day, no score'], [P(6), 3, 2026, 'late'], [P(1), 4, 2026, 'not found'], [P(1), 3, 2027, 'another season'],
+    [id('AdvNobody'), 3, 2026, 'unknown id'], ['short', 3, 2026, 'bad id'], [null, 3, 2026, 'no id'], [P(1), 0, 2026, 'piece 0'], [P(1), 25, 2026, 'piece 25'], [P(1), null, 2026, 'no piece'], [P(1), 3, null, 'no season']]) {
+    assert.equal(await share(db, pid, piece, season), null, why);
   }
+  // A merged id reads the kept player's score.
+  const M = id('AdvShareMerged');
+  await putPiece(db, M, 9, '2026-12-09');
+  await asAnon(db, 'select public.merge_players($1, $2)', [P(1), M]);
+  assert.deepEqual(await share(db, M, 3), { at_or_rarer: 1, of: 4 });
 });
 
 test('the quality SQL: anon may run fill_advent_quality and advent_quality_share, authenticated and public may not; the parts helper is closed', async () => {
   const db = await dbOn();
   const can = async (role, fn) => (await db.query('select has_function_privilege($1, $2, \'execute\') as x', [role, fn])).rows[0].x;
-  for (const fn of ['public.fill_advent_quality(text, int, jsonb)', 'public.advent_quality_share(int, int, int)']) {
+  for (const fn of ['public.fill_advent_quality(text, int, jsonb)', 'public.advent_quality_share(text, int, int)']) {
     assert.equal(await can('anon', fn), true, `anon: ${fn}`);
     assert.equal(await can('authenticated', fn), false, `authenticated (and so public): ${fn}`);
   }
