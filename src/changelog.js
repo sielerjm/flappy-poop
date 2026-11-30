@@ -8,6 +8,20 @@ import { LOCALES } from './i18n.js';
 
 export const CHANGELOG = [
   {
+    version: '0.39.0',
+    date: '30 Nov 2026',
+    notes: {
+      en: [
+        '⭐ The stars in the Advent puzzle now show how long each piece hid from you on its day: white, green, blue, purple, then orange for the longest wait. A gray star marks a piece found on a later day. Tap the star at the top of the puzzle to hide them.',
+        '🎁 Once you catch the gift in a Daily Dump run, its box shows under your coins and beans until the run ends.',
+      ],
+      'zh-Hans': [
+        '⭐ 圣诞拼图上的星星现在会显示每块拼图在当天藏了多久：白、绿、蓝、紫，橙色表示藏得最久。灰色的星表示之后某天才找到。点圣诞拼图顶部的星星可以隐藏它们。',
+        '🎁 在每日一拉里接住礼物盒后，礼物盒会显示在金币和豆子下面，直到这一局结束。',
+      ],
+    },
+  },
+  {
     version: '0.38.1',
     date: '29 Nov 2026',
     notes: {
