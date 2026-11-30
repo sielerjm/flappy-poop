@@ -892,7 +892,7 @@ Inspired by Flappy Bird
 | achDescScore | Score {n} in one run | 单局得分达到 {n} |
 | achDescLevel | Reach level {n} in one run | 单局到达第 {n} 关 |
 | achDescWin | Clear the rectum and make it out | 通过直肠，成功脱出 |
-| achDescToiletWin | Make it out with toilet mode on | 开启马桶模式并成功脱出 |
+| achDescToiletWin | Make it out with toilet mode on | 开启如厕模式并成功脱出 |
 | achDescGames | Play {n} runs (Daily Dumps count) | 游玩 {n} 局（每日一拉也算） |
 | achDescDeaths | Crash {n} times | 撞毁 {n} 次 |
 | achDescFarts | Fart {n} times | 放屁 {n} 次 |
@@ -1024,7 +1024,7 @@ Inspired by Flappy Bird
 | statsStreakNow | 🔥 Current streak (plan 34: your own profile, under Singleplayer and under Daily Dump; the days in a row this device played that mode, alive while the last day is today or yesterday; the value is in days, waitDay / waitDays) | 🔥 当前连续 |
 | statsStreakBest | ❤️‍🔥 Longest streak (the most such days in a row ever; same words as statsEduBest) | ❤️‍🔥 最长连续 |
 | statsEduLevel | Highest level unlocked (the highest level an education run has continued into, which a run may start at; not the single-player "Highest level", statsMaxLevel, which counts levels reached) | 已解锁的最高关卡 |
-| careerDethroned | Dethroned: took 1st place from someone | 夺冠：从别人手里抢下第一名 |
+| careerDethroned | Dethroned: took 1st place from someone | 篡位：从别人手里抢下第一名 |
 | tagDev | Game dev | 游戏开发者 |
 | tagDevDesc | Makes Flappy Poop | Flappy Poop 的开发者 |
 | tagOg | First month | 元老 |
