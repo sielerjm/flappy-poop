@@ -2631,6 +2631,15 @@ export function adventStarLook(look, t) {
 }
 
 /**
+ * The tap-a-piece card (plan 54, Stage 4; Michael's Q6, Q14 b): piece `piece` with its `look` (adventQualityLook), its
+ * store `entry` ({ q, run, pipes } or none), the day it was `found` and `share` (fetchAdventShare's { atOrRarer, of }
+ * or null), in `locale`: { title (the tier's WoW name, Poor or Gold), color (its star's), lines }. Stub (4.1).
+ */
+export function adventPieceCard(piece, look, entry, found, share, tune, locale) {
+  return null;
+}
+
+/**
  * A run's piece showed at `pair` (from the run's first), its roll's `keep` (adventSpawnRoll); `today`: the day's own
  * piece. The clock's first showing freezes held = s × keep, with this run's number on the clock and the pairs spawned
  * before the one it showed at; a later showing only marks today's piece as shown (adventClockCaught).

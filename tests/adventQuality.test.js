@@ -5,7 +5,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { TUNING as T } from '../src/config.js';
-import { adventSpawnPair, adventSpawnRoll, adventHidden, adventClock, adventClockShown, adventClockHidden, adventClockCaught, adventQualityScore, adventQualityLook, createRng, createCourse } from '../src/logic.js';
+import { adventSpawnPair, adventSpawnRoll, adventHidden, adventClock, adventClockShown, adventClockHidden, adventClockCaught, adventQualityScore, adventQualityLook, adventPieceCard, createRng, createCourse } from '../src/logic.js';
 import { createAdventStore, createAdventQueue } from '../src/leaderboard.js';
 import { ADVENT_ART } from '../src/advent.js';
 import { fakeStorage, playScene, registry, absorb } from './support/scenes.js';
@@ -398,4 +398,53 @@ test('adventQualityLook: the plan\'s worked cases land in their B tier', () => {
   assert.equal(tier(0.496), 1, '3 runs to pipe 15 unseen: Uncommon');
   assert.equal(tier(0.274), 2, '4 runs to pipe 20 unseen: Rare');
   assert.equal(tier(0.045), 4, '6 runs to pipe 40 unseen: Legendary');
+});
+
+// ---- Plan 54, Stage 4 (Q6, Q14 b): the tap-a-piece card's text, pure: the tier's WoW name in its star's color, the
+// day found, the effort behind an on-day score, and the share line around the player's own stored score.
+
+const Q = T.advent.quality;
+
+test('adventPieceCard: a scored piece names its tier in its star\'s color, its day, its run and pipes, and the share of that day\'s finders as rare', () => {
+  const card = adventPieceCard(3, 4, { q: 800, run: 4, pipes: 47 }, '2026-12-03', { atOrRarer: 3, of: 40 }, T, 'en');
+  assert.deepEqual(card, {
+    title: 'Legendary',
+    color: Q.colors[4],
+    lines: ['Found 3 Dec, on its day', 'Run 4 that day, 47 pipes before it showed', '8% of players who found this piece on its day had one as rare as yours'],
+  });
+  assert.deepEqual([0, 1, 2, 3, 4].map((look) => adventPieceCard(5, look, { q: 9000, run: 1, pipes: 8 }, '2026-12-05', null, T, 'en').title), ['Common', 'Uncommon', 'Rare', 'Epic', 'Legendary']);
+  assert.deepEqual([0, 1, 2, 3, 4].map((look) => adventPieceCard(5, look, { q: 9000, run: 1, pipes: 8 }, '2026-12-05', null, T, 'zh-Hans').title), ['普通', '优秀', '精良', '史诗', '传说'], 'WoW China\'s names');
+  assert.deepEqual(adventPieceCard(1, 0, { q: 10000, run: 1, pipes: 1 }, '2026-12-01', null, T, 'en').lines, ['Found 1 Dec, on its day', 'Run 1 that day, 1 pipe before it showed']);
+});
+
+test('adventPieceCard: Poor names the later day and nothing else; gold says its wait was not recorded here; a score without run and pipes leaves that line out', () => {
+  assert.deepEqual(adventPieceCard(3, 'poor', { q: 800, run: 4, pipes: 47 }, '2026-12-05', { atOrRarer: 3, of: 40 }, T, 'en'),
+    { title: 'Poor', color: Q.poor, lines: ['Found 5 Dec, after its day (3 Dec)'] });
+  assert.deepEqual(adventPieceCard(3, 'gold', null, '2026-12-03', { atOrRarer: 3, of: 40 }, T, 'en'),
+    { title: 'Gold', color: Q.gold, lines: ['Found 3 Dec, on its day', 'How long it hid was not recorded here.'] });
+  assert.deepEqual(adventPieceCard(6, 1, { q: 5000 }, '2026-12-06', null, T, 'en').lines, ['Found 6 Dec, on its day']);
+  assert.deepEqual(adventPieceCard(6, 1, { q: 5000, run: 0, pipes: -1 }, '2026-12-06', null, T, 'en').lines, ['Found 6 Dec, on its day'], 'junk run and pipes');
+});
+
+test('adventPieceCard: the share line is left out without a share, below shareMin scored finds, or for a junk one; it never reads 0%', () => {
+  const at = (share) => adventPieceCard(7, 2, { q: 3000, run: 2, pipes: 20 }, '2026-12-07', share, T, 'en').lines.length;
+  assert.ok(Number.isInteger(Q.shareMin) && Q.shareMin >= 2, 'a named minimum, so a lone early finder does not read 100%');
+  assert.equal(at({ atOrRarer: 1, of: Q.shareMin }), 3);
+  assert.equal(at({ atOrRarer: 1, of: Q.shareMin - 1 }), 2);
+  for (const junk of [null, undefined, {}, { atOrRarer: 0, of: 50 }, { atOrRarer: 51, of: 50 }, { atOrRarer: 1.5, of: 50 }, { atOrRarer: '3', of: 50 }]) assert.equal(at(junk), 2, JSON.stringify(junk));
+  const line = (share) => adventPieceCard(7, 2, { q: 3000 }, '2026-12-07', share, T, 'en').lines.at(-1);
+  assert.match(line({ atOrRarer: 1, of: 400 }), /^1% of players/, 'the rarest of many reads 1%, never 0%');
+  assert.match(line({ atOrRarer: 20, of: 20 }), /^100% of players/);
+});
+
+test('adventPieceCard: zh-Hans breaks its lines by hand (Phaser wraps Chinese anywhere); junk pieces and days give null', () => {
+  const card = adventPieceCard(3, 4, { q: 800, run: 4, pipes: 47 }, '2026-12-03', { atOrRarer: 3, of: 40 }, T, 'zh-Hans');
+  assert.equal(card.title, '传说');
+  assert.equal(card.lines[0], '12 月 3 日当天找到');
+  assert.ok(card.lines.slice(1).every((l) => l.includes('\n')), 'the run and share lines carry their own breaks');
+  assert.ok(card.lines.join('\n').split('\n').every((l) => [...l].length <= 17), 'no line longer than the card holds at 28 px');
+  assert.match(adventPieceCard(3, 'poor', null, '2026-12-05', null, T, 'zh-Hans').lines[0], /^12 月 5 日找到/);
+  assert.equal(adventPieceCard(0, 1, null, '2026-12-03', null, T, 'en'), null);
+  assert.equal(adventPieceCard(25, 1, null, '2026-12-03', null, T, 'en'), null);
+  assert.equal(adventPieceCard(3, 1, null, 'soon', null, T, 'en'), null);
 });

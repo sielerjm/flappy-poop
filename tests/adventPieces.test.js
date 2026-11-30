@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { TUNING as T, LEADERBOARD } from '../src/config.js';
 import { adventReleased, adventBacklog, rollAdventTarget, adventSpawnPair, adventPairChance, adventSpawnHere, adventStatus, adventClock, createRng, shiftDayKey } from '../src/logic.js';
-import { createAdventStore, createAdventQueue, submitAdventPiece, fetchAdventProgress, fetchDailyBoard, waitsForDailyRun, adventQualityToFill, fillAdventQuality } from '../src/leaderboard.js';
+import { createAdventStore, createAdventQueue, submitAdventPiece, fetchAdventProgress, fetchDailyBoard, waitsForDailyRun, adventQualityToFill, fillAdventQuality, fetchAdventShare } from '../src/leaderboard.js';
 import { fakeStorage, playScene, registry } from './support/scenes.js';
 import { ADVENT_ART } from '../src/advent.js';
 import { freshDb, installPostgrest, pinServerDay, asAnon, id } from './support/postgrest.js';
@@ -640,4 +640,35 @@ test('Over\'s found line (Michael, 26 Nov: "Found a previous day\'s puzzle") and
     assert.ok(a.y + k.countDy + k.countPx / 2 < L.bowelidays.y - L.bowelidays.height / 2, 'its count clears the Bowelidays image');
     assert.equal(readyHit(a.x, a.y, L), 'advent');
   }
+});
+
+// ---- Plan 54, Stage 4: the tap card's share (advent_quality_share, Q17 b), around the player's own stored score.
+
+test('fetchAdventShare through the Data API: { atOrRarer, of } around the player\'s own stored score; null without one, and junk is never sent', async () => {
+  const db = await freshDb();
+  await pinServerDay(db, TODAY);
+  const api = installPostgrest(db);
+  try {
+    await submitAdventPiece(PID, [{ piece: 5, day: TODAY, ...SCORE }, { piece: 4, day: YESTERDAY }]);
+    await submitAdventPiece(OTHER, [{ piece: 5, day: TODAY, q: 1000, run: 6, pipes: 70 }]);
+    assert.deepEqual(await fetchAdventShare(PID, 2026, 5), { atOrRarer: 2, of: 2 });
+    assert.deepEqual(await fetchAdventShare(OTHER, 2026, 5), { atOrRarer: 1, of: 2 });
+    assert.equal(api.log.at(-1).body.p_player_id, OTHER);
+    assert.equal(await fetchAdventShare(PID, 2026, 4), null, 'a late piece holds no score');
+    assert.equal(await fetchAdventShare(PID, 2026, 6), null, 'no row');
+    const calls = api.log.length;
+    for (const [pid, season, piece] of [['short', 2026, 5], [PID, '2026', 5], [PID, 2026, 0], [PID, 2026, 25], [PID, 2026, 1.5]]) {
+      assert.equal(await fetchAdventShare(pid, season, piece), null, `${pid} ${season} ${piece}`);
+    }
+    assert.equal(api.log.length, calls, 'junk is never sent');
+  } finally {
+    api.restore();
+  }
+  // A reply that is not two whole counts, at_or_rarer within of, reads as none; offline too.
+  const reply = (body) => ({ fetch: async () => ({ ok: true, status: 200, text: async () => JSON.stringify(body) }), config: { ...LEADERBOARD, dataApi: 'https://example.test', publishableKey: 'k' } });
+  assert.deepEqual(await fetchAdventShare(PID, 2026, 5, reply({ at_or_rarer: 3, of: 9 })), { atOrRarer: 3, of: 9 });
+  for (const bad of [null, [], { at_or_rarer: 3 }, { at_or_rarer: 10, of: 9 }, { at_or_rarer: -1, of: 9 }, { at_or_rarer: '3', of: 9 }]) {
+    assert.equal(await fetchAdventShare(PID, 2026, 5, reply(bad)), null, JSON.stringify(bad));
+  }
+  assert.equal(await fetchAdventShare(PID, 2026, 5, { fetch: async () => { throw new Error('offline'); }, config: { ...LEADERBOARD, dataApi: 'https://example.test', publishableKey: 'k' } }), null);
 });

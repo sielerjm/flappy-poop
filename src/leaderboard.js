@@ -882,6 +882,14 @@ export async function fillAdventQuality(playerId, season, scores, opts = {}) {
   return Number.isInteger(out) && out >= 0 ? out : null;
 }
 
+/**
+ * The tap card's share line (plan 54, Stage 4; advent_quality_share, Q17 b): around this player's own stored score of
+ * `piece` in `season`, { atOrRarer, of }; null on junk, offline, or while the server holds no score of it. Stub (4.1).
+ */
+export async function fetchAdventShare(playerId, season, piece, opts = {}) {
+  return null;
+}
+
 /** A queued run summary: { playerId (the id it was flown under, or null before the device had one), row }. */
 function normalizeRunEntry(raw) {
   if (!raw || typeof raw !== 'object') return null;
