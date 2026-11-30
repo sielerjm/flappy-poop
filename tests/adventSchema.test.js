@@ -260,3 +260,183 @@ test('the December SQL: one submit_daily_score and one daily_board; the internal
     assert.equal((await db.query('select public.advent_season($1::date) as s', [day])).rows[0].s, adventSeason(day, T), day);
   }
 });
+
+// ---------------------------------------------------------------------------
+// Plan 54, Stage 3 (Q9, Q14 b, Q16 a): the server copy of each piece's Quality score. A piece found on its own day
+// carries its score (0 to 10000, lower is rarer), the run of the day it showed on and the pipes flown before it, so a
+// sign-out or a new phone gets its star back. Filled once (by the first submit or the back-fill), never "rarer wins";
+// private to its owner, apart from the card's aggregate share.
+
+const fill = async (db, pid, scores, season = 2026) =>
+  (await asAnon(db, 'select public.fill_advent_quality($1, $2::int, $3::jsonb) as r', [pid, season, typeof scores === 'string' ? scores : JSON.stringify(scores)])).rows[0].r;
+const share = async (db, season, piece, q) => (await asAnon(db, 'select public.advent_quality_share($1::int, $2::int, $3::int) as r', [season, piece, q])).rows[0].r;
+const pieceRow = async (db, pid, piece, season = 2026) =>
+  (await db.query("select to_char(day, 'YYYY-MM-DD') as day, submitted_at, quality, quality_run, quality_pipes from public.advent_pieces where player_id = $1 and season = $2 and piece = $3", [pid, season, piece])).rows[0] ?? null;
+const scoreOf = (r) => (r ? [r.quality, r.quality_run, r.quality_pipes] : null);
+const putPiece = (db, pid, piece, day, q = null, run = null, pipes = null, season = 2026) =>
+  db.query('insert into public.advent_pieces (player_id, season, piece, day, quality, quality_run, quality_pipes) values ($1, $2, $3, $4::date, $5, $6, $7)', [pid, season, piece, day, q, run, pipes]);
+
+test('quality columns: a score 0 to 10000, its run 1 or more, its pipes 0 or more, all three or none, only on the piece\'s own day', async () => {
+  const db = await dbOn();
+  await putPiece(db, A, 1, '2026-12-01', 0, 1, 0);
+  await putPiece(db, A, 2, '2026-12-02', 10000, 32767, 900);
+  await putPiece(db, A, 3, '2026-12-04');
+  assert.deepEqual(scoreOf(await pieceRow(db, A, 2)), [10000, 32767, 900]);
+  const bad = [
+    [4, '2026-12-04', 10001, 1, 0, 'a score above 10000'],
+    [4, '2026-12-04', -1, 1, 0, 'a negative score'],
+    [4, '2026-12-04', 50, 0, 0, 'run 0'],
+    [4, '2026-12-04', 50, 1, -1, 'negative pipes'],
+    [4, '2026-12-04', 50, null, 3, 'a score without its run'],
+    [4, '2026-12-04', 50, 2, null, 'a score without its pipes'],
+    [4, '2026-12-04', null, 2, 3, 'a run and pipes without a score'],
+    [4, '2026-12-05', 50, 2, 3, 'a late find with a score'],
+  ];
+  for (const [piece, day, q, run, pipes, why] of bad) await assert.rejects(putPiece(db, B, piece, day, q, run, pipes), /violates check constraint/, why);
+});
+
+test('submit_advent_piece keeps an on-day piece\'s q, run and pipes; a late piece stores none; the first row stays, as before', async () => {
+  const db = await dbOn();
+  const r = await pieces(db, A, [{ piece: 5, day: DEC, q: 3456, run: 4, pipes: 47 }, { piece: 4, day: '2026-12-04', q: 120, run: 9, pipes: 0 }, { piece: 3, day: DEC, q: 999, run: 2, pipes: 30 }]);
+  assert.deepEqual(r, { stored: [5, 4, 3], kept: [], refused: [] });
+  assert.deepEqual(scoreOf(await pieceRow(db, A, 5)), [3456, 4, 47], 'today\'s own piece');
+  assert.deepEqual(scoreOf(await pieceRow(db, A, 4)), [120, 9, 0], 'yesterday\'s own piece, sent the next day');
+  assert.deepEqual(scoreOf(await pieceRow(db, A, 3)), [null, null, null], 'piece 3 on 5 Dec is late: no score');
+  await unpace(db);
+  const before = await pieceRow(db, A, 5);
+  assert.deepEqual((await pieces(db, A, [{ piece: 5, day: DEC, q: 1, run: 20, pipes: 400 }])).stored, [5], 'already stored counts as stored');
+  assert.deepEqual(await pieceRow(db, A, 5), before, 'the first row stays: day, time and score (never rarer wins)');
+  assert.deepEqual(await pieces(db, B, [{ piece: 5, day: DEC }]), { stored: [5], kept: [], refused: [] }, 'an older build sends no q');
+  assert.deepEqual(scoreOf(await pieceRow(db, B, 5)), [null, null, null]);
+});
+
+test('submit_advent_piece: a junk or out-of-range q, run or pipes stores the piece with no score and never raises', async () => {
+  const db = await dbOn();
+  const junk = [
+    { q: '5000', run: 1, pipes: 3 }, { q: -1, run: 1, pipes: 3 }, { q: 10001, run: 1, pipes: 3 }, { q: 12.5, run: 1, pipes: 3 },
+    { q: null, run: 1, pipes: 3 }, { q: 50, run: 0, pipes: 3 }, { q: 50, run: 40000, pipes: 3 }, { q: 50, run: '2', pipes: 3 },
+    { q: 50, run: 2, pipes: -3 }, { q: 50, run: 2, pipes: 1.5 }, { q: 50, run: 2, pipes: 1e12 }, { q: 50, run: 2 }, { q: 50, pipes: 3 },
+    { q: 50, run: 2, pipes: [3] }, { q: { n: 5 }, run: 2, pipes: 3 },
+  ];
+  for (const [i, extra] of junk.entries()) {
+    const pid = id(`AdvJunk${i}`);
+    assert.deepEqual(await pieces(db, pid, [{ piece: 5, day: DEC, ...extra }]), { stored: [5], kept: [], refused: [] }, JSON.stringify(extra));
+    assert.deepEqual(scoreOf(await pieceRow(db, pid, 5)), [null, null, null], JSON.stringify(extra));
+  }
+  // One junk score does not cost the batch its good one.
+  assert.deepEqual((await pieces(db, A, [{ piece: 5, day: DEC, q: 'x', run: 1, pipes: 1 }, { piece: 4, day: '2026-12-04', q: 100, run: 1, pipes: 0 }])).stored, [5, 4]);
+  assert.deepEqual([scoreOf(await pieceRow(db, A, 5)), scoreOf(await pieceRow(db, A, 4))], [[null, null, null], [100, 1, 0]]);
+});
+
+test('fill_advent_quality: fills a missing score on the player\'s on-day row once; day and time untouched; answers how many', async () => {
+  const db = await dbOn('2026-12-10');
+  await putPiece(db, A, 3, '2026-12-03');
+  await putPiece(db, A, 2, '2026-12-04');
+  await putPiece(db, A, 4, '2026-12-04', 900, 2, 10);
+  await putPiece(db, A, 7, '2026-12-07');
+  await db.query("update public.advent_pieces set submitted_at = '2026-12-07 10:00:00+00'");
+  const before = await pieceRow(db, A, 3);
+  const n = await fill(db, A, [
+    { piece: 3, q: 2500, run: 7, pipes: 80 },
+    { piece: 2, q: 10, run: 1, pipes: 0 }, // a late row: no score
+    { piece: 4, q: 5, run: 1, pipes: 0 }, // already scored: first stored wins
+    { piece: 6, q: 5, run: 1, pipes: 0 }, // no row
+    { piece: 7, q: 'junk', run: 1, pipes: 0 }, // a junk score
+    { piece: 25, q: 5, run: 1, pipes: 0 }, { q: 5, run: 1, pipes: 0 }, 'x', null,
+  ]);
+  assert.equal(n, 1);
+  const after = await pieceRow(db, A, 3);
+  assert.deepEqual(scoreOf(after), [2500, 7, 80]);
+  assert.deepEqual([after.day, after.submitted_at], [before.day, before.submitted_at], 'the board\'s ties and submit\'s 5 s pacing read them');
+  assert.deepEqual([scoreOf(await pieceRow(db, A, 2)), scoreOf(await pieceRow(db, A, 4)), scoreOf(await pieceRow(db, A, 7))], [[null, null, null], [900, 2, 10], [null, null, null]]);
+  assert.equal(await fill(db, A, [{ piece: 3, q: 100, run: 1, pipes: 1 }]), 0, 'a second fill changes nothing');
+  assert.deepEqual(scoreOf(await pieceRow(db, A, 3)), [2500, 7, 80]);
+  // More than 24 entries, another season, an unknown or bad id, or a batch that is not a list: nothing filled, nothing raised.
+  await putPiece(db, B, 7, '2026-12-07');
+  const many = Array.from({ length: 25 }, () => ({ piece: 7, q: 40, run: 1, pipes: 1 }));
+  assert.equal(await fill(db, B, many), 0);
+  assert.equal(await fill(db, B, [{ piece: 7, q: 40, run: 1, pipes: 1 }], 2027), 0);
+  assert.equal(await fill(db, id('AdvNobody'), [{ piece: 7, q: 40, run: 1, pipes: 1 }]), 0);
+  assert.equal(await fill(db, 'short', [{ piece: 7, q: 40, run: 1, pipes: 1 }]), 0);
+  for (const odd of ['{}', '"x"', '[]', 'null']) assert.equal(await fill(db, B, odd), 0, odd);
+  assert.deepEqual(scoreOf(await pieceRow(db, B, 7)), [null, null, null]);
+  assert.equal(await fill(db, B, [{ piece: 7, q: 40, run: 1, pipes: 1 }]), 1, 'a proper call still fills it');
+});
+
+test('advent_progress returns a scored row\'s quality, quality_run and quality_pipes, and only the piece and day of others', async () => {
+  const db = await dbOn();
+  await putPiece(db, A, 4, '2026-12-04', 4321, 3, 33);
+  await putPiece(db, A, 2, '2026-12-03');
+  await putPiece(db, A, 5, '2026-12-05');
+  assert.deepEqual(await ownPieces(db, A), [
+    { piece: 2, day: '2026-12-03' },
+    { piece: 4, day: '2026-12-04', quality: 4321, quality_run: 3, quality_pipes: 33 },
+    { piece: 5, day: '2026-12-05' },
+  ]);
+});
+
+test('a merge keeps the earlier day\'s row with its score; on the same day the kept player\'s score, else the merged one\'s', async () => {
+  const db = await dbOn('2026-12-10');
+  await putPiece(db, A, 3, '2026-12-03', 4000, 1, 9);
+  await putPiece(db, B, 3, '2026-12-03', 100, 8, 99); // same day, both scored: the kept player's
+  await putPiece(db, A, 4, '2026-12-04');
+  await putPiece(db, B, 4, '2026-12-04', 200, 2, 20); // same day, kept has none: the merged one's
+  await putPiece(db, A, 5, '2026-12-06');
+  await putPiece(db, B, 5, '2026-12-05', 300, 3, 30); // the merged one's earlier, on-day row
+  await putPiece(db, A, 6, '2026-12-06', 600, 6, 60);
+  await putPiece(db, B, 6, '2026-12-07'); // the kept one's earlier row stays
+  await putPiece(db, A, 7, '2026-12-08', null);
+  await putPiece(db, B, 7, '2026-12-07', null); // earlier, both unscored
+  await db.query("update public.advent_pieces set submitted_at = case when player_id = $1 then '2026-12-08 10:00:00+00'::timestamptz else '2026-12-09 10:00:00+00'::timestamptz end", [A]);
+  await asAnon(db, 'select public.merge_players($1, $2)', [A, B]);
+  assert.deepEqual(await ownPieces(db, A), [
+    { piece: 3, day: '2026-12-03', quality: 4000, quality_run: 1, quality_pipes: 9 },
+    { piece: 4, day: '2026-12-04', quality: 200, quality_run: 2, quality_pipes: 20 },
+    { piece: 5, day: '2026-12-05', quality: 300, quality_run: 3, quality_pipes: 30 },
+    { piece: 6, day: '2026-12-06', quality: 600, quality_run: 6, quality_pipes: 60 },
+    { piece: 7, day: '2026-12-07' },
+  ]);
+  const t = async (piece) => (await pieceRow(db, A, piece)).submitted_at.toISOString();
+  assert.deepEqual([await t(3), await t(4), await t(5), await t(6)], ['2026-12-08T10:00:00.000Z', '2026-12-08T10:00:00.000Z', '2026-12-09T10:00:00.000Z', '2026-12-08T10:00:00.000Z'],
+    'a same-day score moves alone; an earlier day brings its own time');
+});
+
+test('advent_quality_share (Q14 b): on-day scores of the piece at or under q, of all its scored on-day finds; hidden players out; nothing for junk', async () => {
+  const db = await dbOn('2026-12-10');
+  const P = (k) => id(`AdvShare${k}`);
+  for (const [k, q] of [[1, 500], [2, 2000], [3, 2000], [4, 7000]]) await putPiece(db, P(k), 3, '2026-12-03', q, 1, 10);
+  await putPiece(db, P(5), 3, '2026-12-03'); // on its day, no score (gold): not counted
+  await putPiece(db, P(6), 3, '2026-12-05'); // late: not counted
+  await putPiece(db, P(7), 4, '2026-12-04', 100, 1, 1); // another piece
+  await putPiece(db, P(8), 3, '2027-12-03', 100, 1, 1, 2027); // another season
+  const H = id('AdvShareHidey');
+  await putPiece(db, H, 3, '2026-12-03', 100, 1, 1);
+  await db.query("insert into public.daily_scores (player_id, day, name, score, level, pipes) values ($1, '2026-12-03', 'Hidey', 1, $2, 1)", [H, await levelOf(db, '2026-12-03')]);
+  assert.deepEqual(await share(db, 2026, 3, 2000), { at_or_rarer: 4, of: 5 }, 'before hiding');
+  await db.query("select public.admin_flag_player('Hidey', 'test')");
+  assert.deepEqual(await share(db, 2026, 3, 2000), { at_or_rarer: 3, of: 4 });
+  assert.deepEqual(await share(db, 2026, 3, 499), { at_or_rarer: 0, of: 4 });
+  assert.deepEqual(await share(db, 2026, 3, 500), { at_or_rarer: 1, of: 4 });
+  assert.deepEqual(await share(db, 2026, 3, 10000), { at_or_rarer: 4, of: 4 });
+  for (const q of [0, 1, 499, 500, 1999, 2000, 6999, 7000, 9999, 10000]) {
+    const s = await share(db, 2026, 3, q);
+    assert.ok(s.at_or_rarer <= s.of, `never above its total at q ${q}`);
+  }
+  assert.deepEqual(await share(db, 2026, 9, 5000), { at_or_rarer: 0, of: 0 }, 'a piece nobody scored');
+  assert.deepEqual(await share(db, 2027, 3, 5000), { at_or_rarer: 1, of: 1 }, 'its own season only');
+  for (const [season, piece, q] of [[2026, 3, null], [2026, 3, -1], [2026, 3, 10001], [2026, 0, 50], [2026, 25, 50], [2026, null, 50], [null, 3, 50]]) {
+    assert.equal(await share(db, season, piece, q), null, `junk: ${season} ${piece} ${q}`);
+  }
+});
+
+test('the quality SQL: anon may run fill_advent_quality and advent_quality_share, authenticated and public may not; the parts helper is closed', async () => {
+  const db = await dbOn();
+  const can = async (role, fn) => (await db.query('select has_function_privilege($1, $2, \'execute\') as x', [role, fn])).rows[0].x;
+  for (const fn of ['public.fill_advent_quality(text, int, jsonb)', 'public.advent_quality_share(int, int, int)']) {
+    assert.equal(await can('anon', fn), true, `anon: ${fn}`);
+    assert.equal(await can('authenticated', fn), false, `authenticated (and so public): ${fn}`);
+  }
+  for (const role of ['anon', 'authenticated']) assert.equal(await can(role, 'public.advent_quality_parts(jsonb)'), false, role);
+  const n = async (name) => (await db.query('select count(*)::int as n from pg_proc where proname = $1', [name])).rows[0].n;
+  for (const f of ['fill_advent_quality', 'advent_quality_share', 'advent_quality_parts', 'submit_advent_piece', 'advent_progress']) assert.equal(await n(f), 1, f);
+});
