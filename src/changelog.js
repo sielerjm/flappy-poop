@@ -12,14 +12,16 @@ export const CHANGELOG = [
     date: '30 Nov 2026',
     notes: {
       en: [
-        '⭐ The stars in the Advent puzzle now show how long each piece hid from you on its day: white, green, blue, purple, then orange for the longest wait. A gray star marks a piece found on a later day. Tap the star at the top of the puzzle to hide them.',
+        '⭐ The stars in the Advent puzzle now show how long each piece hid from you on its day: white, green, blue, purple, then orange for the longest wait. A gray star marks a piece found on a later day. Use the switch at the top of the puzzle to hide them.',
         '🎁 Once you catch the gift in a Daily Dump run, its box shows under your coins and beans until the run ends.',
         '☁️ Your puzzle stars are now saved with your player, so they come with you to a new phone and come back after you sign out and in again.',
+        '🔍 Tap a piece of the Advent puzzle to read its story: its star\'s name, the day you found it, the runs and pipes it took, and what share of that day\'s finders had one as rare.',
       ],
       'zh-Hans': [
-        '⭐ 圣诞拼图上的星星现在会显示每块拼图在当天藏了多久：白、绿、蓝、紫，橙色表示藏得最久。灰色的星表示之后某天才找到。点圣诞拼图顶部的星星可以隐藏它们。',
+        '⭐ 圣诞拼图上的星星现在会显示每块拼图在当天藏了多久：白、绿、蓝、紫，橙色表示藏得最久。灰色的星表示之后某天才找到。用圣诞拼图顶部的开关可以隐藏它们。',
         '🎁 在每日一拉里接住礼物盒后，礼物盒会显示在金币和豆子下面，直到这一局结束。',
         '☁️ 圣诞拼图的星星现在会和你的玩家一起保存：在新手机上登录，或退出登录后再登录，星星都会回来。',
+        '🔍 点圣诞拼图里的一块拼图，看它的故事：星的名字、你哪天找到它、用了几局飞过几根管道，以及当天找到它的玩家里有多少人的星和你的一样稀有。',
       ],
     },
   },
