@@ -1,4 +1,4 @@
-// Plan 59 (Michael, 30 Nov): December snow on the floor's front villi, two tiles from his drawings: a grey blanket
+// Plan 59 (Michael, 30 Nov): December snow on the floor's front villi, two tiles from his drawings: a blanket
 // behind the ground strip (seen only between the arch tips, his layering A) and white puffs in front of it, both
 // tiled the field's width and scrolled with the ground; decoration only. And the postbiotic's December twin, the
 // ornament cluster.

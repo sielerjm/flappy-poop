@@ -4831,7 +4831,7 @@ export class Play extends Phaser.Scene {
 
   /**
    * December's floor snow (plan 59, Michael 30 Nov, his layering A): in December, once both files are in, two tile
-   * sprites the field's width at groundSnowLayout: the grey blanket under the ground strip (seen only between its arch
+   * sprites the field's width at groundSnowLayout: the blanket under the ground strip (seen only between its arch
    * tips, over the pipes and their snow caps) and the white puffs over it (under the fairy lights). Every mode with a
    * floor has them, like the lights. Decoration only: no body. Off season they go.
    */

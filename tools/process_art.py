@@ -473,18 +473,37 @@ def process_layer(src: Path, dest_name: str, scale: float = 0.5, anchor=None, se
     print(line)
 
 
-def process_tile(src: Path, dest_name: str, box, scale: float = 0.5):
+def lift_to_white(im: Image.Image, k: float) -> Image.Image:
+    """Move each light pixel's colour a share `k` of the way to white (0 keeps it, 1 is pure white), alpha kept. The
+    share fades in over luminance 140 to 200, so the black outline and its anti-aliased edge keep their ink
+    (plan 59, 1.10: the floor snow's blanket, Michael's pick C at Preview E, 30 Nov)."""
+    im = im.convert("RGBA")
+    px = im.load()
+    for y in range(im.height):
+        for x in range(im.width):
+            r, g, b, a = px[x, y]
+            if not a:
+                continue
+            f = k * min(1.0, max(0.0, (0.299 * r + 0.587 * g + 0.114 * b - 140) / 60))
+            px[x, y] = (round(r + (255 - r) * f), round(g + (255 - g) * f), round(b + (255 - b) * f), a)
+    return im
+
+
+def process_tile(src: Path, dest_name: str, box, scale: float = 0.5, lift: float = 0.0):
     """Tile mode (plan 59, the floor snow): a strip drawn on a guide canvas that repeats sideways. Cut the fixed
     box (left, top, right, bottom in source px: the guide's tile, so the frame and its seam never move with the
-    ink), no white knockout, scale by `scale` (4x art to 2x). Ink outside the box (the guide's wrap previews) is dropped."""
+    ink), no white knockout, scale by `scale` (4x art to 2x). Ink outside the box (the guide's wrap previews) is dropped.
+    With `lift` above 0, the light colours move that share of the way to white (`lift_to_white`)."""
     im = Image.open(src).convert("RGBA")
     if not (0 <= box[0] < box[2] <= im.width and 0 <= box[1] < box[3] <= im.height):
         raise SystemExit(f"{src.name}: box {box} is outside {im.size}")
     out = im.crop(box)
     if scale != 1:
         out = out.resize((int(round(out.width * scale)), int(round(out.height * scale))), Image.Resampling.LANCZOS)
+    if lift:
+        out = lift_to_white(out, lift)
     save_png(out, OUT / dest_name)
-    print(f"{dest_name}: {out.size}  (tile box {tuple(box)} of {im.size}, scale {scale}; edges {edge_band(out, 0)} / {edge_band(out, out.width - 1)})")
+    print(f"{dest_name}: {out.size}  (tile box {tuple(box)} of {im.size}, scale {scale}, lift {lift}; edges {edge_band(out, 0)} / {edge_band(out, out.width - 1)})")
 
 
 def process_sheet(src: Path, dest_name: str, size: int = SIZE):
@@ -634,7 +653,7 @@ ENTRIES["fairy-lights"] = {"kind": "layer", "src": "fairy-lights.png", "scale": 
 # tiles cut from Michael's drawings on meta/advent-previews/art-guides/ground-snow-4x-legend.png (3392 x 772: a
 # 260 px legend over the guide, whose 2880 x 512 tile sits at x 256), each 720 x 128 game px at 2x.
 ENTRIES["ornaments"] = {"kind": "item", "src": "Ornaments-xmas.png"}
-ENTRIES["ground-snow-back"] = {"kind": "tile", "src": "GroundSnow-back-xmas.png", "box": (256, 260, 3136, 772)}
+ENTRIES["ground-snow-back"] = {"kind": "tile", "src": "GroundSnow-back-xmas.png", "box": (256, 260, 3136, 772), "lift": 1.0}  # his grey fill lifted to white (1.10, his pick C)
 ENTRIES["ground-snow-front"] = {"kind": "tile", "src": "GroundSnow-front-xmas.png", "box": (256, 260, 3136, 772)}
 
 RUNNERS = {
@@ -643,7 +662,7 @@ RUNNERS = {
     "twin": process_twin,
     "item": lambda name, s: process_item(SRC / s["src"], f"{name}.png", s.get("size", SIZE), s.get("body_like"), s.get("fit_height")),
     "sheet": lambda name, s: process_sheet(SRC / s["src"], f"{name}.png", s.get("size", SIZE)),
-    "tile": lambda name, s: process_tile(SRC / s["src"], f"{name}.png", s["box"], s.get("scale", 0.5)),
+    "tile": lambda name, s: process_tile(SRC / s["src"], f"{name}.png", s["box"], s.get("scale", 0.5), s.get("lift", 0.0)),
     "layer": lambda name, s: process_layer(SRC / s["src"], f"{name}.png", s.get("scale", 0.5), s.get("anchor"), s.get("seam")),
 }
 
