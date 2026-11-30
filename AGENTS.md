@@ -479,11 +479,11 @@ day through the game registry.
   near the slot's top-right corner (`TUNING.advent.quality`: cuts B 7000 / 4500 / 2500 / 1000 on the 0 to 10000 score; WoW's names and colors: Common white, Uncommon green, Rare blue,
   Epic purple with one ring, Legendary orange with two; Poor gray for a piece found after its day; the old gold for an on-day piece with no score on this device) on a dark disc, `starR` 15 at `starInset` 24, so disc and rings stay inside
   the cell's solid corner (`tools/advent_puzzle.py` `STAR_INSET` 48, `--star-r 47`). Pure helpers in `src/logic.js`: `adventQualityLook`, `adventStarLook`, `adventBookPieces`' fourth argument `quality` and the `look` it returns,
-  `adventBookLayout.toggle` (`countHalfW`, `toggleHit`, `toggleDx`, `toggleR`). The **stars' toggle** sits at (576, 128) on the ✕'s row, in the focus ring after ✕ and (?); its state is the registry flag `adventStarsHidden`
+  `adventBookLayout.toggle` (`{ x, y, width, height, track, emojiX }` from `TUNING.advent.book.toggle` `{ trackW, trackH, starR, gap, pad, dx }`, plus `countHalfW` 128 and `toggleHit`, the zone's height). The **stars' toggle** is the game's pill switch (`createToggle`, `src/ui/toggle.js`, its `icon` option) on the ✕'s row, the gold star left of the track, dimmed to `toiletOffAlpha` while off; it sits in the focus ring after ✕ and (?); its state is the registry flag `adventStarsHidden`
   (kept across opens for the page's life, a reload shows the stars again, no storage key). A flown piece's star pops after the lock click (`quality.popMs`, none under reduced motion). `Play.adventBook` returns `quality`. **The flight's glow** is an outline glow made from the frame's alpha (texture
   `advent-glow-<cell>`, removed after its fade; at most one alive, also cleared on shutdown). An instant landing (beyond the latest 3) gets a white
   FILL-tinted copy (`bookAnim.tintGrow` 1.06, `tintAlpha` 0.8; no new texture); without a fill tint or the sheet the old rounded-square `advent-glow` is used. Its
-  only text is "N of 24 found" (`adventBookCount`) and, after a piece lands, "N of 24 to go!" (`adventToGo`, `bookAnim.toGo`; T7). A (?) at the top left (`adventBookLayout.help`, mirroring the ✕) opens the book's card (`adventBookHelp`, `src/ui/helpCard.js`, shared with the Daily window's; its short added paragraph names the star colors, gray, gold and the toggle, the long form overflowed). The book shows no version line. The pure parts are in `src/logic.js`: `adventBookLayout` (the panel, the ✕, the 24
+  only text is "N of 24 found" (`adventBookCount`) and, after a piece lands, "N of 24 to go!" (`adventToGo`, `bookAnim.toGo`; T7). A (?) at the top left (`adventBookLayout.help`, mirroring the ✕) opens the book's card (`adventBookHelp`, `src/ui/helpCard.js`, shared with the Daily window's; its short added paragraph names the star colors, gray, gold, the switch and the tap: "Use the switch at the top to hide them. Tap a piece to read its story."; the long form overflowed). The book shows no version line. The pure parts are in `src/logic.js`: `adventBookLayout` (the panel, the ✕, the 24
   slots), `adventBookPieces(found, season, t)` (which pieces fill which cells) and `adventBookSeason(day, t, hasPieces)` (December's own
   season; after December, last season **read-only** while this device owns a piece, else no book). The sheet
   `assets/advent/advent-puzzle.png` (2064 x 3096: 4 x 6 frames of 516 px, 256 colours, 473,351 bytes after oxipng; cut by `tools/advent_puzzle.py --shape jigsaw --seed 20261201 --tab 0.26`) loads in the Advent scene's
@@ -500,7 +500,12 @@ day through the game registry.
   `lockVolume`), lazy-loaded in December like the other two. **The 🧩 board** is the Leaderboard's fifth tab (after 📚), shown while the
   book has a season: `fetchAdventBoard` (RPC `advent_board`; rows `{ rank, name, pieces, onDay, award, me, total }`, null on junk) and
   `Leaderboard.showAdvent` (rank, name with the server's tree, pieces found; the footer is your place, or how to join).
-  Tests: `tests/adventBook.test.js`, `tests/adventQuality.test.js`, plus the smoke's `advent` section.
+  **The tap-a-piece card** (plan 54, Stage 4, 0.39.0): a tap on a drawn piece (`Advent.bookTap`, or A on its focus-ring item `piece-<cell>`, after ✕, (?) and the toggle) opens a card through `helpCard`
+  (`{ title, titleColor, icon }`: the tier's name in its star's color beside the star). `adventPieceCard(piece, look, entry, found, share, tune, locale)` in `src/logic.js` gives `{ title` (the WoW tier name, Poor or Gold)`, color, lines }`:
+  the day found, the run and pipes, and the share line only at `TUNING.advent.quality.shareMin` 5 or more scored finds, never below 1 %. `fetchAdventShare(playerId, season, piece)` in `src/leaderboard.js`
+  (RPC `advent_quality_share`, `{ atOrRarer, of }` or null) runs once a piece per book open, only for a scored piece, signed in, never in practice; the card opens at once and is redrawn with the share.
+  A tap during a flight only skips it; the tap that closes a card opens no other (only a tap whose topmost object is the book's dimmer counts).
+  Tests: `tests/adventBook.test.js`, `tests/adventQuality.test.js`, `tests/adventPieces.test.js`, plus the smoke's `advent` section (a real tap on the caught piece opens its card with a stubbed `advent_quality_share`; a tap on the dim closes it).
 - **Fairy lights** (Stage 1c, 1c.9, T14; the HUD shadow T14b). `assets/advent/fairy-lights.png` (`ADVENT_ART.lights`, `TUNING.advent.lights`) tiles along the ceiling villi all
   December: `Play.refreshLights` makes a tile sprite (`fairyLightsLayout`) and a glow per bulb (`lightsBulbs`, `twinkleAlpha`), `syncLights` scrolls them with the ceiling each frame.
   Decoration only, no body; under reduced motion the strip stays and the bulbs neither glow nor twinkle; every mode with a ceiling has them (runs, the Daily, both
@@ -1330,7 +1335,7 @@ src/
                             countdownPx, snow, snowCap, santas; LEADERBOARD.santaKey
                             ('flappyPoop.santa', the last 🎅 shown).
                             Pure data, Node-safe.
-  logic.js                  Pure functions, NO Phaser/DOM: createResync (plan 35, 1.4: send(),
+  logic.js                  Pure functions, NO Phaser/DOM (plan 54, Stage 4: adventPieceCard; the stars' pill in adventBookLayout.toggle): createResync (plan 35, 1.4: send(),
                             one at a time; online() sends, hidden() / shown() send after a hide
                             of LEADERBOARD.resyncHiddenMs; never rejects; tests/resync.test.js),
                             eachChild (plan 35, 1.3: walk a
@@ -1910,7 +1915,7 @@ src/
                             online.resume.beatMs 1000 and staleMs 5000.
                             tests/onlineRace.test.js, tests/onlinePause.test.js,
                             tests/onlineResume.test.js.
-  leaderboard.js            Shared leaderboard, NO Phaser/DOM (plan 39, 2.5 adds
+  leaderboard.js            Shared leaderboard, NO Phaser/DOM (plan 54, Stage 4: fetchAdventShare over advent_quality_share; plan 39, 2.5 adds
                             createRacePostQueue over LEADERBOARD.racePostsKey; plan 34 adds
                             createStreakStore and STREAK_KINDS: flappyPoop.streaks,
                             the Singleplayer and Daily Dump day streaks, never
@@ -2159,8 +2164,9 @@ src/
                             createRectGlow(): rounded-rect halo (canvas shadow
                             with the box cut out) for the home user button's "Sign in" prompt.
     helpCard.js             The (?) button and its card (plan 17, 1b.2e, 1c.7): helpButton(scene, x, y, onTap),
-                            helpCard(scene, text, onClose), a rounded panel over a dimmed window with its own ✕;
-                            used by the Daily window and the Advent book.
+                            helpCard(scene, text, onClose, { title, titleColor, icon }), a rounded panel over a dimmed window with its own ✕
+                            (plan 54, Stage 4: an optional bold title in a color, with icon(x, y)'s object at its left);
+                            used by the Daily window and the Advent book (its (?) and tap-a-piece cards).
     snowfall.js             Snow (plan 17): createSnowfall(scene, area, snow, rng) (36 white dots drifting down,
                             `TUNING.advent.snow`; { setVisible, destroy }; null under prefers-reduced-motion,
                             prefersReducedMotion), makeFlakes, stepFlakes (pure; optional rng: a recycled flake re-enters at a fresh x, plan 57). One renderer for the home screen and
@@ -2213,7 +2219,7 @@ src/
                             maxWidth; set(counts, underline) underlines one count
                             in its colour. The 📚 pill ("📚 5 · 2 · 8") and the quiz
                             card ("5 + 2 + 8").
-    toggle.js               createToggle(scene, box, { on, glyph, glyphLeft }): the toilet switch
+    toggle.js               createToggle(scene, box, { on, glyph, glyphLeft, icon }): the toilet switch
                             (pill track, knob tween, 🚽 alpha) from readyLayout().toilet,
                             with glyph 👥 the two-player switch from
                             readyLayout().versus, and with glyphLeft 👈 / glyph 👉
@@ -3100,8 +3106,10 @@ src/
                             (a tap skips, none under reduced motion), then markSeen().
                             Plan 54: each owned piece's Quality star (drawStar by its look,
                             TUNING.advent.quality), the stars' toggle beside the ✕
-                            (toggleStars, drawToggle; registry adventStarsHidden), a
+                            (createToggle pill, toggleStars; registry adventStarsHidden), a
                             flown piece's star popping in after the lock click.
+                            Stage 4: bookTap / openPiece / showPieceCard, the tap-a-piece card
+                            (adventPieceCard, fetchAdventShare once a piece per open), piece-<cell> focus items.
                             tests/adventBook.test.js.
     (every overlay builds this.focus from pressable() items, ✕ first then its
                             rows (the Quiz is the exception: the challenge offer's Try it and
@@ -3803,7 +3811,7 @@ tests/                      node --test (schema.test.js, schemaOnline.test.js, s
   adventDaily.test.js       Plan 17, 2.2 and 2.3: the practice Daily on the Pretend date, the open December Daily, the
                             store's best, addBetter, drain removing only what it sent.
   adventPieces.test.js      Advent pieces: one a run, free slot only, target from the backlog, the odds model (no piece before pipe 5; the gate's odds follow in adventGate), the found-day
-                            store and queue, the 'kept' / 'refused' / too-soon rules, the merge, Over's lines, the chip; plan 54, Stage 3: the score on the entry, the merge of a board score, the fill.
+                            store and queue, the 'kept' / 'refused' / too-soon rules, the merge, Over's lines, the chip; plan 54, Stage 3: the score on the entry, the merge of a board score, the fill; Stage 4: fetchAdventShare's junk guards.
   adventGate.test.js        Plan 57, D4 and D5: adventRunChance (25 % plus 5 % a miss, capped), the gate folded into adventSpawnRoll's one draw (Infinity = no gift) and adventHidden, a miss only after missMinPipes pipes, the sure 1 Dec gift (adventSureRoll, keep 1, adventClockHidden's `sure`), through Play.
   adventStorm.test.js       Storms: course.storm, phase, no piece in a storm, the flap and scroll pull per pair, the swirl heads' no pull (plan 57), the drag lifted by a fart and
                             the grace after one, the drift clock (stepPipeMove), the fart wind, the blizzard; T16: the
@@ -3812,7 +3820,7 @@ tests/                      node --test (schema.test.js, schemaOnline.test.js, s
                             air's (and the 0.38.0 pull of 0.45 failing them), the light snow's coverage 5 s after a storm within 10 % of
                             calm's, a recycled flake's fresh x and phase.
   adventQuality.test.js     The piece Quality clock (1c.Q): adventSpawnRoll's keep, the clock's hidden / shown / caught steps,
-                            the stored score; plan 54: adventQualityLook and the cuts.
+                            the stored score; plan 54: adventQualityLook and the cuts; Stage 4: adventPieceCard (tier name, lines, the share's shareMin).
   fairyLights.test.js       The fairy lights (1c.9): layout, bulbs, twinkleAlpha, the strip's seamless ends (tests/support/png.js).
   adventTrees.test.js       The 🎄 / 🌲 entries on found-day stores (adventAward).
   adventSchema.test.js      The 2a + 2b SQL in PGlite: utc_today, advent_season, pieces, progress, board, award, the
