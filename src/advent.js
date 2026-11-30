@@ -32,7 +32,7 @@ export const ADVENT_ART = {
   fartFrames: ['poop-fart-santa1', 'poop-fart-santa2'],
   snowCap: 'pipe-snow', // on each bottom pipe's cap, at TUNING.advent.snowCap from the cap's top-left (Play.addSnowCap)
   lights: 'fairy-lights', // tiled along the ceiling villi all December (Stage 1c, 1c.9, T14; Play.refreshLights)
-  // The floor snow (plan 59, Michael 30 Nov, layering A): the grey blanket behind the ground strip's front villi (seen
+  // The floor snow (plan 59, Michael 30 Nov, layering A): the blanket (lifted to white, 1.10) behind the ground strip's front villi (seen
   // between the arch tips), the white puffs in front of them; tiled the field's width (Play.refreshGroundSnow)
   groundSnow: { back: 'ground-snow-back', front: 'ground-snow-front' },
   piece: 'advent', // the Advent piece's texture and pickup kind (Stage 2, 2.6): a December Daily run's one gift, never a twin

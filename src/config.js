@@ -593,7 +593,7 @@ export const TUNING = {
       shadow: { color: 'rgba(255, 255, 255, 0.55)', blur: 8, dx: 0, dy: 3, iconAlpha: 0.4, iconGrow: 1.15 },
     },
     // December's floor snow (plan 59, Michael 30 Nov): two 1440 x 256 tiles (texW x texH: 720 x 128 game px at `scale`)
-    // whose top sits `above` px over the ground strip (his guide). The grey blanket at backDepth (over the pipes and
+    // whose top sits `above` px over the ground strip (his guide). The blanket at backDepth (over the pipes and
     // their snow caps, 0.5, under the ground strip, 5: seen only between the arch tips, his layering A); the white puffs
     // at frontDepth (over the strip, under the fairy lights, 6). Scrolled with the ground; decoration only.
     groundSnow: { texW: 1440, texH: 256, scale: 0.5, above: 32, backDepth: 4.5, frontDepth: 5.5 },
