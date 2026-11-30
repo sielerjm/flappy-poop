@@ -2905,6 +2905,22 @@ export function fairyLightsLayout(fieldW, t) {
 }
 
 /**
+ * December's floor snow (plan 59): where its two tile sprites sit on a field `gameHeight` tall: the tile's top `above`
+ * px over the ground strip, its height and repeat in display px, the tile scale, and the blanket's and the puffs' depths.
+ */
+export function groundSnowLayout(gameHeight, t) {
+  const G = t.advent.groundSnow;
+  return {
+    y: gameHeight - t.groundHeight - G.above,
+    height: G.texH * G.scale,
+    tileW: G.texW * G.scale,
+    tileScale: G.scale,
+    backDepth: G.backDepth,
+    frontDepth: G.frontDepth,
+  };
+}
+
+/**
  * The bulbs on screen with the strip scrolled `scrollPx` (display px, as the ceiling): [{ x, y, color, i }], every
  * tile's bulbs that reach the field (within glowPx of it). i names a bulb along the whole strip (its tile counted from
  * the strip's start), so a bulb keeps its twinkle as it scrolls.

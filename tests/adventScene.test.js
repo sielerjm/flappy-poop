@@ -324,7 +324,7 @@ test('a match half (versus, the online race) has the snow too, never the line or
 // How to play and the shop (the emoji sites stay as they are) ---
 
 test('seasonIcon: the twin once loaded, drawn at the stock\'s scale (the holly bean keeps the bean\'s size); off season or not loaded, the stock', () => {
-  const W = { bean: 192, 'bean-holly': 346, bacteria: 192, 'bacteria-santa': 196, probiotic: 192, gingerbread: 192, fiber: 192, 'candy-cane': 192, coin: 106 };
+  const W = { bean: 192, 'bean-holly': 346, bacteria: 192, 'bacteria-santa': 196, probiotic: 192, gingerbread: 192, fiber: 192, 'candy-cane': 192, postbiotic: 192, ornaments: 192, coin: 106 };
   const all = () => true;
   const width = (k) => W[k];
   assert.deepEqual(seasonIcon('bean', ON, all, width), { key: 'bean-holly', mul: 346 / 192 });
@@ -332,7 +332,8 @@ test('seasonIcon: the twin once loaded, drawn at the stock\'s scale (the holly b
   assert.deepEqual(seasonIcon('probiotic', ON, all, width), { key: 'gingerbread', mul: 1 });
   assert.deepEqual(seasonIcon('fiber', ON, all, width), { key: 'candy-cane', mul: 1 });
   assert.deepEqual(seasonIcon('coin', ON, all, width), { key: 'coin', mul: 1 }, 'no twin: the stock');
-  assert.deepEqual(seasonIcon('postbiotic', ON, all, width), { key: 'postbiotic', mul: 1 });
+  assert.deepEqual(seasonIcon('postbiotic', ON, all, width), { key: 'ornaments', mul: 1 }, 'the ornament cluster (plan 59)');
+  assert.deepEqual(seasonIcon('postbiotic', OFF, all, width), { key: 'postbiotic', mul: 1 });
   assert.deepEqual(seasonIcon('bean', ON, () => false, width), { key: 'bean', mul: 1 }, 'not loaded yet');
   assert.deepEqual(seasonIcon('bean', OFF, all, width), { key: 'bean', mul: 1 }, 'off season');
 });
@@ -356,7 +357,7 @@ function iconStub(key, widths) {
 }
 
 test('the HUD\'s probiotic, the bean row and the bean button wear the twins once the flight lands, the holly bean at the bean\'s scale', () => {
-  const W = { bean: 192, 'bean-holly': 346, probiotic: 192, gingerbread: 192, postbiotic: 192 };
+  const W = { bean: 192, 'bean-holly': 346, probiotic: 192, gingerbread: 192, postbiotic: 192, ornaments: 192 };
   const hi = T.hudInventory;
   const parts = () => ({ probioticIcon: iconStub('probiotic'), beanIcon: iconStub('bean'), beanButtonIcon: iconStub('bean') });
   const { s, have } = scene({ ...parts(), probioticStock: 'probiotic' });
@@ -370,10 +371,14 @@ test('the HUD\'s probiotic, the bean row and the bean button wear the twins once
   assert.equal(s.beanIcon.texture.key, 'bean-holly');
   assert.ok(s.beanIcon.display.every((d) => Math.abs(d - hi.iconPx * (346 / 192)) < 1e-9), 'the bean itself keeps its size; the holly sticks out');
   assert.equal(s.beanButtonIcon.texture.key, 'bean-holly');
-  // A postbiotic shows its own icon (no twin), and off season everything is stock.
+  // A postbiotic shows the stock icon until its twin lands, then the ornament cluster (plan 59); off season everything is stock.
   s.probioticStock = 'postbiotic';
   s.skinHud();
-  assert.equal(s.probioticIcon.texture.key, 'postbiotic');
+  assert.equal(s.probioticIcon.texture.key, 'postbiotic', 'before its flight: the stock postbiotic');
+  have.add('ornaments');
+  s.reapplySkin();
+  assert.equal(s.probioticIcon.texture.key, 'ornaments');
+  assert.deepEqual(s.probioticIcon.display, [T.hudProbioticSize, T.hudProbioticSize]);
   const off = scene({ ...parts(), skin: OFF, loaded: ['bean-holly', 'gingerbread'], probioticStock: 'probiotic' }).s;
   off.textures.get = s.textures.get;
   off.skinHud();

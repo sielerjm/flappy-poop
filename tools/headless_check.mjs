@@ -147,7 +147,7 @@ export const SECTIONS = [
   { name: 'online-invites', needs: [], about: "invites, the ✉️ (plan 39, 4.2, Preview I), on a stand-in transport under Play (no network) on a 320 phone: invite_list once linked and the topic it names; ✉️ 1 on 🤝 Friends; the inviting 🟢 friend first with the ✉️ and its time, the buttons inside the row under a 16-character name (Michael's ask); a topic invite adds one; the ✉️ tapped: the ready screen as the guest; Invite on a 🟢 friend: the room screen waiting, their no with Resend, Resend in the same room" },
   { name: 'online-join-link', needs: [], about: "a race's share link (plan 39, 4.3): the page opened at ?join=482913 takes the code out of the address bar, opens the 🌐 window by itself, keeps the code through a sign-in that fails (no network here), and joins it on Retry once a stand-in transport links; a code that no longer opens a room says the link has expired" },
   { name: 'skip-splash', needs: [], about: "Skip to home when loaded (plan 35, 4.2): the Settings row (off by default) flips and stores the setting; the page reloaded with it on goes from the splash to Play's ready screen with no Continue press; reloaded with it off, Continue lit still waits for a press" },
-  { name: 'christmas', needs: [], about: "🎅 December (plan 17, 1.16), each half on a fresh page: on a 5 Dec pin the home screen's 🎅, Happy Bowelidays! over the title, the countdown line under it and the snowfall, every December file in the one lazy flight, the ready poop's hatted bubble frame with the stock key as the state, a run's hatted frames (the fart's two twins alternating) under the same snowfall, the snow on each bottom pipe's cap, the twinned pickups, the hatted dead frame, Over's cells, a cell's card and the share card wearing the twins (1c.8), the hatted home again, How to play's twins, a reload that never repeats the 🎅 (the plain 🎅 🤶 🧑‍🎄 only), the holly bean (bean-holly on the stock hitbox, the HUD bean stock), the 🎅 picker (both red dots until it is first opened, kept over a reload; the (?) card; a real tap and the pad, Save, B keeps the saved one; the title, body and home show it; both keys removed at the end), and a ?perf read of a December run and of a two-player race (snow and fairy lights in both halves); on the 15 Nov pin (the default) none of it: no December file, no lights, the stock frames, the 🌞, no line, no snow, How to play's stock icons, and the same two ?perf reads" },
+  { name: 'christmas', needs: [], about: "🎅 December (plan 17, 1.16), each half on a fresh page: on a 5 Dec pin the home screen's 🎅, Happy Bowelidays! over the title, the countdown line under it and the snowfall, every December file in the one lazy flight, the ready poop's hatted bubble frame with the stock key as the state, a run's hatted frames (the fart's two twins alternating) under the same snowfall, the snow on each bottom pipe's cap, the twinned pickups, the hatted dead frame, Over's cells, a cell's card and the share card wearing the twins (1c.8), the hatted home again, How to play's twins, a reload that never repeats the 🎅 (the plain 🎅 🤶 🧑‍🎄 only), the holly bean (bean-holly on the stock hitbox, the HUD bean stock), the 🎅 picker (both red dots until it is first opened, kept over a reload; the (?) card; a real tap and the pad, Save, B keeps the saved one; the title, body and home show it; both keys removed at the end), and the floor snow (plan 59: the blanket under the ground strip, the puffs over it, scrolled with the ground, in both race halves) and the postbiotic's ornaments in the HUD, a ?perf read of a December run and of a two-player race (snow and fairy lights in both halves); on the 15 Nov pin (the default) none of it: no December file, no lights, no floor snow, the stock frames, the 🌞, no line, no snow, How to play's stock icons, and the same two ?perf reads" },
   { name: 'advent', needs: [], about: "🧩 December's Advent pieces and storms (plan 17, 2.10), each part on a fresh page: on a 5 Dec pin a real Daily (the Advent button's count, the Daily popup's two lines, the day's piece shown, caught, stored with its Quality score (1c.Q) and queued with the 🌞 post, Over's \"Found today's gift!\" and new best, then a lower second run whose page draw is past the run gate (no gift this run, plan 57 D4), one pipe so no miss, its piece unseen (the Quality clock runs on), queuing nothing better; the book (2.18): the glowing button opens it, the piece flies into its cell (plan 56: drawn at its jigsaw frame, the locks fill-tinted silhouettes, the flight's glow texture dropped), the glow is off after it closes, the Daily window's 🧩 line opens it and closes back, the 🧩 board tab on a stubbed advent_board); on a 7 Dec pin a Daily's storm (the banner one pair ahead, the pull on the flap and the scroll, the storm's flakes, calm after) and a two-player race's (T16: one schedule for both halves from level 3, each storm inside one level, both halves meet it under one blizzard loop, a level break calms the air); test mode on a Pretend 5 Dec (the piece and its score in the sandbox only, none in the real record); plan 54: the caught gift as the HUD's next row (none before the catch or in the no-gift run), the caught piece's Quality star, the stars' toggle by a real tap and the pad (held across a reopen, gone after a reload), an on-day piece with no score in gold, the (?) card inside y 40 to 1240 in en and zh-Hans; plan 54 Stage 3: the caught piece's queue entry carries its score, and the page load's pull on a stubbed advent_progress restores a score this device lacks (gold to its look) and back-fills its own with one fill_advent_quality; plan 54 Stage 4: a real tap on the caught piece opens its card (its tier, day, run and pipes, the share from a stubbed advent_quality_share), a tap on the dim closes it" },
 ];
 
@@ -8323,12 +8323,14 @@ export async function run(url = DEFAULT_URL, { only = null, date = null } = {}) 
         if (!joined || !racing) {
           const why = await evaluate(`JSON.stringify({ versus: __flappy.scene.isActive('Versus'), status: ${VS}?.match?.status ?? null, a: ${P1}.state, b: ${P2}?.state ?? null })`);
           ok(false, `versusPerf: a two-player race started (${why})`);
-          return { s: null, snow: null, lit: null, racing: false };
+          return { s: null, snow: null, lit: null, floor: null, racing: false };
         }
         await evaluate(`[${P1}, ${P2}].forEach((p) => { p.poop.body.setAllowGravity(false); p.poop.setVelocity(0, 0); p.poop.y = 640; p.graceLeftMs = 1e9; }), true`);
         const snow = await evaluate(`[${P1}, ${P2}].map((p) => p.children.list.filter((c) => c.texture?.key === 'snowflake' && c.visible).length).join(',')`);
         // December's fairy lights in each half (1c.9, T14: every mode with a ceiling): its own strip, its field's width.
         const lit = await evaluate(`[${P1}, ${P2}].map((p) => (p.fairyLights?.active && p.fairyLights.width === p.fieldW && !p.fairyLights.body ? 'lit' : 'none')).join(',')`);
+        // And the floor snow in each half (plan 59: every mode with a floor): both layers, its field's width.
+        const floor = await evaluate(`[${P1}, ${P2}].map((p) => { const g = p.groundSnow; return g?.back?.active && g.front?.active && g.back.width === p.fieldW && g.front.width === p.fieldW ? 'snow' : 'none'; }).join(',')`);
         await evaluate(`globalThis.__flappyPerf?.reset(), true`);
         await sleep(ms);
         const s = await evaluate(`JSON.stringify(globalThis.__flappyPerf?.summary() ?? null)`).then(JSON.parse);
@@ -8337,7 +8339,7 @@ export async function run(url = DEFAULT_URL, { only = null, date = null } = {}) 
         await evaluate(`__flappy.registry.set('versus', false), true`);
         await metrics(720, 1280);
         await until(`__flappy.scale.width === 720 && ${P1}.state === 'ready'`, 60);
-        return { s, snow, lit, racing: Boolean(joined && racing) };
+        return { s, snow, lit, floor, racing: Boolean(joined && racing) };
       };
 
       // --- 5 Dec ---
@@ -8352,6 +8354,13 @@ export async function run(url = DEFAULT_URL, { only = null, date = null } = {}) 
       const lights = () => evaluate(`(() => { const p = ${play}; const f = p.fairyLights; return JSON.stringify(f?.active ? { depth: f.depth, w: f.width, tp: f.tilePositionX * f.tileScaleX, ceil: p.ceiling.tilePositionX * p.ceiling.tileScaleX, glows: p.lightGlows.filter((g) => g.visible).length, body: Boolean(f.body), shadow: p.scoreText.style.shadowBlur, field: p.fieldW } : null); })()`).then(JSON.parse);
       const lit1 = await lights();
       ok(Boolean(lit1) && lit1.depth === TT.advent.lights.depth && lit1.w === lit1.field && Math.abs(lit1.tp - lit1.ceil) < 0.5 && !lit1.body && lit1.glows > 0 && lit1.shadow > 0, `the home screen's fairy lights: depth ${lit1?.depth}, the field's width, scrolled with the ceiling (${lit1?.tp?.toFixed?.(1)} / ${lit1?.ceil?.toFixed?.(1)} px), no body, ${lit1?.glows} bulbs glowing, the HUD's white shadow (blur ${lit1?.shadow}) (1c.9)`);
+      // December's floor snow (plan 59): the grey blanket under the ground strip (5) and the white puffs over it, each a
+      // tile sprite the field's width at TUNING.advent.groundSnow's place and depths, scrolled as far as the ground, no body.
+      const floorSnow = () => evaluate(`(() => { const p = ${play}; const g = p.groundSnow; if (!g?.back?.active || !g.front?.active) return 'null'; const one = (t) => ({ key: t.texture.key, depth: t.depth, y: t.y, h: t.height, w: t.width, tp: t.tilePositionX * t.tileScaleX, body: Boolean(t.body) }); return JSON.stringify({ back: one(g.back), front: one(g.front), ground: p.ground.tilePositionX * p.ground.tileScaleX, groundDepth: p.ground.depth, field: p.fieldW }); })()`).then(JSON.parse);
+      const GS = TT.advent.groundSnow;
+      const snowAt = (f) => Boolean(f) && [f.back, f.front].every((t) => t.w === f.field && Math.abs(t.tp - f.ground) < 0.5 && !t.body && t.h === GS.texH * GS.scale && t.y === 1280 - TT.groundHeight - GS.above);
+      const fs1 = await floorSnow();
+      ok(snowAt(fs1) && fs1.back.key === ART.groundSnow.back && fs1.front.key === ART.groundSnow.front && fs1.back.depth === GS.backDepth && fs1.front.depth === GS.frontDepth && fs1.back.depth < fs1.groundDepth && fs1.front.depth > fs1.groundDepth, `the home screen's floor snow: the blanket at depth ${fs1?.back?.depth} under the ground strip (${fs1?.groundDepth}), the puffs at ${fs1?.front?.depth} over it, the field's width, scrolled with the ground (${fs1?.front?.tp?.toFixed?.(1)} / ${fs1?.ground?.toFixed?.(1)} px), no body (plan 59)`);
       // The changing 🎅's pool (plan 17, 1b.2e, M3): the plain 🎅 🤶 🧑‍🎄 this device draws; the picker keeps every variant.
       const pool = await evaluate(`import('./src/logic.js').then((l) => JSON.stringify(l.plainSantas(__flappy.registry.get('santas') ?? [])))`).then(JSON.parse);
       ok(want.season && h1.day === dec, `the page's day is the pin, ${dec}, in the season (${h1.day})`);
@@ -8375,6 +8384,12 @@ export async function run(url = DEFAULT_URL, { only = null, date = null } = {}) 
       ok(run1.itemsOk === run1.items, `every twinned pickup in the field wears its December twin (${run1.itemsOk} / ${run1.items}: ${run1.kinds.join(', ') || 'none in the field'})`);
       const litRun = await lights();
       ok(Boolean(litRun) && Math.abs(litRun.tp - litRun.ceil) < 0.5 && litRun.ceil > (lit1?.ceil ?? 0), `in a run the lights ride the villi: the strip scrolled as far as the ceiling (${litRun?.tp?.toFixed?.(1)} / ${litRun?.ceil?.toFixed?.(1)} px) (1c.9)`);
+      const fsRun = await floorSnow();
+      ok(snowAt(fsRun) && fsRun.ground > (fs1?.ground ?? 0), `in a run the floor snow rides the villi: both tiles scrolled as far as the ground (${fsRun?.back?.tp?.toFixed?.(1)} / ${fsRun?.front?.tp?.toFixed?.(1)} / ${fsRun?.ground?.toFixed?.(1)} px) (plan 59)`);
+      // The postbiotic's December twin (plan 59): the HUD's icon wears the ornament cluster while a postbiotic runs; the
+      // state is put back as it was, so the run's later checks see the same probiotic stack.
+      const orn = await evaluate(`(() => { const p = ${play}; const snap = { ...p.effects.snapshot(), coins: 0 }; const had = p.effects.hasPostbiotic(); p.effects.applyPostbiotic(${TT.mystery.postbioticPipes}); p.refreshProbioticHud(); const tex = p.probioticIcon.texture.key; const w = p.probioticIcon.displayWidth; p.effects.restore(snap); p.refreshProbioticHud(); return JSON.stringify({ tex, w, back: p.effects.hasPostbiotic() === had && p.effects.pipesLeft() === snap.probiotic }); })()`).then(JSON.parse);
+      ok(orn.tex === ART.twins.postbiotic && Math.abs(orn.w - TT.hudProbioticSize) < 0.5 && orn.back, `a postbiotic's HUD icon wears the ornaments (${orn.tex}, ${orn.w?.toFixed?.(0)} px), and the run's state is put back (plan 59)`);
       ok(run1.flakes === TT.advent.snow.count && !run1.line && !run1.image, `in a run the snow keeps falling (${run1.flakes} flakes; Michael, 26 Nov) and the countdown line and Happy Bowelidays! hide`);
       // The holly bean (plan 17, 1b.2b): level 1's scripted pairs bring one; the world bean wears the holly twin on the
       // stock bean's hitbox circle, and the HUD's bean wears it too (Stage 1c, T12: December art everywhere).
@@ -8546,6 +8561,7 @@ export async function run(url = DEFAULT_URL, { only = null, date = null } = {}) 
       const vDec = await versusPerf(6000);
       ok(vDec.racing && vDec.snow === `${TT.advent.snow.count},${TT.advent.snow.count}` && Boolean(vDec.s?.frames > 60), `?perf on ${dec}, a two-player race (snow ${vDec.snow}): ${perfLine(vDec.s)}`);
       ok(vDec.racing && vDec.lit === 'lit,lit', `a two-player race on ${dec}: fairy lights along both halves' ceilings, each its own field's width, no body (${vDec.lit}) (1c.9)`);
+      ok(vDec.racing && vDec.floor === 'snow,snow', `a two-player race on ${dec}: floor snow along both halves' floors, each its own field's width (${vDec.floor}) (plan 59)`);
 
       // --- 15 Nov (the default pin): a fresh page, none of it ---
       const nov = await pinClock(SMOKE_PIN_DAY);
@@ -8556,6 +8572,8 @@ export async function run(url = DEFAULT_URL, { only = null, date = null } = {}) 
         ok(h4.day === SMOKE_PIN_DAY && in4.length === 0, `on ${SMOKE_PIN_DAY}, a fresh page loads no December file (${in4.join(', ') || 'none'})`);
         const lit4 = await lights();
         ok(lit4 === null, `off season no fairy lights (${JSON.stringify(lit4)})`);
+        const fs4 = await floorSnow();
+        ok(fs4 === null, `off season no floor snow (${JSON.stringify(fs4)}) (plan 59)`);
         const how4 = await howArt();
         ok(how4.every((r) => r.key === r.k && Math.abs(r.w - 80) < 0.5), `off season How to play shows the stock icons (${how4.map((r) => r.key).join(', ')})`);
         ok(h4.stock === 'poop-speech' && h4.shown === 'poop-speech' && h4.glyph === '\u{1F31E}' && h4.line === null && !h4.image && h4.flakes === 0, `off season the home screen is stock: the bubble frame, the 🌞, no line, no snow (${JSON.stringify(h4)})`);
@@ -8565,6 +8583,7 @@ export async function run(url = DEFAULT_URL, { only = null, date = null } = {}) 
       const vNov = await versusPerf(6000);
       ok(vNov.racing && (date || vNov.snow === '0,0') && Boolean(vNov.s?.frames > 60), `?perf on ${nov}, a two-player race (snow ${vNov.snow}): ${perfLine(vNov.s)}`);
       if (!date) ok(vNov.racing && vNov.lit === 'none,none', `off season a two-player race has no fairy lights (${vNov.lit})`);
+      if (!date) ok(vNov.racing && vNov.floor === 'none,none', `off season a two-player race has no floor snow (${vNov.floor}) (plan 59)`);
       if (vDec.s && vNov.s) console.log(`note: ?perf two-player race, December vs off season: cpu ${vDec.s.cpuMs.toFixed(2)} vs ${vNov.s.cpuMs.toFixed(2)} ms a frame, ${vDec.s.long} vs ${vNov.s.long} long frames, ${vDec.s.fps.toFixed(1)} vs ${vNov.s.fps.toFixed(1)} fps`);
       if (perfDec && perfNov) console.log(`note: ?perf December vs off season: cpu ${perfDec.cpuMs.toFixed(2)} vs ${perfNov.cpuMs.toFixed(2)} ms a frame, ${perfDec.long} vs ${perfNov.long} long frames, ${perfDec.fps.toFixed(1)} vs ${perfNov.fps.toFixed(1)} fps`);
       // Home again on a plain page, for the closing checks.

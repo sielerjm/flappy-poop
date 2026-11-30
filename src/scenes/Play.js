@@ -146,6 +146,7 @@ import {
   stormWind,
   fartWind,
   fairyLightsLayout,
+  groundSnowLayout,
   lightsBulbs,
   twinkleAlpha,
   swirlCentres,
@@ -609,6 +610,7 @@ export class Play extends Phaser.Scene {
     this.snowfall = null;
     this.fairyLights = null; // December's fairy lights along the ceiling (refreshLights), made once their file is in
     this.lightGlows = [];
+    this.groundSnow = null; // December's floor snow (refreshGroundSnow, plan 59): { back, front } once both files are in
     this.hudShadows = null; // T14b: the HUD icons' soft white copies while the lights show
     this.countdownImage = null; // the Bowelidays image (all December), made once its file has landed
     this.readyUiShown = true; // setReadyUiVisible's last word: the switches rebuilt by refreshReadySwitches follow it
@@ -4789,6 +4791,7 @@ export class Play extends Phaser.Scene {
     }
     this.snowfall?.setVisible(true);
     this.refreshLights();
+    this.refreshGroundSnow();
   }
 
   // ---- December's fairy lights (plan 17, 1c.9, T14)
@@ -4824,6 +4827,36 @@ export class Play extends Phaser.Scene {
       this.lightGlows = [];
       this.setHudShadow(false);
     }
+  }
+
+  /**
+   * December's floor snow (plan 59, Michael 30 Nov, his layering A): in December, once both files are in, two tile
+   * sprites the field's width at groundSnowLayout: the grey blanket under the ground strip (seen only between its arch
+   * tips, over the pipes and their snow caps) and the white puffs over it (under the fairy lights). Every mode with a
+   * floor has them, like the lights. Decoration only: no body. Off season they go.
+   */
+  refreshGroundSnow() {
+    const keys = ADVENT_ART.groundSnow;
+    const want = this.lightsSeason() && this.textures.exists(keys.back) && this.textures.exists(keys.front);
+    if (want && !this.groundSnow) {
+      const lay = groundSnowLayout(GAME_HEIGHT, T);
+      const strip = (key, depth) => this.add.tileSprite(0, lay.y, this.fieldW, lay.height, key).setOrigin(0, 0).setTileScale(lay.tileScale).setDepth(depth);
+      this.groundSnow = { back: strip(keys.back, lay.backDepth), front: strip(keys.front, lay.frontDepth) };
+      this.syncGroundSnow();
+    } else if (!want && this.groundSnow) {
+      this.groundSnow.back.destroy();
+      this.groundSnow.front.destroy();
+      this.groundSnow = null;
+    }
+  }
+
+  /** One frame of the floor snow: both tiles scrolled as far as the ground (its scroll in display px over the tile scale), so the snow rides the villi. */
+  syncGroundSnow() {
+    const g = this.groundSnow;
+    if (!g) return;
+    const x = ((this.ground?.tilePositionX ?? 0) * (this.ground?.tileScaleX ?? 1)) / T.advent.groundSnow.scale;
+    g.back.tilePositionX = x;
+    g.front.tilePositionX = x;
   }
 
   /**
@@ -7085,6 +7118,7 @@ export class Play extends Phaser.Scene {
       this.ceiling.tilePositionX += this.scrollSpeed() * dt;
     }
     this.syncLights(this.time?.now ?? 0); // December's fairy lights ride the ceiling and twinkle (1c.9)
+    this.syncGroundSnow(); // and the floor snow rides the ground (plan 59)
 
     if (this.state === 'playing') {
       // A Daily Dump attempt is rewritten whenever the score or pipe count moved, so a reload loses nothing.
