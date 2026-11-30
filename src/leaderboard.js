@@ -641,9 +641,10 @@ function normalizeAdvent(raw) {
 /**
  * This device's Advent pieces for `season` (a year) under '<prefix>.<season>': found() { piece: day },
  * add(piece, day) (true when new or earlier: a piece keeps its earliest day), merge(list) (advent_progress'
- * [{ piece, day, quality? }]: the union, the earlier day; how many pieces moved or arrived; plan 54, Stage 3: a board
- * score fills a same-day on-day piece this device has none for, and an earlier board day brings its own score or none;
- * the device's own score always stays, never "rarer wins"; a score alone counts no change), misses(day) / addMiss(day) (the day's runs
+ * [{ piece, day, quality? }]: the union, the earlier day; how many pieces moved or arrived; plan 54, Stage 3: the board's
+ * score of a same-day on-day piece wins, this device's own included (first stored wins everywhere, so every device, the
+ * tap card and the share agree; Q17 b), never "rarer wins"; a board row without one leaves the device's (the back-fill
+ * sends it); an earlier board day brings its own score or none; a score alone counts no change), misses(day) / addMiss(day) (the day's runs
  * that ended without their piece: the spawn window's pity). `storage` null keeps it in memory (the practice
  * sandbox: a test run or a Pretend date never touches the real record). unseen() lists the pieces the book has not shown
  * added yet (by day found, then piece; S14: the Advent button glows while there is one), markSeen(pieces) records them
@@ -705,8 +706,10 @@ export function createAdventStore(storage = browserStorage(), season, { prefix =
         if (!e || !PIECE_OK(e.piece)) continue;
         if (put(rec, e.piece, e.day)) changed += 1; // a moved piece lost its own score here
         const score = qualityOf(e.quality);
-        if (score && rec.found[e.piece] === e.day && onOwnDay(e.piece, e.day) && !rec.quality[e.piece]) {
-          rec.quality[e.piece] = score; // plan 54, Stage 3 (Q9): the board's copy of this day's score
+        const own = rec.quality[e.piece];
+        const same = own && own.q === score?.q && own.run === score.run && own.pipes === score.pipes;
+        if (score && !same && rec.found[e.piece] === e.day && onOwnDay(e.piece, e.day)) {
+          rec.quality[e.piece] = score; // plan 54, Stage 3 (Q9, Q17 b): the board's first stored score of this day
           wrote = true;
         }
       }

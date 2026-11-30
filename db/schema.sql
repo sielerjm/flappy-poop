@@ -45,8 +45,8 @@
 --                                  Quality score of a piece found on its day (plan 54)
 --   * call fill_advent_quality(...) the back-fill (plan 54): a score the device holds for an on-day piece the server
 --                                  has none for, filled once; never moves a day or a time
---   * call advent_quality_share(...) how many on-day scores of a piece are as rare as a given one, of how many (plan 54,
---                                  Q14 b): two counts, nothing per player
+--   * call advent_quality_share(...) how many on-day scores of a piece are as rare as the player's own, of how many
+--                                  (plan 54, Q14 b, Q17 b): two counts, nothing per player
 --   * call advent_board(...)       the 🧩 board for a season: names and piece counts, never ids; a page from p_offset
 -- Online play (plan 39). A device entering online play signs in anonymously (Supabase Auth: no email,
 -- nothing sent at sign-in), so its requests run as `authenticated`, which may call these and nothing
@@ -280,7 +280,7 @@
 --     public.utc_today(); drop table public.advent_pieces.
 --   undo the pieces' Quality copy (plan 54, Stage 3; before the Advent undo): restore submit_advent_piece,
 --     advent_progress and fold_player from git (before plan 54) and run this file; then drop function
---     public.fill_advent_quality(text, int, jsonb), public.advent_quality_share(int, int, int),
+--     public.fill_advent_quality(text, int, jsonb), public.advent_quality_share(text, int, int),
 --     public.advent_quality_parts(jsonb); alter table public.advent_pieces drop constraint advent_pieces_quality_whole,
 --     drop column quality, drop column quality_run, drop column quality_pipes.
 --   undo a run row's limits: restore run_row_problem from git and run this file; then
@@ -2253,24 +2253,32 @@ begin
 end;
 $$;
 
--- The tap card's line (plan 54, Stage 3, Q14 b): of p_season's on-day Quality scores of piece p_piece, how many are at
--- or under p_q (as rare or rarer: lower is rarer) and how many there are, { at_or_rarer, of }; null for a junk season,
--- piece or score. Hidden players (plan 30) are left out. Two counts and nothing per player; it never names or orders
--- anyone. The scores are device-made (unchecked), so a forged one moves its piece's counts by one; the game shows the
--- line to the card's owner only. With very few scored finds the counts say little and can bracket another's score:
--- the card (Stage 4) leaves the line out below a minimum count.
-create or replace function public.advent_quality_share(p_season int, p_piece int, p_q int)
+-- The tap card's line (plan 54, Stage 3, Q14 b and Q17 b): around the caller's own stored Quality score of piece p_piece
+-- in p_season (aliases resolved), how many of that piece's on-day scores are at or under it (as rare or rarer: lower is
+-- rarer; the caller's own counts) and how many there are, { at_or_rarer, of }; null for a bad id, no row, a row without
+-- a score, or a junk season or piece. Hidden players (plan 30) are left out, except the caller's own row. It takes no
+-- score to compare, only the caller's own (Michael's Q17 (b), 30 Nov: a form taking any score let a 🎁 finder's exact
+-- score be probed), so a new finder moves the counts by at most one, telling only whether they matched or beat you.
+-- Two counts and nothing per player. The scores are device-made (unchecked), so a forged one moves its piece's counts
+-- by one; the card (Stage 4) leaves the line out below a minimum count.
+create or replace function public.advent_quality_share(p_player_id text, p_season int, p_piece int)
 returns jsonb
 language sql
 stable
 security definer
 set search_path = public
 as $$
-  select case when p_season is null or p_piece is null or p_q is null or p_piece not between 1 and 24 or p_q not between 0 and 10000 then null
-              else (select jsonb_build_object('at_or_rarer', count(*) filter (where a.quality <= p_q), 'of', count(*))
-                    from public.advent_pieces a
-                    where a.season = p_season and a.piece = p_piece and a.quality is not null -- on its day: the table's check
-                      and not public.player_hidden(a.player_id)) end;
+  with me as (
+    select public.resolve_player(p_player_id) as id where p_player_id ~ '^[A-Za-z0-9_-]{22}$'
+  ), mine as (
+    select a.quality as q from public.advent_pieces a, me
+    where a.player_id = me.id and a.season = p_season and a.piece = p_piece and a.quality is not null
+  )
+  select (select jsonb_build_object('at_or_rarer', count(*) filter (where a.quality <= mine.q), 'of', count(*))
+          from public.advent_pieces a
+          where a.season = p_season and a.piece = p_piece and a.quality is not null -- on its day: the table's check
+            and (not public.player_hidden(a.player_id) or a.player_id = (select id from me)))
+  from mine;
 $$;
 
 -- A player's tree for p_season (plan 17, S1 as Michael decided 26 Nov): 'decorated' (🎄) for all 24 pieces
@@ -3989,8 +3997,8 @@ revoke execute on function public.advent_progress(text, int) from public, authen
 grant  execute on function public.advent_progress(text, int) to anon;
 revoke execute on function public.fill_advent_quality(text, int, jsonb) from public, authenticated;
 grant  execute on function public.fill_advent_quality(text, int, jsonb) to anon;
-revoke execute on function public.advent_quality_share(int, int, int) from public, authenticated;
-grant  execute on function public.advent_quality_share(int, int, int) to anon;
+revoke execute on function public.advent_quality_share(text, int, int) from public, authenticated;
+grant  execute on function public.advent_quality_share(text, int, int) to anon;
 revoke execute on function public.advent_board(text, int, int, int) from public, authenticated;
 grant  execute on function public.advent_board(text, int, int, int) to anon;
 
@@ -6496,7 +6504,7 @@ returns text
 language sql
 immutable
 as $$
-  select 'ce6b77a97e2fbb42'::text; -- schema stamp
+  select '9581a4cbd0c7934f'::text; -- schema stamp
 $$;
 revoke execute on function public.schema_version() from public, authenticated;
 grant  execute on function public.schema_version() to anon;
