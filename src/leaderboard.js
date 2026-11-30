@@ -1886,3 +1886,11 @@ export async function deleteResearch(playerId, opts = {}) {
   const out = await request('/rpc/delete_research', { method: 'POST', errors: true, body: { p_player_id: playerId } }, opts);
   return typeof out === 'boolean' ? true : null;
 }
+
+// Plan 54, 3.3 stubs (tests first): built in the next commit.
+export function adventQualityToFill() {
+  throw new Error('plan 54, 3.3: not built yet');
+}
+export async function fillAdventQuality() {
+  throw new Error('plan 54, 3.3: not built yet');
+}

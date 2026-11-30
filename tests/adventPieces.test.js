@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { TUNING as T, LEADERBOARD } from '../src/config.js';
 import { adventReleased, adventBacklog, rollAdventTarget, adventSpawnPair, adventPairChance, adventSpawnHere, adventStatus, adventClock, createRng, shiftDayKey } from '../src/logic.js';
-import { createAdventStore, createAdventQueue, submitAdventPiece, fetchAdventProgress, fetchDailyBoard, waitsForDailyRun } from '../src/leaderboard.js';
+import { createAdventStore, createAdventQueue, submitAdventPiece, fetchAdventProgress, fetchDailyBoard, waitsForDailyRun, adventQualityToFill, fillAdventQuality } from '../src/leaderboard.js';
 import { fakeStorage, playScene, registry } from './support/scenes.js';
 import { ADVENT_ART } from '../src/advent.js';
 import { freshDb, installPostgrest, pinServerDay, asAnon, id } from './support/postgrest.js';
@@ -356,6 +356,102 @@ test('submit_advent_piece and advent_progress through the Data API: stored with 
   }
 });
 
+// ---- Plan 54, Stage 3 (Q9, Q16): each on-day piece's Quality score { q, run, pipes } rides its queue entry to
+// submit_advent_piece, comes back from advent_progress, and a score the board lacks is back-filled once a page load.
+
+const SCORE = { q: 4200, run: 2, pipes: 19 };
+
+test('the queue carries an on-day piece\'s score (Q16): q, run and pipes ride its entry and batch; none, junk or a late day sends piece and day alone', async () => {
+  const q = createAdventQueue(fakeStorage());
+  q.add({ playerId: PID, season: 2026, piece: 5, day: TODAY, ...SCORE });
+  q.add({ playerId: PID, season: 2026, piece: 4, day: YESTERDAY });
+  q.add({ playerId: PID, season: 2026, piece: 3, day: TODAY, q: 20000, run: 1, pipes: 0 });
+  q.add({ playerId: PID, season: 2026, piece: 2, day: TODAY, ...SCORE });
+  assert.deepEqual(q.load().map((e) => [e.piece, e.q ?? null, e.run ?? null, e.pipes ?? null]), [[5, 4200, 2, 19], [4, null, null, null], [3, null, null, null], [2, null, null, null]],
+    'a junk score, or one on a late find, is not kept');
+  const sent = [];
+  await q.drain(async (pid, list) => (sent.push(...list), { stored: list.map((e) => e.piece), kept: [], refused: [] }), { today: TODAY });
+  assert.deepEqual(sent, [{ piece: 5, day: TODAY, ...SCORE }, { piece: 4, day: YESTERDAY }, { piece: 3, day: TODAY }, { piece: 2, day: TODAY }]);
+  assert.deepEqual(q.load(), []);
+});
+
+test('the store\'s merge (Q9): the board\'s score for a same-day piece the device has none for; an earlier board day brings its own score or none; never rarer wins', () => {
+  const storage = fakeStorage();
+  const s = createAdventStore(storage, 2026);
+  const rare = { q: 100, run: 9, pipes: 300 };
+  const other = { q: 6000, run: 1, pipes: 7 };
+  s.add(5, '2026-12-05', SCORE);
+  s.add(6, '2026-12-06'); // on its day, no score here (an older build, or a sign-out since)
+  s.add(7, '2026-12-08'); // late on this device
+  s.add(8, '2026-12-09');
+  const changed = s.merge([
+    { piece: 5, day: '2026-12-05', quality: rare }, // the device's own score stays: first stored, never "rarer wins"
+    { piece: 6, day: '2026-12-06', quality: other }, // filled from the board
+    { piece: 7, day: '2026-12-07', quality: rare }, // an earlier board day brings its score
+    { piece: 8, day: '2026-12-09' },
+    { piece: 9, day: '2026-12-09', quality: other }, // new, with its score
+    { piece: 10, day: '2026-12-11', quality: other }, // new, late: a score there is junk
+    { piece: 11, day: '2026-12-11', quality: { q: 20000, run: 1, pipes: 0 } }, // late and junk
+    { piece: 12, day: '2026-12-12', quality: { q: 50, run: 0, pipes: 0 } }, // junk run: no score
+    { piece: '6', day: '2026-12-06', quality: rare }, null,
+  ]);
+  assert.equal(changed, 5, 'pieces 7, 9, 10, 11 and 12 moved or arrived; a score alone does not count');
+  const want = { 5: SCORE, 6: other, 7: rare, 9: other };
+  assert.deepEqual(s.quality(), want);
+  assert.deepEqual(createAdventStore(storage, 2026).quality(), want, 'written');
+  // An earlier board day with no score drops the device's (that day's find was not this device's).
+  const t = createAdventStore(fakeStorage(), 2026);
+  t.add(4, '2026-12-05');
+  t.merge([{ piece: 4, day: '2026-12-04' }]);
+  assert.deepEqual(t.quality(), {});
+  // A merge whose only change is a score still writes it.
+  const u = createAdventStore(storage, 2027);
+  u.add(6, '2027-12-06');
+  assert.equal(u.merge([{ piece: 6, day: '2027-12-06', quality: other }]), 0);
+  assert.deepEqual(createAdventStore(storage, 2027).quality(), { 6: other });
+});
+
+test('adventQualityToFill: the device\'s on-day scores for pieces the board holds on that day with none; nothing for a piece still queued', () => {
+  const quality = { 3: SCORE, 4: { q: 1, run: 1, pipes: 0 }, 5: { q: 7000, run: 3, pipes: 40 }, 6: SCORE };
+  const list = [
+    { piece: 5, day: '2026-12-05' },
+    { piece: 4, day: '2026-12-04', quality: { q: 2, run: 1, pipes: 0 } }, // the board has one
+    { piece: 3, day: '2026-12-03' },
+    { piece: 2, day: '2026-12-02' }, // the device has no score
+    { piece: 7, day: '2026-12-08' },
+  ]; // piece 6 is not on the board yet: its submit carries the score
+  assert.deepEqual(adventQualityToFill(quality, list), [{ piece: 3, ...SCORE }, { piece: 5, q: 7000, run: 3, pipes: 40 }]);
+  assert.deepEqual(adventQualityToFill({ 5: SCORE }, [{ piece: 5, day: '2026-12-04' }]), [], 'the board holds it from another day');
+  assert.deepEqual(adventQualityToFill({ 5: { q: -1, run: 1, pipes: 0 } }, [{ piece: 5, day: '2026-12-05' }]), [], 'a junk score');
+  assert.deepEqual(adventQualityToFill(null, list), []);
+  assert.deepEqual(adventQualityToFill(quality, null), []);
+});
+
+test('the score through the Data API: submit_advent_piece takes it, advent_progress returns it, fillAdventQuality back-fills a missing one', async () => {
+  const db = await freshDb();
+  await pinServerDay(db, TODAY);
+  const api = installPostgrest(db);
+  try {
+    assert.deepEqual(await submitAdventPiece(PID, [{ piece: 5, day: TODAY, ...SCORE }, { piece: 4, day: YESTERDAY, q: 'x', run: 1, pipes: 0 }]), { stored: [5, 4], kept: [], refused: [] });
+    assert.deepEqual(api.log.at(-1).body.p_pieces, [{ piece: 5, day: TODAY, ...SCORE }, { piece: 4, day: YESTERDAY }], 'a junk score is not sent; its piece is');
+    assert.deepEqual(await fetchAdventProgress(PID, 2026), [{ piece: 4, day: YESTERDAY }, { piece: 5, day: TODAY, quality: SCORE }]);
+    assert.equal(await fillAdventQuality(PID, 2026, [{ piece: 4, q: 900, run: 4, pipes: 50 }]), 1);
+    assert.deepEqual((await fetchAdventProgress(PID, 2026))[0], { piece: 4, day: YESTERDAY, quality: { q: 900, run: 4, pipes: 50 } });
+    assert.equal(await fillAdventQuality(PID, 2026, [{ piece: 4, q: 1, run: 1, pipes: 0 }]), 0, 'once');
+    const calls = api.log.length;
+    for (const bad of [[], [{ piece: 4, q: -1, run: 1, pipes: 0 }], [{ piece: 0, ...SCORE }], Array.from({ length: 25 }, () => ({ piece: 4, ...SCORE })), null]) {
+      assert.equal(await fillAdventQuality(PID, 2026, bad), null, JSON.stringify(bad)?.slice(0, 40));
+    }
+    assert.equal(await fillAdventQuality('short', 2026, [{ piece: 4, ...SCORE }]), null);
+    assert.equal(api.log.length, calls, 'junk is never sent');
+    // A row the server returns with a junk or late score reads as no score.
+    await db.query("insert into public.advent_pieces (player_id, season, piece, day) values ($1, 2026, 3, '2026-12-04')", [OTHER]);
+    assert.deepEqual(await fetchAdventProgress(OTHER, 2026), [{ piece: 3, day: '2026-12-04' }]);
+  } finally {
+    api.restore();
+  }
+});
+
 // ---- Play's wiring (2.6), on stub scenes (tests/support/scenes.js): the rules the scene adds to the helpers above.
 
 /** A Play stand-in on a December Daily: a real store and queue in fake storage, a fixed RNG. */
@@ -431,6 +527,50 @@ test('Play: the piece is caught mid-fart, when every other pickup scrolls throug
   s.collectItem(piece);
   assert.equal(piece.destroyed, true);
   assert.equal(s.advent.found, true);
+});
+
+test('Play (plan 54, Q16): a caught on-day piece queues its score with it; a catch-up piece queues piece and day alone', () => {
+  const s = pieceScene();
+  const store = s.adventStores.get(2026);
+  store.setClock('2026-12-05', { s: 0.42, held: { ...SCORE, today: true }, runs: 2, pipes: 30 });
+  s.advent = { piece: 5, day: '2026-12-05', season: 2026, startN: 0, pair: 5, keep: 1, misses: 0, reach: 9, spawned: true, found: false };
+  s.takeAdvent();
+  assert.deepEqual(store.quality(), { 5: SCORE });
+  assert.deepEqual(s.adventQueue.load(), [{ playerId: PID, season: 2026, piece: 5, day: '2026-12-05', ...SCORE }]);
+  const late = pieceScene();
+  late.adventStores.get(2026).setClock('2026-12-05', { s: 0.42, held: { ...SCORE, today: false }, runs: 2, pipes: 30 });
+  late.advent = { piece: 2, day: '2026-12-05', season: 2026, startN: 0, pair: 5, keep: 1, misses: 0, reach: 9, spawned: true, found: false };
+  late.takeAdvent();
+  assert.deepEqual(late.adventQueue.load(), [{ playerId: PID, season: 2026, piece: 2, day: '2026-12-05' }]);
+});
+
+test('Play (plan 54, Q9): the page load\'s pull takes the board\'s scores, then back-fills the ones the board lacks, once; a later page load sends none', async () => {
+  const db = await freshDb();
+  await pinServerDay(db, TODAY);
+  await db.query("insert into public.advent_pieces (player_id, season, piece, day, quality, quality_run, quality_pipes) values ($1, 2026, 5, '2026-12-05', null, null, null), ($1, 2026, 4, '2026-12-04', 900, 4, 50), ($1, 2026, 3, '2026-12-03', 8000, 1, 5)", [PID]);
+  const api = installPostgrest(db);
+  try {
+    const reg = registry();
+    const s = pieceScene({ reg });
+    s.save = { id: PID };
+    const store = s.adventStores.get(2026);
+    store.add(5, '2026-12-05', SCORE); // stored by an older build: the board has the piece, not its score
+    store.add(3, '2026-12-03', { q: 300, run: 6, pipes: 90 }); // the board kept another device's first score
+    store.add(6, '2026-12-05', null); // late, still queued
+    await s.pullAdventProgress(TODAY);
+    assert.deepEqual(store.quality(), { 3: { q: 300, run: 6, pipes: 90 }, 4: { q: 900, run: 4, pipes: 50 }, 5: SCORE }, 'piece 4 from the board; 3 and 5 kept');
+    const fills = api.log.filter((c) => c.fn === 'fill_advent_quality');
+    assert.deepEqual(fills.map((c) => c.body.p_scores), [[{ piece: 5, ...SCORE }]], 'one call, the one score the board lacks');
+    assert.equal((await db.query('select quality from public.advent_pieces where player_id = $1 and piece = 5', [PID])).rows[0].quality, SCORE.q);
+    assert.equal((await db.query('select quality from public.advent_pieces where player_id = $1 and piece = 3', [PID])).rows[0].quality, 8000, 'first stored wins');
+    await s.pullAdventProgress(TODAY);
+    assert.equal(api.log.filter((c) => c.fn === 'advent_progress').length, 1, 'once a page load');
+    reg.set('adventProgressFor', null); // the next page load
+    await s.pullAdventProgress(TODAY);
+    assert.equal(api.log.filter((c) => c.fn === 'fill_advent_quality').length, 1, 'nothing left to fill: no call');
+  } finally {
+    api.restore();
+  }
 });
 
 test('Play: the Advent sync steps never throw, so the posts after them in syncLeaderboard always run', async () => {
