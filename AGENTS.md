@@ -29,7 +29,7 @@ stream in both modes), and every level carries **one guaranteed kernel**
 at that pair's gap, still; from level 2 it takes its pair's band slot, or the next pair's without a box or
 bean, or past the last pipe; `clearFieldAhead` re-arms it when a respawn clears it untaken). A coin or a
 box's coin draw goes into the purse (`effects.addCoins`, `Coin_Pickup.mp3`), shown in the top-left
-inventory over the beans (`inventoryRows`, `TUNING.hudInventory`: the rows shown stack from the top; in an online race they start at `TUNING.online.inventoryY0`, below the opponent's pill). Coins
+inventory over the beans (`inventoryRows`, `TUNING.hudInventory`: the rows shown stack from the top; in an online race they start at `TUNING.online.inventoryY0`, below the opponent's pill; the rows are coins, beans, then the caught Advent gift: a December Daily run's gift from the catch to the next run's start, made at the catch, `hudInventory.giftPopMs` pops it in, lifted in a level break, and the lights' soft white copy covers it via `hudShadowCopy` / `addHudShadow`). Coins
 last **one run**: `start()` empties the purse, nothing is saved, a single-player death empties it and clears
 every power-up (`effects.clearPowerups`), and a two-player crash keeps `crashCoins` (90 %, rounded down) and
 clears the power-ups. Pickups with no motion data pulse (`pulseStill` / `pulseScale`, `stillPulseScale`,
@@ -442,7 +442,7 @@ day through the game registry.
   the landing for its click, the glow is off after closing, a book closed mid-flight does not land the piece twice on the next open,
   the Daily window's 🧩 line opens the book and closing goes back to the Daily window, and the 🧩 board tab reads a stubbed
   `advent_board` with the trees beside the names. Stage 1c's checks (1c.11): the stored Quality score (a catch of the day's own piece keeps it, a catch-up piece none),
-  the odds (no piece before pipe 5; its second, lower run holds no gift past the run gate and adds no miss under `missMinPipes`), the day's clock, the December twins at Over, the share card and How to play, and the fairy lights in both halves of a race.
+  the odds (no piece before pipe 5; its second, lower run holds no gift past the run gate and adds no miss under `missMinPipes`), the day's clock, the December twins at Over, the share card and How to play, and the fairy lights in both halves of a race. Plan 54's checks (0.39.0): the HUD gift row after the catch and none in the no-gift run, the caught piece's star look, the stars' toggle by a real tap and by the pad, held across a reopen and gone after a reload, an on-day piece with no score in gold, and the (?) card inside y 40 to 1240 in en and zh-Hans.
   Checked by `tests/advent.test.js`, `tests/adventScene.test.js`, `tests/assets.test.js` and `tests/tools.test.js`.
 - **Advent pieces** (Stage 2b, v0.36.0; `TUNING.advent.piece`: `count` 24, `minPair` 5, `startChance` 0.03, `stepChance` 0.006,
   `missChance` 0.005, `runChance` 0.25, `runMissChance` 0.05, `missMinPipes` 5, `todayWeight` 3, `firstDayPair` 9; odds lowered and the run gate added in plan 57, v0.38.1). Piece k comes out on k Dec. A December Daily run (`runIsDaily` and `adventSeason`) offers one: `rollAdvent` in
@@ -453,7 +453,7 @@ day through the game registry.
   guaranteed. **Run gate** (plan 57, D4, Michael 29 Nov: about 5 Daily runs a piece): a run holds a gift at all with chance `adventRunChance(misses, t)`, `runChance` 0.25 plus `runMissChance` 0.05 for each of the day's misses (capped at 1, so certain from the 15th miss). The gate is folded into `adventSpawnRoll`'s one draw (a run past it gets pair `Infinity`: no gift) and into `adventHidden`, which stops where the odds reach 1, so the Quality clock stays pure. A miss counts only once the run passed `missMinPipes` 5 pipes (a shorter run adds none; no player text says so). **The sure 1 Dec gift** (D5): on 1 Dec of every year `adventSureRoll(day, t)` makes every run that rolls a piece show it from pair `firstDayPair` 9 (keep 1, `sure: true` on the roll), past the gate and the pipe odds, until piece 1 is caught; `adventClockHidden(…, { sure })` leaves s alone on such a run. 1 Dec is also Daily level 4 (see the Daily rule above). Tests: `tests/adventGate.test.js`. The piece is caught even mid-fart (`takeAdvent`) and never sits in a
   storm's band slots (`stormCovers`). No piece when nothing is left to find. **Found-day store** `flappyPoop.advent.<season>`
   (`createAdventStore`, `{ found: { piece: day }, miss, seen, quality }`, `miss` holding the day's misses and its Quality clock; the device's own record, so a test run or a Pretend date uses a
-  session sandbox, and Sign out clears it, `clearAdventStores`). **Piece Quality clock** (1c.Q): private and recording only (nothing drawn, sent or in What's new; plan 54 shows it later): `adventClock*` and `adventHidden` in `src/logic.js` keep the day's chance of still being hidden, `Play.adventPairHere` records a showing and `adventQualityScore` stores the score (an integer 0 to 10000) of a day's own piece (`tests/adventQuality.test.js`). **Queue** `flappyPoop.adventQueue` (`createAdventQueue`, max 48): one
+  session sandbox, and Sign out clears it, `clearAdventStores`). **Piece Quality clock** (1c.Q): drawn in the book since plan 54 Stage 2 (0.39.0, see **The Advent book**), never sent or on any board (Stage 3 adds the server copy): `adventClock*` and `adventHidden` in `src/logic.js` keep the day's chance of still being hidden, `Play.adventPairHere` records a showing and `adventQualityScore` stores the score (an integer 0 to 10000) of a day's own piece (`tests/adventQuality.test.js`). **Queue** `flappyPoop.adventQueue` (`createAdventQueue`, max 48): one
   batch a player a sync, drained after `drainDaily` and before `drainCareer`, each piece waiting for its run's post (`waitsForDailyRun`);
   `submit_advent_piece` answers `{ stored, kept, refused }` (`kept` stays in the queue while its day is today or yesterday, `refused`
   leaves it and stays in the book, `too soon` keeps the batch). `advent_progress` is merged once a page load (a union, the earlier day
@@ -466,11 +466,15 @@ day through the game registry.
   The 24 pieces are interlocking jigsaw pieces: each sits in a frame of `cellPx + 2 x padPx` = 516 texture px (258 logical px, `adventBookLayout.frame`)
   drawn centred on its 166 px slot (depth 2; the tabs overlap the neighbors' locks at depth 1). **Locked pieces** are the piece's own frame under a
   FILL tint (`fillTintMode()`, null without `TintModes.FILL` or without WebGL) in a two-shade checkerboard (`adventLockShade(cell, T)` in `src/logic.js`;
-  `TUNING.advent.book`: panel size, `lockFill`, `lockFillB` 0x371d2a); with no fill tint or no sheet (offline) the lock is a flat square. A gold star sits at
-  the slot's top-right corner on a piece found on its own day. **The flight's glow** is an outline glow made from the frame's alpha (texture
+  `TUNING.advent.book`: panel size, `lockFill`, `lockFillB` 0x371d2a); with no fill tint or no sheet (offline) the lock is a flat square. Every owned piece wears a **Quality star**
+  near the slot's top-right corner (`TUNING.advent.quality`: cuts B 7000 / 4500 / 2500 / 1000 on the 0 to 10000 score; WoW's names and colors: Common white, Uncommon green, Rare blue,
+  Epic purple with one ring, Legendary orange with two; Poor gray for a piece found after its day; the old gold for an on-day piece with no score on this device) on a dark disc, `starR` 15 at `starInset` 24, so disc and rings stay inside
+  the cell's solid corner (`tools/advent_puzzle.py` `STAR_INSET` 48, `--star-r 47`). Pure helpers in `src/logic.js`: `adventQualityLook`, `adventStarLook`, `adventBookPieces`' fourth argument `quality` and the `look` it returns,
+  `adventBookLayout.toggle` (`countHalfW`, `toggleHit`, `toggleDx`, `toggleR`). The **stars' toggle** sits at (576, 128) on the ✕'s row, in the focus ring after ✕ and (?); its state is the registry flag `adventStarsHidden`
+  (kept across opens for the page's life, a reload shows the stars again, no storage key). A flown piece's star pops after the lock click (`quality.popMs`, none under reduced motion). `Play.adventBook` returns `quality`. **The flight's glow** is an outline glow made from the frame's alpha (texture
   `advent-glow-<cell>`, removed after its fade; at most one alive, also cleared on shutdown). An instant landing (beyond the latest 3) gets a white
   FILL-tinted copy (`bookAnim.tintGrow` 1.06, `tintAlpha` 0.8; no new texture); without a fill tint or the sheet the old rounded-square `advent-glow` is used. Its
-  only text is "N of 24 found" (`adventBookCount`) and, after a piece lands, "N of 24 to go!" (`adventToGo`, `bookAnim.toGo`; T7). A (?) at the top left (`adventBookLayout.help`, mirroring the ✕) opens the book's card (`adventBookHelp`, `src/ui/helpCard.js`, shared with the Daily window's). The book shows no version line. The pure parts are in `src/logic.js`: `adventBookLayout` (the panel, the ✕, the 24
+  only text is "N of 24 found" (`adventBookCount`) and, after a piece lands, "N of 24 to go!" (`adventToGo`, `bookAnim.toGo`; T7). A (?) at the top left (`adventBookLayout.help`, mirroring the ✕) opens the book's card (`adventBookHelp`, `src/ui/helpCard.js`, shared with the Daily window's; its short added paragraph names the star colors, gray, gold and the toggle, the long form overflowed). The book shows no version line. The pure parts are in `src/logic.js`: `adventBookLayout` (the panel, the ✕, the 24
   slots), `adventBookPieces(found, season, t)` (which pieces fill which cells) and `adventBookSeason(day, t, hasPieces)` (December's own
   season; after December, last season **read-only** while this device owns a piece, else no book). The sheet
   `assets/advent/advent-puzzle.png` (2064 x 3096: 4 x 6 frames of 516 px, 256 colours, 473,351 bytes after oxipng; cut by `tools/advent_puzzle.py --shape jigsaw --seed 20261201 --tab 0.26`) loads in the Advent scene's
@@ -487,7 +491,7 @@ day through the game registry.
   `lockVolume`), lazy-loaded in December like the other two. **The 🧩 board** is the Leaderboard's fifth tab (after 📚), shown while the
   book has a season: `fetchAdventBoard` (RPC `advent_board`; rows `{ rank, name, pieces, onDay, award, me, total }`, null on junk) and
   `Leaderboard.showAdvent` (rank, name with the server's tree, pieces found; the footer is your place, or how to join).
-  Tests: `tests/adventBook.test.js`, plus the smoke's `advent` section.
+  Tests: `tests/adventBook.test.js`, `tests/adventQuality.test.js`, plus the smoke's `advent` section.
 - **Fairy lights** (Stage 1c, 1c.9, T14; the HUD shadow T14b). `assets/advent/fairy-lights.png` (`ADVENT_ART.lights`, `TUNING.advent.lights`) tiles along the ceiling villi all
   December: `Play.refreshLights` makes a tile sprite (`fairyLightsLayout`) and a glow per bulb (`lightsBulbs`, `twinkleAlpha`), `syncLights` scrolls them with the ceiling each frame.
   Decoration only, no body; under reduced motion the strip stays and the bulbs neither glow nor twinkle; every mode with a ceiling has them (runs, the Daily, both
@@ -1407,7 +1411,8 @@ src/
                             countdownLine, dailyGlyph / dailyGlyphNow, pickSanta, supportedSantas,
                             readyLayout's countdown and bowelidays boxes; Stage 1c: seasonIcon, adventToGo,
                             VERSION_LINE_OVERLAYS, the odds (adventPairChance, adventSpawnRoll), the Quality clock
-                            (adventClock*, adventHidden, adventQualityScore), the lights (fairyLightsLayout,
+                            (adventClock*, adventHidden, adventQualityScore), the stars (adventQualityLook,
+                            adventStarLook; plan 54), the lights (fairyLightsLayout,
                             lightsBulbs, twinkleAlpha); plan 56: adventLockShade. Fully unit-tested.
   changelog.js              What's new data, NO Phaser/DOM: CHANGELOG (one entry per
                             version, newest first: version, date like LAST_UPDATED's
@@ -2750,8 +2755,9 @@ src/
                             pays levelClearCoins (crashesThisLevel, reset at each
                             level start, +1 per respawn).
                             Coins and the shop: takeCoins (purse, collected.coin,
-                            refreshCoinHud, the coin sample), refreshInventory (coin
-                            and bean rows by inventoryRows), clearPowerups (die in
+                            refreshCoinHud, the coin sample), refreshInventory (coin,
+                            bean and caught-gift rows by inventoryRows; showGiftIcon makes
+                            the gift's icon at the catch, plan 54), clearPowerups (die in
                             single player with the purse emptied; startRespawn with
                             crashCoins), pulseStill / pulseScale (still pickups and
                             still beans breathe, body re-fitted), armKernel /
@@ -3073,6 +3079,10 @@ src/
                             bookAnim / button / sound. Draws each piece's 258 px frame on its
                             slot, locks as fill-tinted silhouettes, outline glow. Flies the latest 3 unseen pieces in
                             (a tap skips, none under reduced motion), then markSeen().
+                            Plan 54: each owned piece's Quality star (drawStar by its look,
+                            TUNING.advent.quality), the stars' toggle beside the ✕
+                            (toggleStars, drawToggle; registry adventStarsHidden), a
+                            flown piece's star popping in after the lock click.
                             tests/adventBook.test.js.
     (every overlay builds this.focus from pressable() items, ✕ first then its
                             rows (the Quiz is the exception: the challenge offer's Try it and
@@ -3735,7 +3745,7 @@ tests/                      node --test (schema.test.js, schemaOnline.test.js, s
                             at the line in a match only and cleared at GO, refreshRival's key.
                             Smoke: versus-match and online-race
                             check the bar through a break.
-  versus.test.js            TUNING.versus sanity (gate, ghost, disjoint key groups,
+  versus.test.js            TUNING.versus sanity (gate, ghost, disjoint key groups, inventoryRows' gift row (plan 54),
                             catch-up tiers), versusAvailable, versusLayout (= the wide
                             field's width, the maxWidth / 2 cap), createMatch /
                             resetMatch, keyGroup, claimDevice (touch takes its half,
@@ -3783,7 +3793,7 @@ tests/                      node --test (schema.test.js, schemaOnline.test.js, s
                             air's (and the 0.38.0 pull of 0.45 failing them), the light snow's coverage 5 s after a storm within 10 % of
                             calm's, a recycled flake's fresh x and phase.
   adventQuality.test.js     The piece Quality clock (1c.Q): adventSpawnRoll's keep, the clock's hidden / shown / caught steps,
-                            the stored score; recording only.
+                            the stored score; plan 54: adventQualityLook and the cuts.
   fairyLights.test.js       The fairy lights (1c.9): layout, bulbs, twinkleAlpha, the strip's seamless ends (tests/support/png.js).
   adventTrees.test.js       The 🎄 / 🌲 entries on found-day stores (adventAward).
   adventSchema.test.js      The 2a + 2b SQL in PGlite: utc_today, advent_season, pieces, progress, board, award, the
@@ -3792,7 +3802,7 @@ tests/                      node --test (schema.test.js, schemaOnline.test.js, s
                             input, the overlay on the stack, the sheet in its own preload, the found-day store's seen flag,
                             fetchAdventBoard, the 🧩 tab, adventTreeGlyph, the save panel's button; plan 56: the padded
                             frame (adventBookLayout.frame), adventLockShade, and scene stubs of drawPiece, makeLock,
-                            fillTintMode, makeGlow, land and fly.
+                            fillTintMode, makeGlow, land and fly; plan 54: the stars' looks, the toggle's layout and hit, the pop, the off-season stars.
   adventScene.test.js       The countdown line, and the December skin on the real Play prototype: the stock key
                             as state, the fart and boost alternation, the one lazy flight and its re-apply.
   ready.test.js             readyLayout boxes inside the field, non-overlapping,
