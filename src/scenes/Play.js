@@ -572,6 +572,10 @@ export class Play extends Phaser.Scene {
     this.coinText = this.add.text(this.col.x + hi.textX, hi.y0, '', { ...TEXT_STYLE, fontSize: `${hi.fontPx}px` }).setOrigin(0, 0.5).setDepth(20).setVisible(false);
     this.beanIcon = this.add.image(this.col.x + hi.iconX, hi.y0, 'bean').setDisplaySize(hi.iconPx, hi.iconPx).setDepth(20).setVisible(false);
     this.beanText = this.add.text(this.col.x + hi.textX, hi.y0, '', { ...TEXT_STYLE, fontSize: `${hi.fontPx}px` }).setOrigin(0, 0.5).setDepth(20).setVisible(false);
+    // Plan 54 (Michael, 30 Nov): the Advent gift's box as the next row once the run's gift is caught (showGiftIcon). Made
+    // at the catch, never here: the December art loads only in season, and an image made before it keeps the missing frame.
+    this.giftIcon = null;
+    this.giftTween = null;
     this.kernel = null; // the level's guaranteed kernel (armKernel)
     this.crashesThisLevel = 0; // two-player crashes in the current level (start / endLevelBreak reset it)
     this.readyTitle = this.add
@@ -1098,6 +1102,9 @@ export class Play extends Phaser.Scene {
     this.refreshTestBadge();
     this.collected = { fiber: 0, probiotic: 0, postbiotic: 0, bacteria: 0, bean: 0, mystery: 0, coin: 0 };
     this.advent = this.rollAdvent(daily, begin.pipes); // December: this Daily run's Advent piece, or null (plan 17, 2.6)
+    this.giftTween?.stop(); // plan 54: the HUD gift is the last run's; none until this run's is caught
+    this.giftTween = null;
+    this.giftIcon?.setVisible(false);
     this.calmAir(); // no storm carries over from the last run
     // December: a Daily run's or a match's snow storms (plan 17, 2.7; T16), walked from the shared course as its pairs spawn.
     this.stormRun = this.stormRunFor(daily, begin);
@@ -1610,7 +1617,7 @@ export class Play extends Phaser.Scene {
    * break continues the level, it never farts). `on` false puts them back.
    */
   breakHud(on) {
-    for (const o of [this.coinIcon, this.coinText, this.beanIcon, this.beanText, this.testBadge]) o?.setDepth(on ? 26 : 20);
+    for (const o of [this.coinIcon, this.coinText, this.beanIcon, this.beanText, this.giftIcon, this.testBadge]) o?.setDepth(on ? 26 : 20);
     this.beanButton?.setVisible(!on && Boolean(this.charged));
   }
 
@@ -2063,6 +2070,28 @@ export class Play extends Phaser.Scene {
     if (caught) store.setClock(a.day, caught.clock);
     if (added && !this.runIsTest && this.daily) this.adventQueue.add({ playerId: this.daily.playerId, season: a.season, piece: a.piece, day: a.day });
     this.playSample('advent-found', T.advent.sound.foundVolume, sfx.pickup); // the twinkle (2.7a); the pickup blip until it has loaded
+    this.showGiftIcon();
+  }
+
+  /**
+   * Plan 54 (Michael, 30 Nov: "so the player knows whether or not they got the box"): the caught gift's box joins the
+   * inventory as its next row (inventoryRows' gift) with a small pop (none under reduced motion), until the run ends.
+   * The image is made at the first catch: by then the `advent` texture has loaded (adventSpawnHere waits for it).
+   */
+  showGiftIcon() {
+    if (!this.textures?.exists?.(ADVENT_ART.piece)) return; // a scene stub, or (never in play) the art not in
+    const hi = T.hudInventory;
+    if (!this.giftIcon?.active) {
+      this.giftIcon = this.add.image(this.col.x + hi.iconX, hi.y0, ADVENT_ART.piece).setDepth(this.levelBreak ? 26 : 20).setVisible(false);
+      if (this.hudShadows) this.addHudShadow(this.giftIcon); // the lights are on: its soft white copy, as the others'
+    }
+    this.giftTween?.stop();
+    this.giftIcon.setDisplaySize(hi.iconPx, hi.iconPx);
+    this.refreshInventory();
+    if (prefersReducedMotion()) return;
+    const full = this.giftIcon.scaleX;
+    this.giftIcon.setScale(0);
+    this.giftTween = this.tweens.add({ targets: this.giftIcon, scale: full, duration: T.hudInventory.giftPopMs, ease: 'Back.easeOut', onComplete: () => (this.giftTween = null) });
   }
 
   /**
@@ -4631,11 +4660,16 @@ export class Play extends Phaser.Scene {
     this.refreshInventory();
   }
 
-  /** The inventory rows: coin ×n over bean ×n, each only while above 0, stacked from the top (inventoryRows). */
+  /** The inventory rows: coin ×n over bean ×n, each only while above 0, then the caught Advent gift, stacked from the top (inventoryRows). */
   refreshInventory() {
     const coins = this.purseCoins();
     const beans = this.effects.beans();
-    const rows = inventoryRows({ coins, beans }, T, this.half?.inventoryY0);
+    const gift = Boolean(this.advent?.found && this.giftIcon?.active);
+    const rows = inventoryRows({ coins, beans, gift }, T, this.half?.inventoryY0);
+    if (this.giftIcon?.active) {
+      this.giftIcon.setVisible(rows.gift != null);
+      if (rows.gift != null) this.giftIcon.setY(rows.gift);
+    }
     for (const [icon, text, y, n] of [[this.coinIcon, this.coinText, rows.coin, coins], [this.beanIcon, this.beanText, rows.bean, beans]]) {
       const show = y != null;
       icon.setVisible(show);
@@ -4829,25 +4863,30 @@ export class Play extends Phaser.Scene {
     for (const { copy } of this.hudShadows ?? []) copy.destroy();
     this.hudShadows = null;
     if (!on) return;
-    // A white silhouette: Phaser 4's fill tint (setTintFill is gone); without TintModes, no copy.
-    const fill = globalThis.Phaser?.TintModes?.FILL;
-    const white = (icon) => (fill === undefined ? null : this.add.image(icon.x, icon.y, icon.texture.key, icon.frame?.name).setTint(0xffffff).setTintMode(fill).setAlpha(sh.iconAlpha));
-    const out = [];
-    for (const icon of [this.coinIcon, this.beanIcon]) {
-      if (!icon?.texture) continue;
-      const copy = white(icon);
-      if (!copy) continue;
-      copy.setDepth((icon.depth ?? 20) - 0.05);
-      out.push({ icon, copy, local: false });
-    }
+    this.hudShadows = [];
+    for (const icon of [this.coinIcon, this.beanIcon, this.giftIcon]) if (icon?.active !== false) this.addHudShadow(icon);
     if (this.probioticHud?.list && this.probioticIcon?.texture) {
-      const copy = white(this.probioticIcon);
+      const copy = this.hudShadowCopy(this.probioticIcon);
       if (copy) {
         this.probioticHud.addAt(copy, 0); // inside the pulsing container, behind the icon
-        out.push({ icon: this.probioticIcon, copy, local: true });
+        this.hudShadows.push({ icon: this.probioticIcon, copy, local: true });
       }
     }
-    this.hudShadows = out;
+  }
+
+  /** A HUD icon's soft white copy (T14b): a white silhouette by Phaser 4's fill tint; without TintModes, null. */
+  hudShadowCopy(icon) {
+    const fill = globalThis.Phaser?.TintModes?.FILL;
+    if (fill === undefined || !icon?.texture) return null;
+    return this.add.image(icon.x, icon.y, icon.texture.key, icon.frame?.name).setTint(0xffffff).setTintMode(fill).setAlpha(T.advent.lights.shadow.iconAlpha);
+  }
+
+  /** Give a top-level HUD icon its white copy just under it while the lights show (syncLights follows its place). */
+  addHudShadow(icon) {
+    const copy = this.hudShadowCopy(icon);
+    if (!copy) return;
+    copy.setDepth((icon.depth ?? 20) - 0.05);
+    this.hudShadows?.push({ icon, copy, local: false });
   }
 
   /** A world pickup's texture (plan 17, 1.11; D2): its December twin once loaded, else the stock one. The kind stays the item's data. */

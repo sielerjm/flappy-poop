@@ -37,7 +37,7 @@ export const TUNING = {
   hudProbioticPulse: { scale: 1.1, ms: 600 }, // the probiotic / postbiotic HUD icon breathes 1 → scale and back every ms while its count runs; it grows hudProbioticSize × (scale − 1) / 2 per side, which must stay under hudRightLayout's 8 px gap to the count (tests/tuning.test.js)
   hudScoreY: 116, // px centre line of the 80 px score (and the 🚽 beside it): below the progress bar with air between
   // The inventory at the chrome column's top left: coin ×n, then bean ×n (each row only while above 0).
-  hudInventory: { y0: 156, pitch: 60, iconX: 72, textX: 108, iconPx: 56, fontPx: 36 }, // px: the inventory rows (coins, then beans) stack down from y0 one pitch apart, only the rows shown; x from the chrome column's left edge
+  hudInventory: { y0: 156, pitch: 60, iconX: 72, textX: 108, iconPx: 56, fontPx: 36, giftPopMs: 250 }, // px: the inventory rows (coins, then beans, then a caught Advent gift, plan 54) stack down from y0 one pitch apart, only the rows shown; x from the chrome column's left edge; giftPopMs: ms of the gift's pop as it joins
   pipePoints: 1, // points per pipe pair passed (× the postbiotic multiplier)
   maxFallAngle: 90, // degrees nose-down at terminal fall
   maxRiseAngle: -25, // degrees nose-up right after a flap
