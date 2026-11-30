@@ -6,15 +6,15 @@
   <script type="importmap">
   {"imports": {
     "./src/achievements.js": "./src/achievements.js?h=7fb0bd43b1",
-    "./src/advent.js": "./src/advent.js?h=36d4b4f5e0",
-    "./src/changelog.js": "./src/changelog.js?h=31a977926f",
-    "./src/config.js": "./src/config.js?h=099312aa62",
+    "./src/advent.js": "./src/advent.js?h=c7d9658041",
+    "./src/changelog.js": "./src/changelog.js?h=cc63b8e4b5",
+    "./src/config.js": "./src/config.js?h=3948d00f83",
     "./src/education.js": "./src/education.js?h=ef29b1fb5e",
     "./src/fsrs.js": "./src/fsrs.js?h=d8492a1fbe",
-    "./src/i18n.js": "./src/i18n.js?h=67a534a4d8",
+    "./src/i18n.js": "./src/i18n.js?h=0a7252691d",
     "./src/input/pad.js": "./src/input/pad.js?h=e5def632b0",
-    "./src/leaderboard.js": "./src/leaderboard.js?h=8eca0fe41f",
-    "./src/logic.js": "./src/logic.js?h=9c847f97c5",
+    "./src/leaderboard.js": "./src/leaderboard.js?h=44cf37fa80",
+    "./src/logic.js": "./src/logic.js?h=79b118a7da",
     "./src/main.js": "./src/main.js?h=03595257a9",
     "./src/online.js": "./src/online.js?h=2fed66a7f9",
     "./src/onlineAccount.js": "./src/onlineAccount.js?h=08f891661f",
@@ -31,7 +31,7 @@
     "./src/runStats.js": "./src/runStats.js?h=ef858080aa",
     "./src/save.js": "./src/save.js?h=e67c038e61",
     "./src/scenes/About.js": "./src/scenes/About.js?h=d3d29a16f7",
-    "./src/scenes/Advent.js": "./src/scenes/Advent.js?h=b45d2382d4",
+    "./src/scenes/Advent.js": "./src/scenes/Advent.js?h=1ea8ebb5df",
     "./src/scenes/Boot.js": "./src/scenes/Boot.js?h=7b5151e34c",
     "./src/scenes/Changelog.js": "./src/scenes/Changelog.js?h=e374a9be1a",
     "./src/scenes/Daily.js": "./src/scenes/Daily.js?h=88f19ad7ae",
@@ -41,7 +41,7 @@
     "./src/scenes/Leaderboard.js": "./src/scenes/Leaderboard.js?h=91b436e0c7",
     "./src/scenes/OnlineRace.js": "./src/scenes/OnlineRace.js?h=b07d0886eb",
     "./src/scenes/Over.js": "./src/scenes/Over.js?h=5845a2ff7f",
-    "./src/scenes/Play.js": "./src/scenes/Play.js?h=b13636ce3d",
+    "./src/scenes/Play.js": "./src/scenes/Play.js?h=4f332a71d9",
     "./src/scenes/Quiz.js": "./src/scenes/Quiz.js?h=7fdea351f0",
     "./src/scenes/SantaPicker.js": "./src/scenes/SantaPicker.js?h=3ddb68ac6e",
     "./src/scenes/Settings.js": "./src/scenes/Settings.js?h=efcc0be240",
@@ -66,7 +66,7 @@
     "./src/ui/finish.js": "./src/ui/finish.js?h=d83b89bc1c",
     "./src/ui/focus.js": "./src/ui/focus.js?h=b203382f71",
     "./src/ui/glow.js": "./src/ui/glow.js?h=4e661e8c26",
-    "./src/ui/helpCard.js": "./src/ui/helpCard.js?h=a9965fe1d5",
+    "./src/ui/helpCard.js": "./src/ui/helpCard.js?h=865b3ff2fe",
     "./src/ui/infoCard.js": "./src/ui/infoCard.js?h=dcce51a5b0",
     "./src/ui/levelBar.js": "./src/ui/levelBar.js?h=e624aac51c",
     "./src/ui/onlineAccountViews.js": "./src/ui/onlineAccountViews.js?h=2f4502be26",
@@ -82,7 +82,7 @@
     "./src/ui/shareCard.js": "./src/ui/shareCard.js?h=1a8cb854b0",
     "./src/ui/snowfall.js": "./src/ui/snowfall.js?h=bc3ec0cd7e",
     "./src/ui/tabs.js": "./src/ui/tabs.js?h=dbda91317c",
-    "./src/ui/toggle.js": "./src/ui/toggle.js?h=30040abc11",
+    "./src/ui/toggle.js": "./src/ui/toggle.js?h=0f906fb6e4",
     "./src/ui/tournamentPanel.js": "./src/ui/tournamentPanel.js?h=5715a22ac3",
     "./src/ui/tray.js": "./src/ui/tray.js?h=874120a491",
     "./src/versus.js": "./src/versus.js?h=32d4a16c4f"
@@ -98,11 +98,11 @@
   <link rel="preconnect" href="https://cdn.jsdelivr.net">
   <!-- The module graph is four levels deep, and a browser only learns a level once the one above has arrived: these start the big first-run modules at once (plan 35, 2.4). The hrefs are exactly the URLs the imports use, or the preload is wasted: bare in the tree, and `npm run push` writes the import map's ?h= into them and into the main tag (tools/sw_stamp.mjs, plan 35, 3.1). -->
   <link rel="modulepreload" href="src/main.js?h=03595257a9">
-  <link rel="modulepreload" href="src/config.js?h=099312aa62">
-  <link rel="modulepreload" href="src/logic.js?h=9c847f97c5">
-  <link rel="modulepreload" href="src/i18n.js?h=67a534a4d8">
+  <link rel="modulepreload" href="src/config.js?h=3948d00f83">
+  <link rel="modulepreload" href="src/logic.js?h=79b118a7da">
+  <link rel="modulepreload" href="src/i18n.js?h=0a7252691d">
   <link rel="modulepreload" href="src/scenes/Boot.js?h=7b5151e34c">
-  <link rel="modulepreload" href="src/scenes/Play.js?h=b13636ce3d">
+  <link rel="modulepreload" href="src/scenes/Play.js?h=4f332a71d9">
   <!-- ?v= on the icons: browsers cache favicons and manifest icons by URL for a long time; bump it when the icon art changes. -->
   <link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png?v=2">
   <link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png?v=2">

@@ -41,7 +41,12 @@
 --   * call play_days(...)          the days the player played, for their day streaks (plan 34): their own id only, days only;
 --                                  keeps the time zone it is sent (never shown) and the longest Singleplayer streak
 --   * call submit_advent_piece(...) December's Advent pieces a run found (plan 17): today's or yesterday's, one per piece
---   * call advent_progress(...)    the pieces the player holds for a season: their own id only, pieces and days only
+--   * call advent_progress(...)    the pieces the player holds for a season: their own id only, pieces, days and the
+--                                  Quality score of a piece found on its day (plan 54)
+--   * call fill_advent_quality(...) the back-fill (plan 54): a score the device holds for an on-day piece the server
+--                                  has none for, filled once; never moves a day or a time
+--   * call advent_quality_share(...) how many on-day scores of a piece are as rare as the player's own, of how many
+--                                  (plan 54, Q14 b, Q17 b): two counts, nothing per player
 --   * call advent_board(...)       the 🧩 board for a season: names and piece counts, never ids; a page from p_offset
 -- Online play (plan 39). A device entering online play signs in anonymously (Supabase Auth: no email,
 -- nothing sent at sign-in), so its requests run as `authenticated`, which may call these and nothing
@@ -273,6 +278,11 @@
 --     plan 17) with daily_board's grant, run this file, delete from public.achievement_defs where id in
 --     ('advent_tree_2026', 'advent_pine_2026'), and drop function public.advent_season(date),
 --     public.utc_today(); drop table public.advent_pieces.
+--   undo the pieces' Quality copy (plan 54, Stage 3; before the Advent undo): restore submit_advent_piece,
+--     advent_progress and fold_player from git (before plan 54) and run this file; then drop function
+--     public.fill_advent_quality(text, int, jsonb), public.advent_quality_share(text, int, int),
+--     public.advent_quality_parts(jsonb); alter table public.advent_pieces drop constraint advent_pieces_quality_whole,
+--     drop column quality, drop column quality_run, drop column quality_pipes.
 --   undo a run row's limits: restore run_row_problem from git and run this file; then
 --     drop function public.run_limits().
 --   undo the board pages (plan 28, 5.2): drop function public.score_board(text, int, int),
@@ -893,6 +903,18 @@ create table if not exists public.advent_pieces (
 );
 alter table public.advent_pieces enable row level security;
 revoke all on public.advent_pieces from public, anon, authenticated;
+-- Plan 54, Stage 3 (Q9, Q16): a piece found on its own day keeps its Quality score, made on the player's device
+-- (logic.js adventQualityScore: 0 to 10000, lower is rarer), the run of that day it showed on and the pipes flown
+-- before it, so a sign-out or a new phone gets its star back. All three or none, and none on a late find. Filled once
+-- (submit_advent_piece or fill_advent_quality), never "rarer wins". Private to its owner: advent_progress returns
+-- it to that player only, and advent_quality_share counts scores without naming anyone; no board or profile reads it.
+alter table public.advent_pieces add column if not exists quality smallint check (quality between 0 and 10000);
+alter table public.advent_pieces add column if not exists quality_run smallint check (quality_run >= 1);
+alter table public.advent_pieces add column if not exists quality_pipes int check (quality_pipes >= 0);
+alter table public.advent_pieces drop constraint if exists advent_pieces_quality_whole;
+alter table public.advent_pieces add constraint advent_pieces_quality_whole check (
+  (quality is null) = (quality_run is null) and (quality is null) = (quality_pipes is null)
+  and (quality is null or extract(day from day) = piece));
 
 -- 32-bit FNV-1a over a text's characters (fnv1a32 in src/logic.js: day keys are
 -- ASCII, so the code points match the client's UTF-16 units). Internal.
@@ -1306,12 +1328,19 @@ begin
     set score = excluded.score, level = excluded.level, pipes = excluded.pipes, submitted_at = excluded.submitted_at
     where public.advent_season(excluded.day) and excluded.score > public.daily_scores.score;
   delete from public.daily_scores where player_id = v_merge;
-  -- Advent pieces (plan 17): every piece of both, at the earlier day each was found.
-  insert into public.advent_pieces (player_id, season, piece, day, submitted_at)
-  select v_keep, a.season, a.piece, a.day, a.submitted_at from public.advent_pieces a where a.player_id = v_merge
+  -- Advent pieces (plan 17): every piece of both, at the earlier day each was found, with that row's Quality score
+  -- (plan 54, Stage 3); found on the same day, the kept player's score, else the merged one's (the day and time stay).
+  insert into public.advent_pieces (player_id, season, piece, day, submitted_at, quality, quality_run, quality_pipes)
+  select v_keep, a.season, a.piece, a.day, a.submitted_at, a.quality, a.quality_run, a.quality_pipes
+  from public.advent_pieces a where a.player_id = v_merge
   on conflict (player_id, season, piece) do update
-    set day = excluded.day, submitted_at = excluded.submitted_at
-    where excluded.day < public.advent_pieces.day;
+    set day           = least(public.advent_pieces.day, excluded.day),
+        submitted_at  = case when excluded.day < public.advent_pieces.day then excluded.submitted_at else public.advent_pieces.submitted_at end,
+        quality       = excluded.quality,
+        quality_run   = excluded.quality_run,
+        quality_pipes = excluded.quality_pipes
+    where excluded.day < public.advent_pieces.day
+       or (excluded.day = public.advent_pieces.day and public.advent_pieces.quality is null and excluded.quality is not null);
   delete from public.advent_pieces where player_id = v_merge;
   insert into public.player_counters (player_id, counters, last_batch, updated_at, recent_batches)
   select v_keep, m.counters, m.last_batch, m.updated_at, m.recent_batches
@@ -2059,13 +2088,43 @@ as $$
   order by r.prank;
 $$;
 
+-- A piece's Quality score from one entry of a batch (plan 54, Stage 3): its q (0 to 10000), run (1 to 32767) and
+-- pipes (0 or more) as whole JSON numbers, all three, as array[q, run, pipes]; null for anything else, never an error
+-- (a device-made score that is junk costs the piece its score, never the batch). Internal.
+create or replace function public.advent_quality_parts(e jsonb)
+returns int[]
+language plpgsql
+immutable
+as $$
+begin
+  if jsonb_typeof(e) is distinct from 'object' then
+    return null;
+  end if;
+  if jsonb_typeof(e -> 'q') is distinct from 'number' or jsonb_typeof(e -> 'run') is distinct from 'number'
+     or jsonb_typeof(e -> 'pipes') is distinct from 'number' then
+    return null;
+  end if;
+  if (e ->> 'q') !~ '^\d{1,5}$' or (e ->> 'run') !~ '^\d{1,5}$' or (e ->> 'pipes') !~ '^\d{1,9}$' then
+    return null;
+  end if;
+  if (e ->> 'q')::int > 10000 or (e ->> 'run')::int not between 1 and 32767 then
+    return null;
+  end if;
+  return array[(e ->> 'q')::int, (e ->> 'run')::int, (e ->> 'pipes')::int];
+end;
+$$;
+revoke execute on function public.advent_quality_parts(jsonb) from public, anon, authenticated;
+
 -- Advent (plan 17, 2.4): the pieces a Daily run found, sent as a batch, 1 to 24 { piece, day } entries
 -- (day: the Daily's day the run started on). Each is judged alone: refused when its day is neither today
 -- nor yesterday (utc_today), is outside December, or its piece is not out yet on that day (piece k on k
 -- Dec); kept (not stored; the game keeps it while its day is today or yesterday) when the player's Daily
 -- runs of that day are all held, or with require_run on (plan 30) when there is none; else stored, once
--- per piece and season (one already stored counts as stored; its earlier day stays). One call per player
+-- per piece and season (one already stored counts as stored; its earlier day and score stay). One call per player
 -- per 5 s ('too soon'). Answers { stored, kept, refused } (piece numbers). Errors raise ('bad ...').
+-- Plan 54, Stage 3 (Q16): an entry may also carry the piece's Quality score { q, run, pipes } (a 0.39.0 build or
+-- later); a new row found on the piece's own day keeps it (advent_quality_parts: junk is stored as no score, never
+-- raised); a late find keeps none. A row stored without one gets it from fill_advent_quality.
 create or replace function public.submit_advent_piece(p_player_id text, p_pieces jsonb)
 returns jsonb
 language plpgsql
@@ -2081,6 +2140,7 @@ declare
   e jsonb;
   v_piece int;
   v_day date;
+  v_q int[];
   v_stored int[] := '{}';
   v_kept int[] := '{}';
   v_refused int[] := '{}';
@@ -2124,8 +2184,9 @@ begin
       v_kept := v_kept || v_piece;
       continue;
     end if;
-    insert into public.advent_pieces (player_id, season, piece, day)
-    values (v_id, extract(year from v_day)::smallint, v_piece, v_day)
+    v_q := case when extract(day from v_day)::int = v_piece then public.advent_quality_parts(e) end; -- a late find: none
+    insert into public.advent_pieces (player_id, season, piece, day, quality, quality_run, quality_pipes)
+    values (v_id, extract(year from v_day)::smallint, v_piece, v_day, v_q[1], v_q[2], v_q[3])
     on conflict (player_id, season, piece) do nothing;
     v_stored := v_stored || v_piece;
   end loop;
@@ -2134,7 +2195,8 @@ end;
 $$;
 
 -- The pieces this player holds for p_season, [{ piece, day }] by piece (the game merges them into its
--- store: the earlier day wins). The player's own id only (aliases resolved); nothing else.
+-- store: the earlier day wins). The player's own id only (aliases resolved); nothing else. A piece with a Quality
+-- score (plan 54, Stage 3) adds quality, quality_run and quality_pipes; an older build reads piece and day only.
 create or replace function public.advent_progress(p_player_id text, p_season int)
 returns jsonb
 language sql
@@ -2142,9 +2204,81 @@ stable
 security definer
 set search_path = public
 as $$
-  select coalesce(jsonb_agg(jsonb_build_object('piece', a.piece, 'day', to_char(a.day, 'YYYY-MM-DD')) order by a.piece), '[]'::jsonb)
+  select coalesce(jsonb_agg(jsonb_build_object('piece', a.piece, 'day', to_char(a.day, 'YYYY-MM-DD'))
+                            || case when a.quality is null then '{}'::jsonb
+                                    else jsonb_build_object('quality', a.quality, 'quality_run', a.quality_run, 'quality_pipes', a.quality_pipes) end
+                            order by a.piece), '[]'::jsonb)
   from public.advent_pieces a
   where p_player_id ~ '^[A-Za-z0-9_-]{22}$' and a.player_id = public.resolve_player(p_player_id) and a.season = p_season;
+$$;
+
+-- The back-fill (plan 54, Stage 3, Q9): Quality scores this player's device holds for pieces of p_season it found on
+-- their own day, 1 to 24 { piece, q, run, pipes } entries, sent after the page load's advent_progress for the ones the
+-- server has none for (scores made before 0.39.0, or a row another device stored without one). Each fills the
+-- player's row of that piece once: only when the row exists, was found on the piece's own day and has no score yet
+-- (first stored wins, never "rarer wins"); day and submitted_at stay (the 🧩 board's ties and submit's 5 s pacing read
+-- them). Answers how many rows it filled. Never raises: a junk entry, a bad id or batch, or more than 24 entries fill
+-- nothing (the device asks again next page load, so no "sent" flag is kept). Unpaced: a call can only fill, once.
+create or replace function public.fill_advent_quality(p_player_id text, p_season int, p_scores jsonb)
+returns int
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_id text;
+  e jsonb;
+  v_q int[];
+  v_one int;
+  v_n int := 0;
+begin
+  if p_player_id is null or p_player_id !~ '^[A-Za-z0-9_-]{22}$' or p_season is null or p_scores is null
+     or jsonb_typeof(p_scores) <> 'array' or jsonb_array_length(p_scores) not between 1 and 24 then
+    return 0;
+  end if;
+  v_id := public.resolve_player(p_player_id);
+  for e in select value from jsonb_array_elements(p_scores) loop
+    v_q := public.advent_quality_parts(e);
+    if v_q is null or jsonb_typeof(e -> 'piece') is distinct from 'number' or coalesce(e ->> 'piece', '') !~ '^\d{1,2}$' then
+      continue;
+    end if;
+    update public.advent_pieces a
+       set quality = v_q[1], quality_run = v_q[2], quality_pipes = v_q[3]
+     where a.player_id = v_id and a.season = p_season and a.piece = (e ->> 'piece')::int
+       and a.quality is null and extract(day from a.day) = a.piece;
+    get diagnostics v_one = row_count;
+    v_n := v_n + v_one;
+  end loop;
+  return v_n;
+end;
+$$;
+
+-- The tap card's line (plan 54, Stage 3, Q14 b and Q17 b): around the caller's own stored Quality score of piece p_piece
+-- in p_season (aliases resolved), how many of that piece's on-day scores are at or under it (as rare or rarer: lower is
+-- rarer; the caller's own counts) and how many there are, { at_or_rarer, of }; null for a bad id, no row, a row without
+-- a score, or a junk season or piece. Hidden players (plan 30) are left out, except the caller's own row. It takes no
+-- score to compare, only the caller's own (Michael's Q17 (b), 30 Nov: a form taking any score let a 🎁 finder's exact
+-- score be probed), so a new finder moves the counts by at most one, telling only whether they matched or beat you.
+-- Two counts and nothing per player. The scores are device-made (unchecked), so a forged one moves its piece's counts
+-- by one; the card (Stage 4) leaves the line out below a minimum count.
+create or replace function public.advent_quality_share(p_player_id text, p_season int, p_piece int)
+returns jsonb
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  with me as (
+    select public.resolve_player(p_player_id) as id where p_player_id ~ '^[A-Za-z0-9_-]{22}$'
+  ), mine as (
+    select a.quality as q from public.advent_pieces a, me
+    where a.player_id = me.id and a.season = p_season and a.piece = p_piece and a.quality is not null
+  )
+  select (select jsonb_build_object('at_or_rarer', count(*) filter (where a.quality <= mine.q), 'of', count(*))
+          from public.advent_pieces a
+          where a.season = p_season and a.piece = p_piece and a.quality is not null -- on its day: the table's check
+            and (not public.player_hidden(a.player_id) or a.player_id = (select id from me)))
+  from mine;
 $$;
 
 -- A player's tree for p_season (plan 17, S1 as Michael decided 26 Nov): 'decorated' (🎄) for all 24 pieces
@@ -3861,6 +3995,10 @@ revoke execute on function public.submit_advent_piece(text, jsonb) from public, 
 grant  execute on function public.submit_advent_piece(text, jsonb) to anon;
 revoke execute on function public.advent_progress(text, int) from public, authenticated;
 grant  execute on function public.advent_progress(text, int) to anon;
+revoke execute on function public.fill_advent_quality(text, int, jsonb) from public, authenticated;
+grant  execute on function public.fill_advent_quality(text, int, jsonb) to anon;
+revoke execute on function public.advent_quality_share(text, int, int) from public, authenticated;
+grant  execute on function public.advent_quality_share(text, int, int) to anon;
 revoke execute on function public.advent_board(text, int, int, int) from public, authenticated;
 grant  execute on function public.advent_board(text, int, int, int) to anon;
 
@@ -6366,7 +6504,7 @@ returns text
 language sql
 immutable
 as $$
-  select '17903448a43bcb44'::text; -- schema stamp
+  select '9581a4cbd0c7934f'::text; -- schema stamp
 $$;
 revoke execute on function public.schema_version() from public, authenticated;
 grant  execute on function public.schema_version() to anon;
