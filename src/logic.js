@@ -2633,10 +2633,33 @@ export function adventStarLook(look, t) {
 /**
  * The tap-a-piece card (plan 54, Stage 4; Michael's Q6, Q14 b): piece `piece` with its `look` (adventQualityLook), its
  * store `entry` ({ q, run, pipes } or none), the day it was `found` and `share` (fetchAdventShare's { atOrRarer, of }
- * or null), in `locale`: { title (the tier's WoW name, Poor or Gold), color (its star's), lines }. Stub (4.1).
+ * or null), in `locale`: { title (the tier's WoW name, Poor or Gold), color (its star's), lines }: the day found (a
+ * Poor piece's later day, with its own), then for a tier its run and pipes that day (when whole) and the share line
+ * (when at least quality.shareMin scored finds; never below 1 %), for gold that its wait was not recorded here.
+ * zh-Hans lines carry their own breaks (Phaser wraps Chinese anywhere). Null for a junk piece or day.
  */
 export function adventPieceCard(piece, look, entry, found, share, tune, locale) {
-  return null;
+  if (!Number.isInteger(piece) || piece < 1 || piece > tune.advent.piece.count || !isDayKey(found)) return null;
+  const Q = tune.advent.quality;
+  const tier = Number.isInteger(look) ? look : null;
+  const key = look === 'poor' ? 'adventTierPoor' : tier === null ? 'adventTierGold' : `adventTier${tier}`;
+  const lines = [];
+  const date = Number(found.slice(8, 10));
+  if (look === 'poor') lines.push(t(locale, 'adventCardLate').replace('{f}', String(date)).replace('{d}', String(piece)));
+  else lines.push(t(locale, 'adventCardOnDay').replace('{d}', String(date)));
+  if (look === 'gold' || tier === null) {
+    if (look !== 'poor') lines.push(t(locale, 'adventCardGold'));
+  } else {
+    const { run, pipes } = entry ?? {};
+    if (Number.isInteger(run) && run >= 1 && Number.isInteger(pipes) && pipes >= 0) {
+      lines.push(t(locale, pipes === 1 ? 'adventCardRunOne' : 'adventCardRun').replace('{run}', String(run)).replace('{pipes}', String(pipes)));
+    }
+    const { atOrRarer: a, of } = share ?? {};
+    if (Number.isInteger(a) && Number.isInteger(of) && a >= 1 && a <= of && of >= Q.shareMin) {
+      lines.push(t(locale, 'adventCardShare').replace('{n}', String(Math.max(1, Math.round((100 * a) / of)))));
+    }
+  }
+  return { title: t(locale, key), color: adventStarLook(look, tune).color, lines };
 }
 
 /**

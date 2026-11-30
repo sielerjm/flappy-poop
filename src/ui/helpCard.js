@@ -16,21 +16,28 @@ export function helpButton(scene, x, y, onTap, depth = 0) {
 /**
  * The card for `text`, centred on the field over everything in `scene` (depth 40): 560 px wide, 28 px body wrapped at
  * 480 px, a ✕ at its top right. A tap on the dimmed window or the ✕ calls `onClose`; a tap on the card does nothing.
- * Returns its container (destroy it to take the card down).
+ * `title` (plan 54, the Advent book's tap-a-piece card): a bold 36 px line above the body in `titleColor`, with
+ * `icon(x, y)`'s Game Object (if given) centred at its left. Returns its container (destroy it to take the card down).
  */
-export function helpCard(scene, text, onClose) {
+export function helpCard(scene, text, onClose, { title = null, titleColor = '#ffffff', icon = null } = {}) {
   const W = scene.scale.width;
   const cx = W / 2;
   const cy = GAME_HEIGHT / 2;
   const width = 560;
+  const iconW = icon ? 48 : 0;
+  const head = title ? scene.add.text(cx - 240 + iconW, 0, title, { ...STYLE, fontSize: '36px', align: 'left', color: titleColor, wordWrap: { width: 400 - iconW, useAdvancedWrap: true } }) : null;
+  const headH = head ? head.height + 20 : 0;
   const body = scene.add.text(cx - 240, 0, text, { ...STYLE, fontStyle: 'normal', fontSize: '28px', align: 'left', color: '#e2c8d6', wordWrap: { width: 480, useAdvancedWrap: true }, lineSpacing: 8 });
-  const height = 64 + body.height + 40;
+  const padTop = head ? 44 : 64;
+  const height = padTop + headH + body.height + 40;
   const top = cy - height / 2;
-  body.setY(top + 64);
+  head?.setY(top + padTop);
+  body.setY(top + padTop + headH);
+  const mark = head && icon ? icon(cx - 240 + iconW / 2 - 4, top + padTop + head.height / 2) : null;
   const dim = scene.add.rectangle(cx, cy, W, GAME_HEIGHT, 0x000000, 0.55).setInteractive();
   dim.on('pointerdown', onClose);
   const card = scene.add.rectangle(cx, cy, width, height, 0x24101c, 1).setStrokeStyle(4, 0xf8a0c8).setInteractive(); // a tap on the card itself does nothing
   const x = scene.add.text(cx + width / 2 - 36, top + 36, '✕', { ...STYLE, fontSize: '40px' }).setOrigin(0.5).setInteractive({ useHandCursor: true });
   x.on('pointerdown', onClose);
-  return scene.add.container(0, 0, [dim, card, body, x]).setDepth(40);
+  return scene.add.container(0, 0, [dim, card, head, mark, body, x].filter(Boolean)).setDepth(40);
 }

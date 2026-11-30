@@ -616,7 +616,7 @@ test('the stars\' toggle (plan 54, Q8): hides and shows every star, kept in the 
   assert.deepEqual([...stars.values()].map((g) => g.visible), [true, true]);
   const src = readFileSync(`${root}src/scenes/Advent.js`, 'utf8');
   assert.match(src, /this\.starsHidden = this\.registry\?\.get\?\.\('adventStarsHidden'\) === true/, 'create reads the registry flag: a close and reopen keeps it, a reload clears it');
-  assert.match(src, /items: \[pressable\('close', close\), pressable\('help', help\), pressable\('stars', toggle\)\]/, 'on the controller ring after ✕ and (?)');
+  assert.match(src, /items: \[pressable\('close', close\), pressable\('help', help\), pressable\('stars', toggle\), \.\.\.cells\]/, 'on the controller ring after ✕ and (?), before the pieces (Stage 4)');
   assert.doesNotMatch(src, /localStorage|browserStorage/, 'no storage key (Q8)');
 });
 

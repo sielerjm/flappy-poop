@@ -884,10 +884,14 @@ export async function fillAdventQuality(playerId, season, scores, opts = {}) {
 
 /**
  * The tap card's share line (plan 54, Stage 4; advent_quality_share, Q17 b): around this player's own stored score of
- * `piece` in `season`, { atOrRarer, of }; null on junk, offline, or while the server holds no score of it. Stub (4.1).
+ * `piece` in `season`, { atOrRarer, of }; null on junk (never sent), offline, or while the server holds no score of it.
  */
 export async function fetchAdventShare(playerId, season, piece, opts = {}) {
-  return null;
+  if (typeof playerId !== 'string' || !ID_RE.test(playerId) || !Number.isInteger(season) || !PIECE_OK(piece)) return null;
+  const out = await request('/rpc/advent_quality_share', { method: 'POST', body: { p_player_id: playerId, p_season: season, p_piece: piece } }, opts);
+  const a = out?.at_or_rarer;
+  const of = out?.of;
+  return Number.isInteger(a) && Number.isInteger(of) && a >= 0 && a <= of ? { atOrRarer: a, of } : null;
 }
 
 /** A queued run summary: { playerId (the id it was flown under, or null before the device had one), row }. */

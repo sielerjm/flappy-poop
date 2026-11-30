@@ -623,6 +623,7 @@ export const TUNING = {
       ring: { width: 2, step: 3.5 },
       outline: 0x1a0b14, // px 2: the star's own outline, as before
       popMs: 300,
+      shareMin: 5, // the tap card's share line needs at least this many scored on-day finds of the piece (Stage 4), so a lone early finder never reads 100 %
     },
     // The add-piece animation (2.15a; S14): a piece the book has not shown yet appears at the grid's centre at 1:1 (its
     // 516 px frame) over a white glow with the book dimmed by `dim` (appearMs, the chimes building), flies to its slot

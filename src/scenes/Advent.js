@@ -1,6 +1,7 @@
 import '../phaserReady.js'; // first: Phaser exists before this module runs (plan 35, 1.2)
 import { GAME_HEIGHT, TUNING as T } from '../config.js';
-import { VERSION, chromeIntent, overlayOutsideHit, adventBookLayout, adventBookPieces, adventLockShade, adventStarLook, adventToGo } from '../logic.js';
+import { VERSION, chromeIntent, overlayOutsideHit, adventBookLayout, adventBookPieces, adventLockShade, adventStarLook, adventToGo, adventPieceCard } from '../logic.js';
+import { fetchAdventShare } from '../leaderboard.js';
 import { createFocus, pressable } from '../ui/focus.js';
 import { isTopOverlay, hasOverlayUnder } from '../ui/overlayStack.js';
 import { helpButton, helpCard } from '../ui/helpCard.js';
@@ -52,6 +53,9 @@ export class Advent extends Phaser.Scene {
     this.toGo = null; // the "to go" line on screen, if any
     this.stars = new Map(); // cell → its star (plan 54), shown or hidden together by the toggle
     this.popStar = null; // a flown piece's star waiting for its lock click to pop in
+    this.shownCells = new Set(); // cells whose piece is drawn: a tap or A there opens its card (Stage 4)
+    this.shares = new Map(); // piece → its share ({ atOrRarer, of } or null), fetched once a piece an open
+    this.cardPiece = null; // the piece whose card is up, if any
     // Q8 (Michael 30 Nov): the toggle holds across opens for the page's life; a reload (an update reloads) shows them again.
     this.starsHidden = this.registry?.get?.('adventStarsHidden') === true;
     const locale = play?.getLocale?.() ?? 'en';
@@ -61,6 +65,7 @@ export class Advent extends Phaser.Scene {
     this.layout = L;
     const b = T.advent.book;
     const dimmer = this.add.rectangle(W / 2, GAME_HEIGHT / 2, W, GAME_HEIGHT, 0x000000, 0.55).setInteractive();
+    this.dimmer = dimmer;
     dimmer.on('pointerdown', (pointer) => {
       if (overlayOutsideHit(pointer.x, pointer.y, L.panel)) this.close();
     });
@@ -69,6 +74,7 @@ export class Advent extends Phaser.Scene {
     const book = play?.adventBook?.() ?? null;
     this.season = book?.season ?? null;
     this.found = book?.found ?? {};
+    this.quality = book?.quality ?? {};
     this.pieces = book ? adventBookPieces(book.found, book.season, T, book.quality) : [];
     const owned = new Map(this.pieces.map((p) => [p.cell, p]));
     this.hasArt = this.textures.exists('advent-puzzle'); // offline before its first load: owned slots show as lit squares
@@ -99,11 +105,29 @@ export class Advent extends Phaser.Scene {
     this.drawToggle();
     const toggle = this.add.zone(L.toggle.x, L.toggle.y, b.toggleHit, b.toggleHit).setInteractive({ useHandCursor: true }).on('pointerdown', () => this.toggleStars());
     this.toggleZone = toggle;
-    this.focus = createFocus(this, T, { items: [pressable('close', close), pressable('help', help), pressable('stars', toggle)] });
+    // Stage 4: every drawn piece joins the ring after the header's three (the pad walks it spatially), A opening its card.
+    const cells = L.slots.map((s, cell) => ({
+      id: `piece-${cell}`,
+      box: { x: s.x + L.slot / 2, y: s.y + L.slot / 2, width: L.slot, height: L.slot },
+      depth: 2, // the ring's faint fill sits under the piece, not over its art
+      visible: () => this.shownCells.has(cell),
+      activate: () => this.openPiece(cell),
+    }));
+    this.focus = createFocus(this, T, { items: [pressable('close', close), pressable('help', help), pressable('stars', toggle), ...cells] });
     this.focus.show(); // only under a controller (registry padMode)
-    // A tap inside the book skips the flight under way to its landing (the click still plays).
-    this.input.on('pointerdown', (pointer) => {
-      if (this.flight && !this.helpOpen && !overlayOutsideHit(pointer.x, pointer.y, L.panel)) this.flight.finish();
+    // A tap inside the book skips the flight under way to its landing (the click still plays); with no flight, a tap
+    // on a drawn piece's slot opens its card (Stage 4). Only a tap that reached the book itself counts (the topmost
+    // object under it is the dimmer), so the tap that closes a card never opens another.
+    this.input.on('pointerdown', (pointer, over) => {
+      if (this.helpOpen || overlayOutsideHit(pointer.x, pointer.y, L.panel)) return;
+      if (this.flight) {
+        this.flight.finish();
+        return;
+      }
+      const top = over?.[0];
+      if (top && top !== this.dimmer) return;
+      const cell = L.slots.findIndex((s) => pointer.x >= s.x && pointer.x < s.x + L.slot && pointer.y >= s.y && pointer.y < s.y + L.slot);
+      if (cell >= 0) this.openPiece(cell);
     });
     this.events.once('shutdown', () => {
       this.flight?.finish(true);
@@ -117,6 +141,9 @@ export class Advent extends Phaser.Scene {
       this.helpOpen = false;
       this.stars = new Map();
       this.popStar = null;
+      this.shownCells = new Set();
+      this.shares = new Map();
+      this.cardPiece = null;
       // The texture manager outlives the scene: a glow cut short by the close goes with it (its image is already gone).
       for (const key of this.glowKeys) if (this.textures.exists(key)) this.textures.remove(key);
       this.glowKeys.clear();
@@ -412,6 +439,43 @@ export class Advent extends Phaser.Scene {
     this.help?.destroy();
     this.help = null;
     this.helpOpen = false;
+    this.cardPiece = null;
+  }
+
+  /**
+   * The tap-a-piece card (plan 54, Stage 4; Michael's Q6): the drawn piece in `cell` gets a card through helpCard, its
+   * tier's WoW name in its star's color beside its star, then adventPieceCard's lines. Nothing during a flight (the tap
+   * only skips it), under the (?) card or another overlay. A scored piece asks for its share once an open
+   * (fetchAdventShare; signed in, never practice): the card opens at once and is drawn again with the line when it comes.
+   */
+  openPiece(cell) {
+    if (this.helpOpen || this.flight || !this.shownCells.has(cell) || !isTopOverlay(this)) return;
+    const p = this.pieces.find((x) => x.cell === cell);
+    if (!p) return;
+    this.showPieceCard(p);
+    if (!Number.isInteger(p.look) || this.shares.has(p.piece)) return;
+    const play = this.scene.get('Play');
+    const id = play?.save?.id;
+    if (!id || play?.isTestMode?.() || !this.season) return;
+    this.shares.set(p.piece, null);
+    fetchAdventShare(id, this.season, p.piece)
+      .then((share) => {
+        if (!share || !this.shares) return;
+        this.shares.set(p.piece, share);
+        if (this.cardPiece === p.piece && this.helpOpen) this.showPieceCard(p);
+      })
+      .catch(() => {});
+  }
+
+  /** Piece `p`'s card on screen (drawn again in place when its share arrives). */
+  showPieceCard(p) {
+    const card = adventPieceCard(p.piece, p.look ?? (p.onDay ? 'gold' : 'poor'), this.quality?.[p.piece], this.found?.[p.piece], this.shares.get(p.piece) ?? null, T, this.locale);
+    if (!card) return;
+    this.help?.destroy();
+    const color = `#${card.color.toString(16).padStart(6, '0')}`;
+    this.help = helpCard(this, card.lines.join('\n\n'), () => this.closeHelp(), { title: card.title, titleColor: color, icon: (x, y) => this.drawStar(x, y, p.look ?? (p.onDay ? 'gold' : 'poor')) });
+    this.helpOpen = true;
+    this.cardPiece = p.piece;
   }
 
   /** "N of 24 found". */
@@ -434,6 +498,7 @@ export class Advent extends Phaser.Scene {
     const star = this.drawStar(s.x + L.slot - T.advent.book.starInset, s.y + T.advent.book.starInset, p.look ?? (p.onDay ? 'gold' : 'poor'));
     star.setVisible?.(!this.starsHidden);
     this.stars?.set(p.cell, star);
+    this.shownCells?.add(p.cell);
     return { image, star };
   }
 
