@@ -412,18 +412,27 @@ test('crashCoins: a two-player crash keeps 90 % of the coins, rounded down', () 
 });
 
 test('inventoryRows with a first row of its own (plan 39, 1.8: the online race starts the purse below the opponent\'s pill)', () => {
-  assert.deepEqual(inventoryRows({ coins: 3, beans: 2 }, T, T.online.inventoryY0), { coin: T.online.inventoryY0, bean: T.online.inventoryY0 + T.hudInventory.pitch });
-  assert.deepEqual(inventoryRows({ coins: 0, beans: 2 }, T, T.online.inventoryY0), { coin: null, bean: T.online.inventoryY0 });
+  assert.deepEqual(inventoryRows({ coins: 3, beans: 2 }, T, T.online.inventoryY0), { coin: T.online.inventoryY0, bean: T.online.inventoryY0 + T.hudInventory.pitch, gift: null });
+  assert.deepEqual(inventoryRows({ coins: 0, beans: 2 }, T, T.online.inventoryY0), { coin: null, bean: T.online.inventoryY0, gift: null });
   assert.ok(T.online.inventoryY0 - T.hudInventory.iconPx / 2 > T.hudScoreY - 34 + 146, 'the icons start below the pill at its tallest (the slow / lost word)');
 });
 
 test('inventoryRows: coins on top, beans under them, only the rows shown, no empty slot', () => {
   const h = T.hudInventory;
-  assert.deepEqual(inventoryRows({ coins: 3, beans: 2 }, T), { coin: h.y0, bean: h.y0 + h.pitch });
-  assert.deepEqual(inventoryRows({ coins: 0, beans: 2 }, T), { coin: null, bean: h.y0 }, 'beans alone take the top row');
-  assert.deepEqual(inventoryRows({ coins: 4, beans: 0 }, T), { coin: h.y0, bean: null });
-  assert.deepEqual(inventoryRows({}, T), { coin: null, bean: null });
+  assert.deepEqual(inventoryRows({ coins: 3, beans: 2 }, T), { coin: h.y0, bean: h.y0 + h.pitch, gift: null });
+  assert.deepEqual(inventoryRows({ coins: 0, beans: 2 }, T), { coin: null, bean: h.y0, gift: null }, 'beans alone take the top row');
+  assert.deepEqual(inventoryRows({ coins: 4, beans: 0 }, T), { coin: h.y0, bean: null, gift: null });
+  assert.deepEqual(inventoryRows({}, T), { coin: null, bean: null, gift: null });
 });
+test('inventoryRows: the Advent gift (plan 54, 2.3) is the next row once caught, under coins and beans, no empty slot', () => {
+  const h = T.hudInventory;
+  assert.deepEqual(inventoryRows({ coins: 3, beans: 2, gift: true }, T), { coin: h.y0, bean: h.y0 + h.pitch, gift: h.y0 + 2 * h.pitch });
+  assert.deepEqual(inventoryRows({ coins: 3, beans: 0, gift: true }, T), { coin: h.y0, bean: null, gift: h.y0 + h.pitch }, 'no beans: it moves up');
+  assert.deepEqual(inventoryRows({ coins: 0, beans: 0, gift: true }, T), { coin: null, bean: null, gift: h.y0 }, 'alone: the top row');
+  assert.deepEqual(inventoryRows({ coins: 3, beans: 2, gift: false }, T), { coin: h.y0, bean: h.y0 + h.pitch, gift: null }, 'not caught: no row');
+  assert.deepEqual(inventoryRows({ coins: 1, gift: true }, T, 300), { coin: 300, bean: null, gift: 300 + h.pitch }, 'from a first row of its own');
+});
+
 
 test('stillPulseScale: 1 at the start and each half period, 1 ± amount at the quarters', () => {
   const p = T.items.stillPulse;

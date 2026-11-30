@@ -63,12 +63,34 @@ test('adventLockShade: locked slots in a two-shade checkerboard, so neighbours n
 test('adventBookPieces: piece k in cell order[k − 1], on-the-day marked, other seasons and junk ignored', () => {
   const found = { 1: '2026-12-01', 3: '2026-12-05', 14: '2026-12-14', 2: '2025-12-02', 30: '2026-12-30', 5: 'soon' };
   assert.deepEqual(adventBookPieces(found, 2026, T), [
-    { piece: 1, cell: 7, onDay: true },
-    { piece: 3, cell: 4, onDay: false },
-    { piece: 14, cell: 13, onDay: true },
-  ]);
+    { piece: 1, cell: 7, onDay: true, look: 'gold' },
+    { piece: 3, cell: 4, onDay: false, look: 'poor' },
+    { piece: 14, cell: 13, onDay: true, look: 'gold' },
+  ], 'no quality given: on-day pieces wear gold, a late one Poor (plan 54, 2.1)');
   assert.deepEqual(adventBookPieces({}, 2026, T), []);
   assert.deepEqual(adventBookPieces(null, 2026, T), []);
+});
+
+test('adventBookPieces with the store\'s quality (plan 54, 2.1): each piece\'s look, Poor off its day whatever it holds', () => {
+  const found = { 1: '2026-12-01', 2: '2026-12-02', 3: '2026-12-05', 4: '2026-12-04', 5: '2026-12-05', 6: '2026-12-06' };
+  const quality = { 1: { q: 10000, run: 1, pipes: 8 }, 2: { q: 3000, run: 4, pipes: 47 }, 3: { q: 50, run: 9, pipes: 120 }, 4: { q: 900, run: 7, pipes: 90 }, 6: { q: 'junk' } };
+  const looks = Object.fromEntries(adventBookPieces(found, 2026, T, quality).map((p) => [p.piece, p.look]));
+  assert.deepEqual(looks, { 1: 0, 2: 2, 3: 'poor', 4: 4, 5: 'gold', 6: 'gold' });
+  assert.deepEqual(adventBookPieces(found, 2026, T, null).map((p) => p.look), ['gold', 'gold', 'poor', 'gold', 'gold', 'gold'], 'null quality: as none');
+});
+
+test('adventBookLayout.toggle (plan 54, 2.1): the stars\' toggle in the header row between the count and the ✕, clear of both', () => {
+  const b = T.advent.book;
+  for (const w of [GAME_WIDTH, 1000]) {
+    const L = adventBookLayout(w, GAME_HEIGHT, T);
+    assert.equal(L.toggle.y, L.close.y, 'on the ✕\'s row');
+    assert.ok(Number.isFinite(b.countHalfW) && b.countHalfW > 0, 'a named half-width allowance for "N of 24 found"');
+    assert.ok(Number.isFinite(b.toggleHit) && b.toggleHit >= T.trayHitMin, 'a thumb-sized hit zone');
+    assert.ok(L.toggle.x - L.count.x >= b.countHalfW + b.toggleHit / 2, `${w}: the toggle's zone clears the count text's allowance`);
+    assert.ok(L.close.x - L.toggle.x >= b.toggleHit / 2 + 24, `${w}: and the ✕ (48 px)`);
+    assert.ok(L.toggle.x + b.toggleHit / 2 <= L.panel.x + L.panel.width / 2, 'inside the panel');
+  }
+  assert.deepEqual(adventBookLayout(GAME_WIDTH, GAME_HEIGHT, T).toggle, { x: 576, y: 128 }, '0.1\'s free spot on the 720 field');
 });
 
 test('adventBookSeason: December shows its own season; after it, last December while it holds a piece', () => {

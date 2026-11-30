@@ -5,7 +5,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { TUNING as T } from '../src/config.js';
-import { adventSpawnPair, adventSpawnRoll, adventHidden, adventClock, adventClockShown, adventClockHidden, adventClockCaught, adventQualityScore, createRng, createCourse } from '../src/logic.js';
+import { adventSpawnPair, adventSpawnRoll, adventHidden, adventClock, adventClockShown, adventClockHidden, adventClockCaught, adventQualityScore, adventQualityLook, createRng, createCourse } from '../src/logic.js';
 import { createAdventStore, createAdventQueue } from '../src/leaderboard.js';
 import { ADVENT_ART } from '../src/advent.js';
 import { fakeStorage, playScene, registry, absorb } from './support/scenes.js';
@@ -358,4 +358,44 @@ test('Play.spawnPipePair: the pair that shows the piece writes its score; the pa
   s.spawnPipePair();
   assert.equal(s.advent.reach, shownAt + 1);
   assert.equal(got.filter((k) => k === ADVENT_ART.piece).length, 1);
+});
+
+// Plan 54, Stage 2 (2.1): the star a piece wears. WoW's Quality names (Q3) on cuts B (Q7, Michael 30 Nov): a score above a
+// cut is the plainer tier, at or under it the rarer; a piece off its day wears Poor (gray), an on-day piece with no valid
+// score here the old gold star (Q4).
+test('TUNING.advent.quality: cuts B 70 / 45 / 25 / 10 % on the 0 to 10000 score, WoW\'s colors, Poor gray, the old gold', () => {
+  const Q = T.advent.quality;
+  assert.deepEqual(Q.cuts, [7000, 4500, 2500, 1000], 'Michael\'s Q7 (B)');
+  assert.deepEqual(Q.colors, [0xffffff, 0x1eff00, 0x0070dd, 0xa335ee, 0xff8000], 'Common, Uncommon, Rare, Epic, Legendary (WoW)');
+  assert.equal(Q.poor, 0x9d9d9d, 'WoW\'s Poor gray');
+  assert.equal(Q.gold, 0xffd600, 'the book\'s old gold star');
+  assert.deepEqual(Q.rings, [0, 0, 0, 1, 2], 'a ring on Epic, two on Legendary');
+});
+
+test('adventQualityLook: a tier 0 to 4 for an on-day score, poor off its day, gold for an on-day piece with no valid score', () => {
+  const look = (q, onDay = true) => adventQualityLook(q === undefined ? undefined : { q, run: 1, pipes: 8 }, onDay, T);
+  assert.equal(look(10000), 0, '10000 (1 Dec, a quick find) is Common');
+  assert.equal(look(7001), 0);
+  assert.equal(look(7000), 1, 'at the cut: the rarer tier');
+  assert.equal(look(4501), 1);
+  assert.equal(look(4500), 2);
+  assert.equal(look(2501), 2);
+  assert.equal(look(2500), 3);
+  assert.equal(look(1001), 3);
+  assert.equal(look(1000), 4);
+  assert.equal(look(0), 4, '0 is Legendary');
+  assert.equal(look(undefined), 'gold', 'on its day, no score on this device (another device or an older build)');
+  assert.equal(adventQualityLook(null, true, T), 'gold');
+  for (const q of [-1, 10001, 2.5, '5000', NaN, null]) assert.equal(look(q), 'gold', `junk q ${String(q)} reads as no score`);
+  for (const q of [undefined, 10000, 0, 'junk']) assert.equal(look(q, false), 'poor', 'off its day: Poor, whatever it holds');
+});
+
+test('adventQualityLook: the plan\'s worked cases land in their B tier', () => {
+  const tier = (share) => adventQualityLook({ q: adventQualityScore(share), run: 1, pipes: 0 }, true, T);
+  assert.equal(tier(0.963), 0, 'run 1, shows at pipe 8: Common');
+  assert.equal(tier(0.722), 0, '1 run to pipe 25 unseen, then pipe 10: Common');
+  assert.equal(tier(0.608), 1, '5 runs to pipe 8 unseen: Uncommon');
+  assert.equal(tier(0.496), 1, '3 runs to pipe 15 unseen: Uncommon');
+  assert.equal(tier(0.274), 2, '4 runs to pipe 20 unseen: Rare');
+  assert.equal(tier(0.045), 4, '6 runs to pipe 40 unseen: Legendary');
 });

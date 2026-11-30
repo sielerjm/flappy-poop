@@ -2603,6 +2603,11 @@ export function adventQualityScore(x) {
   return Math.round(Math.min(1, Math.max(0, v)) * 10000);
 }
 
+/** Plan 54, 2.1: a stub so the tests load; 2.2 builds it. */
+export function adventQualityLook() {
+  throw new Error('adventQualityLook: not built yet (plan 54, 2.2)');
+}
+
 /**
  * A run's piece showed at `pair` (from the run's first), its roll's `keep` (adventSpawnRoll); `today`: the day's own
  * piece. The clock's first showing freezes held = s × keep, with this run's number on the clock and the pairs spawned
