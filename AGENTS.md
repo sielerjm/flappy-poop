@@ -460,7 +460,7 @@ day through the game registry.
   (plan 54, Stage 3, Q16), taken by `takeAdvent` from the store's kept score; the drain's batch and `submitAdventPiece` send a whole score, never a junk one.
   `advent_progress` is merged once a page load (a union, the earlier day
   per piece); `fetchAdventProgress` returns `quality: { q, run, pipes }` on a scored on-day row, and the store's `merge()` takes the board's score for a
-  same-day on-day piece the device has none for (an earlier board day brings its own score or none; the device's own score always stays, never "rarer wins"; a score alone counts no change).
+  same-day on-day piece, the device's own included (first stored wins everywhere, so every device, the tap card and the share agree; Q17 b, step 3.7; never "rarer wins"; a board row without one leaves the device's, which the back-fill sends; an earlier board day brings its own score or none; a score alone counts no change).
   `pullAdventProgress(day = utcDayKey())` then sends one `fill_advent_quality` with `adventQualityToFill(store.quality(), list)` (the device's on-day scores for
   pieces the board holds on that day without one; a piece still queued is left out), before the home refreshes; it heals itself and marks nothing sent.
   Storage: `flappyPoop.adventQueue` entries may now hold `q`, `run`, `pipes`. An older build (0.36.0 to 0.38.1) keeps piece and day and sends them without the score;
@@ -539,12 +539,13 @@ day through the game registry.
   `advent_pieces`, the anon `submit_advent_piece(text, jsonb)`, `advent_progress(text, int)`, `advent_board(text, int, int, int)` and the
   internal `advent_award(text, int)`; `submit_daily_score` (December branch), `daily_board` (now with `gift`), `release_run` and
   `fold_player` (the December max; the pieces' union) changed; `claim_achievements` reads today from `utc_today()`.
-  Plan 54, Stage 3 (schema stamp `ce6b77a97e2fbb42`): `advent_pieces` gains `quality` (smallint 0 to 10000), `quality_run` (smallint, 1 or more) and `quality_pipes` (int, 0 or more),
+  Plan 54, Stage 3 (schema stamp `9581a4cbd0c7934f`): `advent_pieces` gains `quality` (smallint 0 to 10000), `quality_run` (smallint, 1 or more) and `quality_pipes` (int, 0 or more),
   all three or none and only on a row found on the piece's own day (check `advent_pieces_quality_whole`). `submit_advent_piece` keeps an entry's optional `{ q, run, pipes }`
   on a new on-day row (junk is stored as no score, never raised; a late find keeps none; an existing row stays as it was, first stored wins). `advent_progress` adds the three
   columns to a scored row only. New anon `fill_advent_quality(text, int, jsonb)` (the back-fill: fills a score once on the player's on-day row with none, never moves `day` or
-  `submitted_at`, answers how many, never raises; 1 to 24 entries) and `advent_quality_share(int, int, int)` (`{ at_or_rarer, of }`: on-day scores of a piece at or under q,
-  hidden players out, null for junk; Stage 4's card reads it); internal `advent_quality_parts(jsonb)`. `fold_player` takes the earlier day's row with its score; on the same day the
+  `submitted_at`, answers how many, never raises; 1 to 24 entries) and `advent_quality_share(text, int, int)` (player id, season, piece; `{ at_or_rarer, of }`: the piece's on-day
+  scores at or under the caller's own stored one, of all of them; hidden players out except the caller's own row; null without a stored score or for junk; it takes no score
+  to compare, so nobody can probe another's (Michael's Q17 (b), step 3.7); Stage 4's card reads it); internal `advent_quality_parts(jsonb)`. `fold_player` takes the earlier day's row with its score; on the same day the
   kept player's score, else the merged one's. The score stays private to its owner: `advent_progress` returns it to that player only, `advent_quality_share` returns two counts
   and nothing per player, and no board, profile or badge reads it.
   `tests/adventSchema.test.js` (PGlite).
