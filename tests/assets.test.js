@@ -124,7 +124,7 @@ const adventSquares = {
   'poop-dead-santa.png': 272,
   'poop-speech-santa.png': 510,
   'bacteria-santa.png': 196, // built at 1.11 (plan 17)
-  'bean-holly.png': 346, // the bean with holly: the bean at the stock size, the canvas grown for the leaves
+  'bean-holly.png': 294, // the bean with holly: bean and leaves 15 % under the stock bean's size (plan 60), the canvas grown for the leaves
   'advent.png': 192, // the Advent piece (plan 17, 2.6)
 };
 

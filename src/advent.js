@@ -25,7 +25,7 @@ export const ADVENT_ART = {
     // bean button, Over and the share card, How to play and the shop's rows and reel (seasonIcon); the emoji sites stay.
     fiber: 'candy-cane',
     probiotic: 'gingerbread',
-    bean: 'bean-holly', // same bean size and the same hitbox circle, the holly sticks out (Michael, 26 Nov); icons at the stock's scale (T12)
+    bean: 'bean-holly', // the bean and its holly drawn 15 % under the stock bean's size (Michael, 30 Nov, plan 60), the same hitbox circle; icons at the stock's scale (T12)
     bacteria: 'bacteria-santa',
     postbiotic: 'ornaments', // Michael's ornament cluster (plan 59, 30 Nov): the HUD's postbiotic row, Over, How to play, the reel; never a field pickup
   },

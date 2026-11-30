@@ -295,7 +295,10 @@ def process_bean_twin(name: str, spec: dict):
     """A December bean (plan 17: the bean with holly). The red bean is scaled to the stock bean's size (equal
     interior area, so a tilted bean matches an upright one) and placed on the stock bean's centroid; the canvas
     is centred on the stock bean's crop-square centre, where the hitbox circle sits, and grows to hold the holly.
-    So the leaves add no hitbox: the circle stays on the bean (config beans.beanRadius, drawn at the stock scale)."""
+    So the leaves add no hitbox: the circle stays on the bean (config beans.beanRadius, drawn at the stock scale).
+    spec["scale"] (default 1) then shrinks the whole drawing, bean and leaves together, on top of that area match:
+    the bean keeps its centroid's offset from the canvas centre, so the circle stays where it is and only the
+    picture gets smaller (plan 60: the holly bean at 0.85)."""
     im = knock_background(Image.open(SRC / spec["src"]))
     stock = knock_background(Image.open(STOCK_SRC / item_source_for("bean.png")))
     (sl, st, side), sq_centre = item_square(stock)
@@ -303,7 +306,7 @@ def process_bean_twin(name: str, spec: dict):
     a_stock, c_stock = bean_interior(stock)
     a_new, c_new = bean_interior(im)
     f = (a_stock / a_new) ** 0.5  # new source px -> stock source px
-    s = f * k  # new source px -> output px
+    s = f * k * spec.get("scale", 1.0)  # new source px -> output px (scale: the whole drawing smaller, plan 60)
     # the stock centroid sits (c_stock - sq_centre) from the canvas centre; give the new bean's centroid that offset
     centre = (c_new[0] - (c_stock[0] - sq_centre[0]) * k / s, c_new[1] - (c_stock[1] - sq_centre[1]) * k / s)
     cut = cut_same_body_scale(im, centre, s)
@@ -639,7 +642,7 @@ for _name, _src, _stock, _pre in ADVENT_TWINS:
     ENTRIES[_name] = {"kind": "twin", "src": _src, "stock": _stock, **({"pre": _pre} if _pre else {})}
 # The hatted bacterium is Michael's aligned file (meta/advent-previews/art-out/), copied into assets/src/ at 1.11 (D14).
 ENTRIES["bacteria-santa"] = {"kind": "item", "src": "Bad_Bacteria-santa-aligned.png", "body_like": "bacteria.png"}
-ENTRIES["bean-holly"] = {"kind": "bean-twin", "src": "bean-holly.png"}  # the December bean: bean to bean size, hitbox unchanged (plan 17)
+ENTRIES["bean-holly"] = {"kind": "bean-twin", "src": "bean-holly.png", "scale": 0.85}  # the December bean: 15 % under the stock bean's size (Michael, 30 Nov, plan 60), hitbox unchanged (plan 17)
 ENTRIES["gingerbread"] = {"kind": "item", "src": "gingerbread.png", "fit_height": 185}  # the probiotic's ink height (176) + 5 % (Michael, 26 Nov, Preview B3)
 ENTRIES["candy-cane"] = {"kind": "item", "src": "candy-cane.png"}
 ENTRIES["advent"] = {"kind": "item", "src": "MysteryBox_Icon-xmas.png"}  # source copied into assets/src/ at 2.6 (D14)  # the Advent piece icon (plan 17, 2.6): Michael's wrapped mystery box, plain item fit; not in DEFAULT_RUN
