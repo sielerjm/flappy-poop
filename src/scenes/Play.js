@@ -172,7 +172,7 @@ import { perfMark, perfSteps, perfRunStart } from '../ui/perfMeter.js';
 import { createFinishTexture } from '../ui/finish.js';
 import { createLightTexture } from '../ui/pipeShade.js';
 import { createLevelBar } from '../ui/levelBar.js';
-import { enrolResearch, submitResearchEvents, deleteResearch, createEduShareStore, shareEducation, renameEducation, unshareEducation, submitEducationGrades, fetchEducationBoard, createSubmitStore, createMergeStore, createRenameStore, createTournamentQueue, createRacePostQueue, createDailyStore, createDailyQueue, createAdventStore, createAdventQueue, clearAdventStores, submitAdventPiece, fetchAdventProgress, waitsForDailyRun, createRunQueue, submitRuns, waitsForRun, submitDailyScore, fetchDailyBoard, submitPlans, submitScore, submitTournament, checkNameAvailable, mergePlayers, fetchPlayerName, fetchBoardName, fetchRank, nameAction, createCareerStore, createStreakStore, fetchPlayDays, submitCounters, claimAchievements, fetchPlayerStats } from '../leaderboard.js';
+import { enrolResearch, submitResearchEvents, deleteResearch, createEduShareStore, shareEducation, renameEducation, unshareEducation, submitEducationGrades, fetchEducationBoard, createSubmitStore, createMergeStore, createRenameStore, createTournamentQueue, createRacePostQueue, createDailyStore, createDailyQueue, createAdventStore, createAdventQueue, clearAdventStores, submitAdventPiece, fetchAdventProgress, adventQualityToFill, fillAdventQuality, waitsForDailyRun, createRunQueue, submitRuns, waitsForRun, submitDailyScore, fetchDailyBoard, submitPlans, submitScore, submitTournament, checkNameAvailable, mergePlayers, fetchPlayerName, fetchBoardName, fetchRank, nameAction, createCareerStore, createStreakStore, fetchPlayDays, submitCounters, claimAchievements, fetchPlayerStats } from '../leaderboard.js';
 import { createButton } from '../ui/button.js';
 import { createToggle } from '../ui/toggle.js';
 import { createCoinText } from '../ui/coinText.js';
@@ -2068,7 +2068,8 @@ export class Play extends Phaser.Scene {
     const caught = store ? adventClockCaught(store.clock(a.day), { today: this.adventIsToday(a) }) : null;
     const added = store?.add(a.piece, a.day, caught?.quality ?? null);
     if (caught) store.setClock(a.day, caught.clock);
-    if (added && !this.runIsTest && this.daily) this.adventQueue.add({ playerId: this.daily.playerId, season: a.season, piece: a.piece, day: a.day });
+    // The day's own piece takes its score to the board with it (plan 54, Q16): the one the store kept, on its own day.
+    if (added && !this.runIsTest && this.daily) this.adventQueue.add({ playerId: this.daily.playerId, season: a.season, piece: a.piece, day: a.day, ...store.quality()[a.piece] });
     this.playSample('advent-found', T.advent.sound.foundVolume, sfx.pickup); // the twinkle (2.7a); the pickup blip until it has loaded
     this.showGiftIcon();
   }
@@ -2206,23 +2207,30 @@ export class Play extends Phaser.Scene {
   /**
    * The pieces this player found on other devices (advent_progress), folded into the store (the earlier day wins):
    * once a page load, player and season, in season, never for practice. Offline: the next sync asks again.
-   * Never rejects or throws, as drainAdvent.
+   * Plan 54, Stage 3 (Q9): the board's Quality scores come in with the merge, then one fill_advent_quality call sends
+   * the on-day scores this device holds that the board's copy lacks (adventQualityToFill: made before 0.39.0, or a row
+   * another device stored without one); self-healing, so nothing is marked sent. `day` is today's UTC day (a test
+   * passes one). Never rejects or throws, as drainAdvent.
    */
-  pullAdventProgress() {
+  pullAdventProgress(day = utcDayKey()) {
     try {
       const id = this.save?.id;
-      const day = utcDayKey();
       const season = this.adventSeasonOf(day);
       if (!id || !season || this.registry?.get?.('adventProgressFor') === `${id}:${season}`) return Promise.resolve();
       return fetchAdventProgress(id, season)
         .then((list) => {
-          if (!list || this.save?.id !== id) return;
+          if (!list || this.save?.id !== id) return undefined;
           this.registry?.set?.('adventProgressFor', `${id}:${season}`);
-          if (this.adventStoreFor(day, false).merge(list)) {
+          const store = this.adventStoreFor(day, false);
+          const changed = store.merge(list);
+          const missing = adventQualityToFill(store.quality(), list);
+          const filled = missing.length ? fillAdventQuality(id, season, missing) : undefined; // sent before the refreshes below
+          if (changed) {
             this.creditCareer?.(); // a tree finished on another device (2.6b): its claim goes with this sync's drainCareer
             this.refreshSeasonHome?.();
             this.refreshDailyPrompt?.();
           }
+          return filled;
         })
         .catch(() => {});
     } catch {

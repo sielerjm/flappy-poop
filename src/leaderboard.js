@@ -596,6 +596,10 @@ const DAY_OK = (day) => typeof day === 'string' && DAY_RE.test(day);
 /** Is `day` piece k's own day (k December)? Only a find on it carries a Quality score (1c.Q); a later one is late. */
 const onOwnDay = (piece, day) => Number(day.slice(5, 7)) === TUNING.advent.seasonMonth && Number(day.slice(8, 10)) === piece;
 
+/** A piece's Quality score { q, run, pipes } read from `v`'s q, run and pipes (1c.Q), or null when any part is junk. */
+const qualityOf = (v) =>
+  v && typeof v === 'object' && QUALITY_OK(v.q) && Number.isInteger(v.run) && v.run >= 1 && COUNT_OK(v.pipes) ? { q: v.q, run: v.run, pipes: v.pipes } : null;
+
 /** A day's Quality clock (1c.Q, logic.js adventClock): { s, held, runs, pipes }, each junk part read as a fresh clock's. */
 function normalizeClock(m) {
   const h = m.held;
@@ -628,7 +632,8 @@ function normalizeAdvent(raw) {
   for (const [k, v] of Object.entries(qs)) {
     const piece = Number(k);
     if (!PIECE_OK(piece) || String(piece) !== k || !found[piece] || !onOwnDay(piece, found[piece])) continue;
-    if (v && typeof v === 'object' && QUALITY_OK(v.q) && Number.isInteger(v.run) && v.run >= 1 && COUNT_OK(v.pipes)) quality[piece] = { q: v.q, run: v.run, pipes: v.pipes };
+    const score = qualityOf(v);
+    if (score) quality[piece] = score;
   }
   return { found, miss, seen, quality };
 }
@@ -636,7 +641,9 @@ function normalizeAdvent(raw) {
 /**
  * This device's Advent pieces for `season` (a year) under '<prefix>.<season>': found() { piece: day },
  * add(piece, day) (true when new or earlier: a piece keeps its earliest day), merge(list) (advent_progress'
- * [{ piece, day }]: the union, the earlier day; how many changed), misses(day) / addMiss(day) (the day's runs
+ * [{ piece, day, quality? }]: the union, the earlier day; how many pieces moved or arrived; plan 54, Stage 3: a board
+ * score fills a same-day on-day piece this device has none for, and an earlier board day brings its own score or none;
+ * the device's own score always stays, never "rarer wins"; a score alone counts no change), misses(day) / addMiss(day) (the day's runs
  * that ended without their piece: the spawn window's pity). `storage` null keeps it in memory (the practice
  * sandbox: a test run or a Pretend date never touches the real record). unseen() lists the pieces the book has not shown
  * added yet (by day found, then piece; S14: the Advent button glows while there is one), markSeen(pieces) records them
@@ -693,8 +700,17 @@ export function createAdventStore(storage = browserStorage(), season, { prefix =
     merge(list) {
       const rec = box.read();
       let changed = 0;
-      for (const e of Array.isArray(list) ? list : []) if (e && put(rec, e.piece, e.day)) changed += 1;
-      if (changed) box.write(rec);
+      let wrote = false;
+      for (const e of Array.isArray(list) ? list : []) {
+        if (!e || !PIECE_OK(e.piece)) continue;
+        if (put(rec, e.piece, e.day)) changed += 1; // a moved piece lost its own score here
+        const score = qualityOf(e.quality);
+        if (score && rec.found[e.piece] === e.day && onOwnDay(e.piece, e.day) && !rec.quality[e.piece]) {
+          rec.quality[e.piece] = score; // plan 54, Stage 3 (Q9): the board's copy of this day's score
+          wrote = true;
+        }
+      }
+      if (changed || wrote) box.write(rec);
       return changed;
     },
     misses(day) {
@@ -730,18 +746,23 @@ export function clearAdventStores(storage = browserStorage(), { prefix = LEADERB
   }
 }
 
-/** A queued piece, or null: { playerId, season, piece, day } (day: the Daily's day the run started on). */
+/**
+ * A queued piece, or null: { playerId, season, piece, day } (day: the Daily's day the run started on), plus its Quality
+ * score q, run and pipes when it was found on its own day (plan 54, Q16; a junk or late score is dropped, the piece kept).
+ */
 function normalizeAdventEntry(raw) {
   if (!raw || typeof raw !== 'object' || typeof raw.playerId !== 'string' || !ID_RE.test(raw.playerId)) return null;
   if (!Number.isInteger(raw.season) || !PIECE_OK(raw.piece) || typeof raw.day !== 'string' || !DAY_RE.test(raw.day)) return null;
-  return { playerId: raw.playerId, season: raw.season, piece: raw.piece, day: raw.day };
+  const score = onOwnDay(raw.piece, raw.day) ? qualityOf(raw) : null;
+  return { playerId: raw.playerId, season: raw.season, piece: raw.piece, day: raw.day, ...score };
 }
 
 const adventEntryId = (e) => `${e.playerId}:${e.season}:${e.piece}`;
 
 /**
  * Pieces waiting for submit_advent_piece, one per player, season and piece. drain(submit, { today, waits })
- * sends one batch per player id (at most the count, 24) with submit(playerId, [{ piece, day }]) and reads its
+ * sends one batch per player id (at most the count, 24) with submit(playerId, [{ piece, day }]) (plus q, run and
+ * pipes on an entry that has them: plan 54, Q16) and reads its
  * answer: 'rejected' drops the batch (a bad batch is never taken), 'keep' (no answer, 'too soon') keeps it
  * for the next sync; { stored, kept, refused } takes the stored and refused pieces out and keeps the kept ones
  * (S12). A piece whose day is before yesterday (`today`'s UTC day) leaves unsent: the server no longer takes
@@ -767,7 +788,7 @@ export function createAdventQueue(storage = browserStorage(), { key = LEADERBOAR
           const batch = all.slice(0, TUNING.advent.piece.count);
           let res = 'keep';
           try {
-            res = await submit(playerId, batch.map((e) => ({ piece: e.piece, day: e.day })));
+            res = await submit(playerId, batch.map((e) => ({ piece: e.piece, day: e.day, ...qualityOf(e) })));
           } catch {
             res = 'keep';
           }
@@ -798,11 +819,12 @@ export function waitsForDailyRun(entries, playerId, day) {
 /**
  * Post a batch of pieces (submit_advent_piece): { stored, kept, refused } (piece numbers), 'rejected' when the
  * server will never take the batch ('bad pieces', 'bad player id') or it is malformed, else 'keep' (offline,
- * 'too soon', the function not deployed yet).
+ * 'too soon', the function not deployed yet). An entry's Quality score { q, run, pipes } goes with it when whole
+ * (plan 54, Q16); a junk one is left out, never the piece.
  */
 export async function submitAdventPiece(playerId, pieces, opts = {}) {
   if (typeof playerId !== 'string' || !ID_RE.test(playerId) || !Array.isArray(pieces) || pieces.length === 0 || pieces.length > TUNING.advent.piece.count) return 'rejected';
-  const list = pieces.map((e) => ({ piece: e?.piece, day: e?.day }));
+  const list = pieces.map((e) => ({ piece: e?.piece, day: e?.day, ...qualityOf(e) }));
   if (list.some((e) => !PIECE_OK(e.piece) || typeof e.day !== 'string' || !DAY_RE.test(e.day))) return 'rejected';
   const out = await request('/rpc/submit_advent_piece', { method: 'POST', errors: true, body: { p_player_id: playerId, p_pieces: list } }, opts);
   if (out === null || out === undefined) return 'keep';
@@ -811,12 +833,50 @@ export async function submitAdventPiece(playerId, pieces, opts = {}) {
   return { stored: nums(out.stored), kept: nums(out.kept), refused: nums(out.refused) };
 }
 
-/** The pieces the board holds for this player and `season` (advent_progress): [{ piece, day }], or null unreachable. */
+/**
+ * The pieces the board holds for this player and `season` (advent_progress): [{ piece, day }], or null unreachable.
+ * A piece found on its own day with a score on the board adds quality: { q, run, pipes } (plan 54, Stage 3; from the
+ * row's quality, quality_run and quality_pipes; junk, or a score on a late row, reads as none).
+ */
 export async function fetchAdventProgress(playerId, season, opts = {}) {
   if (typeof playerId !== 'string' || !ID_RE.test(playerId) || !Number.isInteger(season)) return null;
   const out = await request('/rpc/advent_progress', { method: 'POST', body: { p_player_id: playerId, p_season: season } }, opts);
   if (!Array.isArray(out)) return null;
-  return out.filter((e) => e && PIECE_OK(e.piece) && typeof e.day === 'string' && DAY_RE.test(e.day)).map((e) => ({ piece: e.piece, day: e.day }));
+  return out
+    .filter((e) => e && PIECE_OK(e.piece) && typeof e.day === 'string' && DAY_RE.test(e.day))
+    .map((e) => {
+      const quality = onOwnDay(e.piece, e.day) ? qualityOf({ q: e.quality, run: e.quality_run, pipes: e.quality_pipes }) : null;
+      return quality ? { piece: e.piece, day: e.day, quality } : { piece: e.piece, day: e.day };
+    });
+}
+
+/**
+ * The scores to back-fill (plan 54, Stage 3, Q9): for each piece advent_progress' `list` holds on its own day with no
+ * score, this device's score of it from the store's quality() map, as fill_advent_quality's [{ piece, q, run, pipes }]
+ * (by piece). A piece the board does not hold yet (still queued) is left out: its submit carries the score.
+ */
+export function adventQualityToFill(quality, list) {
+  const out = [];
+  for (const e of Array.isArray(list) ? list : []) {
+    if (!e || e.quality || !PIECE_OK(e.piece) || !DAY_OK(e.day) || !onOwnDay(e.piece, e.day)) continue;
+    const score = qualityOf(quality?.[e.piece]);
+    if (score) out.push({ piece: e.piece, ...score });
+  }
+  return out.sort((a, b) => a.piece - b.piece).slice(0, TUNING.advent.piece.count);
+}
+
+/**
+ * Back-fill the board's copy (fill_advent_quality; plan 54, Stage 3): `scores` as adventQualityToFill gives them, 1 to
+ * 24. How many rows the server filled (only an on-day row with no score yet, once), or null for junk (never sent),
+ * offline or a server without the function: the next page load asks again, so nothing is marked sent.
+ */
+export async function fillAdventQuality(playerId, season, scores, opts = {}) {
+  if (typeof playerId !== 'string' || !ID_RE.test(playerId) || !Number.isInteger(season)) return null;
+  if (!Array.isArray(scores) || scores.length === 0 || scores.length > TUNING.advent.piece.count) return null;
+  const list = scores.map((e) => (PIECE_OK(e?.piece) && qualityOf(e) ? { piece: e.piece, ...qualityOf(e) } : null));
+  if (list.some((e) => !e)) return null;
+  const out = await request('/rpc/fill_advent_quality', { method: 'POST', body: { p_player_id: playerId, p_season: season, p_scores: list } }, opts);
+  return Number.isInteger(out) && out >= 0 ? out : null;
 }
 
 /** A queued run summary: { playerId (the id it was flown under, or null before the device had one), row }. */
@@ -1885,12 +1945,4 @@ export async function deleteResearch(playerId, opts = {}) {
   if (typeof playerId !== 'string' || !ID_RE.test(playerId)) return null;
   const out = await request('/rpc/delete_research', { method: 'POST', errors: true, body: { p_player_id: playerId } }, opts);
   return typeof out === 'boolean' ? true : null;
-}
-
-// Plan 54, 3.3 stubs (tests first): built in the next commit.
-export function adventQualityToFill() {
-  throw new Error('plan 54, 3.3: not built yet');
-}
-export async function fillAdventQuality() {
-  throw new Error('plan 54, 3.3: not built yet');
 }

@@ -76,7 +76,8 @@ const CASTS = {
   p_pipes: '::int',
   p_day: '::date',
   p_pieces: '::jsonb', // submit_advent_piece's batch (plan 17, 2.6)
-  p_season: '::int', // advent_progress, advent_board
+  p_season: '::int', // advent_progress, advent_board, fill_advent_quality
+  p_scores: '::jsonb', // fill_advent_quality's batch (plan 54, Stage 3)
 };
 
 /**

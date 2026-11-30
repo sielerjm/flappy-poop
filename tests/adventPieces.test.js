@@ -399,7 +399,7 @@ test('the store\'s merge (Q9): the board\'s score for a same-day piece the devic
   const want = { 5: SCORE, 6: other, 7: rare, 9: other };
   assert.deepEqual(s.quality(), want);
   assert.deepEqual(createAdventStore(storage, 2026).quality(), want, 'written');
-  // An earlier board day with no score drops the device's (that day's find was not this device's).
+  // An earlier board day without a score (an older build stored it) brings none.
   const t = createAdventStore(fakeStorage(), 2026);
   t.add(4, '2026-12-05');
   t.merge([{ piece: 4, day: '2026-12-04' }]);
@@ -553,12 +553,15 @@ test('Play (plan 54, Q9): the page load\'s pull takes the board\'s scores, then 
     const reg = registry();
     const s = pieceScene({ reg });
     s.save = { id: PID };
+    let credited = 0;
+    Object.assign(s, { creditCareer: () => (credited += 1), refreshSeasonHome: () => {}, refreshDailyPrompt: () => {} });
     const store = s.adventStores.get(2026);
     store.add(5, '2026-12-05', SCORE); // stored by an older build: the board has the piece, not its score
     store.add(3, '2026-12-03', { q: 300, run: 6, pipes: 90 }); // the board kept another device's first score
     store.add(6, '2026-12-05', null); // late, still queued
     await s.pullAdventProgress(TODAY);
     assert.deepEqual(store.quality(), { 3: { q: 300, run: 6, pipes: 90 }, 4: { q: 900, run: 4, pipes: 50 }, 5: SCORE }, 'piece 4 from the board; 3 and 5 kept');
+    assert.equal(credited, 1, 'piece 4 arrived: its tree claim goes with the sync, as before');
     const fills = api.log.filter((c) => c.fn === 'fill_advent_quality');
     assert.deepEqual(fills.map((c) => c.body.p_scores), [[{ piece: 5, ...SCORE }]], 'one call, the one score the board lacks');
     assert.equal((await db.query('select quality from public.advent_pieces where player_id = $1 and piece = 5', [PID])).rows[0].quality, SCORE.q);
