@@ -97,7 +97,16 @@ function cleanCell(cell) {
   return cell.replace(/\*\*/g, '').replace(/`/g, '').replace(/\([^()]*\)|（[^（）]*）/g, '').trim();
 }
 
-const splitParts = (cell) => cleanCell(cell).split(/[;；]/).map((s) => s.trim());
+// A part with alternatives (`微生物群落 / 菌群`) keeps its first: DeepL would print the slash literally.
+const splitParts = (cell) => cleanCell(cell).split(/[;；]/).map((s) => s.split(/\s+\/\s+/)[0].trim());
+
+// A comma list (`acetate, propionate, butyrate` / `乙酸、丙酸、丁酸`) pairs item by item when both sides
+// have the same count; otherwise it stays one entry.
+function splitList(enTerm, zhTerm) {
+  const left = enTerm.split(/\s*,\s*/);
+  const right = zhTerm.split(/\s*[、，,]\s*/);
+  return left.length > 1 && left.length === right.length ? left.map((e, i) => [e, right[i]]) : [[enTerm, zhTerm]];
+}
 
 /**
  * `[[en, zh], …]` from the two-column tables under `## Glossary (items)` and
@@ -131,11 +140,12 @@ export function parseGlossary(markdown) {
       skipped += 1;
       continue;
     }
-    left.forEach((enTerm, i) => {
-      const zhTerm = right[i];
-      if (!enTerm || !zhTerm || /[\t\n]/.test(enTerm + zhTerm) || seen.has(enTerm)) return;
-      seen.add(enTerm);
-      entries.push([enTerm, zhTerm]);
+    left.forEach((part, i) => {
+      for (const [enTerm, zhTerm] of splitList(part, right[i])) {
+        if (!enTerm || !zhTerm || /[\t\n]/.test(enTerm + zhTerm) || seen.has(enTerm)) continue;
+        seen.add(enTerm);
+        entries.push([enTerm, zhTerm]);
+      }
     });
   }
   return { entries, skipped };

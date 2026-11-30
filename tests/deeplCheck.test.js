@@ -109,10 +109,12 @@ test('parseGlossary reads the item terms and the card glossary list rows from th
   assert.equal(map.get('Mystery box'), '神秘盒子');
   assert.equal(map.get('probiotic'), '益生菌');
   assert.equal(map.get('bile acids'), '胆汁酸');
+  assert.equal(map.get('microbial community'), '微生物群落', 'a slash alternative keeps its first (1.2)');
+  assert.equal(map.get('butyrate'), '丁酸', 'a comma list pairs item by item (1.2)');
   assert.equal(typeof skipped, 'number');
   for (const [en, zh] of entries) {
     assert.ok(en && zh, 'no empty side');
-    assert.ok(!/[;；()（）\t\n*`]/.test(en + zh), `clean entry ${en} / ${zh}`);
+    assert.ok(!/[;；()（）\t\n*`/,、]/.test(en + zh), `clean entry ${en} / ${zh}`);
   }
   assert.equal(new Set(entries.map(([en]) => en)).size, entries.length, 'each English term once');
 });
@@ -121,11 +123,11 @@ test('parseGlossary on a small table: markup, parentheticals, uneven rows, repea
   const md = [
     '## Glossary (items)', '', '| English | Simplified Chinese |', '|---|---|',
     '| **Pipe** | `管道` |', '| Pipe | 另一个 |', '| a; b | 甲 |', '| fibre (dietary) | 膳食纤维（游戏里的道具仍是“纤维”） |',
-    '| x; y (z) | 一；二（三；四） |', '| empty | |', '',
+    '| x; y (z) | 一；二（三；四） |', '| empty | |', '| p / q | 丙 / 丁 |', '| u, v | 戊、己 |', '| r, s | 庚 |', '',
     '## Other', '', '| Ignored | 忽略 |', '',
   ].join('\n');
   const { entries, skipped } = parseGlossary(md);
-  assert.deepEqual(entries, [['Pipe', '管道'], ['fibre', '膳食纤维'], ['x', '一'], ['y', '二']]);
+  assert.deepEqual(entries, [['Pipe', '管道'], ['fibre', '膳食纤维'], ['x', '一'], ['y', '二'], ['p', '丙'], ['u', '戊'], ['v', '己'], ['r, s', '庚']]);
   assert.equal(skipped, 1, 'only the a; b row had uneven parts');
 });
 
@@ -291,6 +293,7 @@ test('run: a quota answer (456) exits 3', async () => {
   const api = stubApi({ translateFail: [456] });
   const code = await run(['--back', '--only=cards', '--limit=2'], opts(s, api));
   assert.equal(code, 3);
+  assert.ok(s.lines.some((l) => l.includes('POST /v2/translate')), 'the 456 message names the call (1.2: a glossary cap also answers 456)');
 });
 
 test('run: one 429 then success is one retry after 2 s and exit 0; endless 5xx exits 4', async () => {
@@ -325,6 +328,7 @@ test('run: only a glossary named flappy-poop-* is deleted, and the new one is us
   const deletes = api.calls.filter((c) => c.method === 'DELETE');
   assert.deepEqual(deletes.map((c) => c.path), ['/v3/glossaries/old1']);
   const create = api.calls.find((c) => c.method === 'POST' && c.path === '/v3/glossaries');
+  assert.ok(api.calls.indexOf(deletes[0]) < api.calls.indexOf(create), 'the old glossary goes first: DeepL Free caps how many an account holds (1.2)');
   assert.match(create.body.name, /^flappy-poop-[0-9a-f]{8}$/);
   assert.equal(create.body.dictionaries[0].source_lang, 'en');
   assert.equal(create.body.dictionaries[0].target_lang, 'zh');

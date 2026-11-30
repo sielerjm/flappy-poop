@@ -234,7 +234,8 @@ export async function run(argv, {
         if (attempt >= RETRY_WAITS_MS.length) throw new Failure(`${method} ${path} failed: ${err.name}`);
       }
       if (res) {
-        if (res.status === 456) throw new Quota('DeepL says the character quota is used up (456)');
+        // 456 is a quota: characters on /v2/translate, the account's glossary cap on POST /v3/glossaries.
+        if (res.status === 456) throw new Quota(`${method} ${path} answered 456: a DeepL quota is used up (characters, or on DeepL Free the glossary count)`);
         if (res.ok) return res;
         const retryable = res.status === 429 || res.status >= 500;
         if (!retryable || attempt >= RETRY_WAITS_MS.length) throw new Failure(`${method} ${path} answered ${res.status}`);
@@ -261,14 +262,15 @@ export async function run(argv, {
       const have = listed.find((g) => g.name === glossaryName);
       if (have) glossaryId = have.glossary_id;
       else {
+        // Old flappy-poop-* glossaries go first: DeepL Free caps how many glossaries an account holds (1.2).
+        for (const old of listed.filter((g) => typeof g.name === 'string' && g.name.startsWith(GLOSSARY_PREFIX))) {
+          await call('DELETE', `/v3/glossaries/${old.glossary_id}`);
+        }
         const made = await (await call('POST', '/v3/glossaries', {
           name: glossaryName,
           dictionaries: [{ source_lang: 'en', target_lang: 'zh', entries: glossaryTsv(glossary.entries), entries_format: 'tsv' }],
         })).json();
         glossaryId = made.glossary_id;
-        for (const old of listed.filter((g) => typeof g.name === 'string' && g.name.startsWith(GLOSSARY_PREFIX))) {
-          await call('DELETE', `/v3/glossaries/${old.glossary_id}`);
-        }
         log(`glossary: made ${glossaryName} (${glossary.entries.length} entries)`);
       }
     }
