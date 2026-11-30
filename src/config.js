@@ -596,10 +596,34 @@ export const TUNING = {
     // (countPx) countDy from its centre, the grid's top gridDy from it; slots of cellPx x spriteDisplayScale (166) with no gaps.
     // A locked slot is its own piece's silhouette (the frame under a fill tint) in a checkerboard of lockFill and lockFillB,
     // so locked neighbours read apart (plan 56, D6 a, Michael 28 Nov); without the sheet or a fill tint (a Canvas
-    // renderer would show the picture) it is a flat lockFill square with a 1 px lockLine. A piece found on its own day
-    // wears a gold star of radius starR, starInset px in from its slot's top-right corner (a cell's corners are always
-    // solid picture: the tabs sit in the middle of each edge).
-    book: { width: 696, height: 1112, countPx: 36, countDy: -508, gridDy: -460, lockFill: 0x2a1420, lockFillB: 0x371d2a, lockLine: 0x4a2a3a, starR: 13, starInset: 18 },
+    // renderer would show the picture) it is a flat lockFill square with a 1 px lockLine. Every owned piece wears a star
+    // of radius starR on its disc (TUNING.advent.quality, plan 54), centred starInset px in from its slot's top-right
+    // corner, so the disc and its rings stay inside the cell's solid corner (Q12, Michael 30 Nov; a cell's corners are
+    // always solid picture: the tabs sit in the middle of each edge; tools/advent_puzzle.py checks the disc at 2x).
+    // The stars' toggle (plan 54, Q8) sits on the ✕'s row toggleDx left of it, its hit zone toggleHit px square, its
+    // star glyph toggleR px; never nearer the count's centre than countHalfW (an allowance for "N of 24 found" at
+    // countPx, which the smoke measures) plus half its zone.
+    book: { width: 696, height: 1112, countPx: 36, countDy: -508, gridDy: -460, lockFill: 0x2a1420, lockFillB: 0x371d2a, lockLine: 0x4a2a3a, starR: 15, starInset: 24,
+      countHalfW: 150, toggleHit: 88, toggleDx: 88, toggleR: 20 },
+    // Piece Quality (plan 54, Stage 2; Michael 30 Nov): an on-day piece's stored score (0 to 10000, the chance it would
+    // still be hidden after what was flown that day) picks a WoW Quality tier by `cuts` (B, Q7: a score above cuts[i] is
+    // the plainer tier, at or under it the rarer): Common, Uncommon, Rare, Epic, Legendary in WoW's `colors` (Q3). A piece
+    // found after its day wears `poor` (WoW's gray); an on-day piece with no score on this device the old `gold` (Q4).
+    // Each star sits on a dark disc (`disc`: radius starR + pad, so every color reads on any picture) with rings[tier]
+    // rings in its color (Epic one, Legendary two: Rare vs Epic and Uncommon vs Legendary collapse under deuteranopia,
+    // and the rings part Legendary's orange from the gold): ring k at the disc's rim plus (k - 1) x ring.step, the disc
+    // growing to hold it. A flown piece's star pops in over popMs after the lock click (none under reduced motion).
+    quality: {
+      cuts: [7000, 4500, 2500, 1000],
+      colors: [0xffffff, 0x1eff00, 0x0070dd, 0xa335ee, 0xff8000],
+      poor: 0x9d9d9d,
+      gold: 0xffd600,
+      rings: [0, 0, 0, 1, 2],
+      disc: { color: 0x1a0b14, alpha: 0.85, pad: 5 },
+      ring: { width: 2, step: 3.5 },
+      outline: 0x1a0b14, // px 2: the star's own outline, as before
+      popMs: 300,
+    },
     // The add-piece animation (2.15a; S14): a piece the book has not shown yet appears at the grid's centre at 1:1 (its
     // 516 px frame) over a white glow with the book dimmed by `dim` (appearMs, the chimes building), flies to its slot
     // (flyMs), lands with the lock click while its glow fades (fadeMs). At most `flights` pieces fly when the book opens

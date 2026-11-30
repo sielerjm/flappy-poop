@@ -2110,14 +2110,14 @@ export class Play extends Phaser.Scene {
   }
 
   /**
-   * What the Advent book shows (2.15): { season, found, unseen, markSeen (S14's seen flag) } for December's season (practice's sandbox in test mode, as
+   * What the Advent book shows (2.15): { season, found, quality (plan 54: the on-day scores), unseen, markSeen (S14's seen flag) } for December's season (practice's sandbox in test mode, as
    * adventNow), or after it last December's real record while it holds a piece (adventBookSeason); null: no book.
    */
   adventBook(day = dailyDay(this.registry)) {
     const season = adventBookSeason(day, T, (y) => createAdventStore(undefined, y).count() > 0);
     if (season === null) return null;
     const store = this.adventSeasonOf(day) ? this.adventStoreFor(day, this.isTestMode()) : createAdventStore(undefined, season);
-    return { season, found: store.found(), unseen: store.unseen(), markSeen: (pieces) => store.markSeen(pieces) };
+    return { season, found: store.found(), quality: store.quality(), unseen: store.unseen(), markSeen: (pieces) => store.markSeen(pieces) };
   }
 
   /** The tree the book's season has earned on this device ('decorated' | 'plain' | null; adventAward): the save panel's badge (2.16). */

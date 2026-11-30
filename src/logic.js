@@ -1041,13 +1041,14 @@ export function crashCoins(coins, t) {
 
 /**
  * Where the inventory rows sit (hudInventory): the rows shown stack down from y0 one pitch
- * apart in the order coins, beans, so there is never an empty slot. { coin, bean }: y or null.
+ * apart in the order coins, beans, then the Advent gift once caught (plan 54, 2.3), so there is
+ * never an empty slot. { coin, bean, gift }: y or null.
  */
-export function inventoryRows({ coins = 0, beans = 0 } = {}, t, y0 = null) {
+export function inventoryRows({ coins = 0, beans = 0, gift = false } = {}, t, y0 = null) {
   const h = t.hudInventory;
-  const out = { coin: null, bean: null };
+  const out = { coin: null, bean: null, gift: null };
   let y = y0 ?? h.y0;
-  for (const [key, n] of [['coin', coins], ['bean', beans]]) {
+  for (const [key, n] of [['coin', coins], ['bean', beans], ['gift', gift ? 1 : 0]]) {
     if (n > 0) {
       out[key] = y;
       y += h.pitch;
@@ -2603,9 +2604,30 @@ export function adventQualityScore(x) {
   return Math.round(Math.min(1, Math.max(0, v)) * 10000);
 }
 
-/** Plan 54, 2.1: a stub so the tests load; 2.2 builds it. */
-export function adventQualityLook() {
-  throw new Error('adventQualityLook: not built yet (plan 54, 2.2)');
+/**
+ * The star an owned piece wears in the Advent book (plan 54; Michael's Q3, Q4, Q7): 'poor' for a piece found after its
+ * day (whatever it holds), 'gold' for an on-day piece with no valid score on this device ({ q } an integer 0 to 10000),
+ * else a Quality tier 0 (Common) to 4 (Legendary): the number of TUNING.advent.quality.cuts the score is at or under.
+ */
+export function adventQualityLook(entry, onDay, t) {
+  if (!onDay) return 'poor';
+  const q = entry?.q;
+  if (!Number.isInteger(q) || q < 0 || q > 10000) return 'gold';
+  return t.advent.quality.cuts.filter((c) => q <= c).length;
+}
+
+/**
+ * How a look draws (plan 54, 2.2): { color, discR, rings } with rings the radii of its rings in its color (ring k at the
+ * disc's rim, less half the ring's width, plus (k - 1) x ring.step) and discR grown to hold the outermost.
+ */
+export function adventStarLook(look, t) {
+  const Q = t.advent.quality;
+  const base = t.advent.book.starR + Q.disc.pad;
+  const tier = Number.isInteger(look) ? look : null;
+  const color = look === 'poor' ? Q.poor : tier === null ? Q.gold : Q.colors[tier];
+  const n = tier === null ? 0 : Q.rings[tier];
+  const rings = Array.from({ length: n }, (_, k) => base - Q.ring.width / 2 + k * Q.ring.step);
+  return { color, discR: base + Math.max(0, n - 1) * Q.ring.step, rings };
 }
 
 /**
@@ -2809,6 +2831,8 @@ export function adventBookLayout(width, height, t) {
     close: { x: cx + b.width / 2 - 44, y: cy - b.height / 2 + 44 },
     help: { x: cx - b.width / 2 + 44, y: cy - b.height / 2 + 44 }, // the (?) mirrors the ✕ (1c.7, T8)
     count: { x: cx, y: cy + b.countDy },
+    // The stars' toggle (plan 54): toggleDx left of the ✕, never nearer the count than its text's allowance.
+    toggle: { x: Math.max(cx + b.width / 2 - 44 - b.toggleDx, cx + b.countHalfW + b.toggleHit / 2), y: cy - b.height / 2 + 44 },
     slot,
     frame,
     slots,
@@ -2878,15 +2902,17 @@ export function adventToGo(shown, found, season, t) {
 
 /**
  * The pieces the book draws for `season` from a found-day record ({ piece: day }): [{ piece, cell (order[piece − 1]),
- * onDay (found on its own release day) }] by piece. Days of other seasons and junk are left out.
+ * onDay (found on its own release day), look (adventQualityLook, from `quality`: the store's { piece: { q, run, pipes } }) }]
+ * by piece. Days of other seasons and junk are left out.
  */
-export function adventBookPieces(found, season, t) {
+export function adventBookPieces(found, season, t, quality = {}) {
   const out = [];
   const month = String(t.advent.seasonMonth).padStart(2, '0');
   for (let k = 1; k <= t.advent.piece.count; k += 1) {
     const day = found?.[k];
     if (!isDayKey(day) || !day.startsWith(`${season}-`)) continue;
-    out.push({ piece: k, cell: t.advent.puzzle.order[k - 1], onDay: day === `${season}-${month}-${String(k).padStart(2, '0')}` });
+    const onDay = day === `${season}-${month}-${String(k).padStart(2, '0')}`;
+    out.push({ piece: k, cell: t.advent.puzzle.order[k - 1], onDay, look: adventQualityLook(quality?.[k], onDay, t) });
   }
   return out;
 }

@@ -357,6 +357,9 @@ function rec(type, args) {
     fillPoints() { return o; },
     lineStyle() { return o; },
     strokePoints() { return o; },
+    fillCircle() { return o; },
+    strokeCircle() { return o; },
+    setVisible(v) { o.visible = v; return o; },
     destroy() { o.destroyed = true; },
   });
   return o;
@@ -408,10 +411,9 @@ test('drawPiece (plan 56): the piece\'s frame at L.frame centred on its slot at 
     assert.deepEqual(image.display, [L.frame, L.frame], 'drawn at the frame, not squashed into the slot');
     assert.equal(image.depth, 2, 'over the locks at 1, so a tab covers the locked neighbour\'s blank');
     assert.equal(image.tint, null, 'an owned piece is never tinted');
-    if (cell === 9) {
-      assert.deepEqual(star.args, [{ x: L.slots[9].x + L.slot - T.advent.book.starInset, y: L.slots[9].y + T.advent.book.starInset }], 'D4 (a): the slot\'s top-right corner');
-      assert.equal(star.depth, 3);
-    } else assert.equal(star, null, 'no star off its day');
+    assert.deepEqual(star.args, [{ x: L.slots[cell].x + L.slot - T.advent.book.starInset, y: L.slots[cell].y + T.advent.book.starInset }], 'D4 (a): near the slot\'s top-right corner, starInset in (plan 54: every owned piece, Poor off its day)');
+    assert.equal(star.type, 'graphics', 'the disc, rings and star are one graphics');
+    assert.equal(star.depth, 3);
   }
   const off = await stubBook({ hasArt: false });
   const { image } = off.drawPiece({ cell: 4, onDay: false });

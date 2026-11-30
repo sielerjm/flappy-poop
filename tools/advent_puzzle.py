@@ -11,7 +11,7 @@ Run:    uv run --with pillow python3 tools/advent_puzzle.py --src PICTURE.png --
             --cols 4 --rows 6 --cell 332 --order 7,14,4,18,17,22,12,10,20,3,23,19,8,13,1,0,11,16,21,9,15,2,5,6 \
             [--pad] [--colours 256] [--selftest]
         jigsaw: the same, plus --shape jigsaw [--pad-px N] [--seed 20261201] [--widen 1] [--tab 0.33]
-            [--max-kb 600] [--star-r 48]; see "Jigsaw mode" below
+            [--max-kb 600] [--star-r 47]; see "Jigsaw mode" below
         --src       the picture (any size; RGB or RGBA)
         --out       output folder (created if missing)
         --cols, --rows, --cell   the grid and the frame side in px
@@ -61,7 +61,8 @@ for the antialiased edge pixels (the octree on them alone), 1 clear (see quantiz
         --tab       the tallest tab as a share of the cell (default 0.33, the 25 Nov trial's 110 px on 333)
         --max-kb    budget for the written advent-puzzle.png in KB (default 600)
         --star-r    radius in texture px of the star's disc that must be solid, centred STAR_INSET px in from the
-                    cell's top and right edges (default 48)
+                    cell's top and right edges (default 47: the star's disc with
+                    Legendary's two rings, 23.5 logical px, plan 54)
 Jigsaw outputs: the four above (the labels and compare drawn with the piece outlines), plus
   assembled-dark.png    the frames put back together at 1:1 on the book's panel colour
   assembled-light.png   the same on a light background
@@ -105,7 +106,7 @@ PANEL = (0x1a, 0x0b, 0x14)  # the book's panel (src/scenes/Advent.js)
 LOCK_A = (0x2a, 0x14, 0x20)  # TUNING.advent.book.lockFill
 LOCK_B = (0x37, 0x1d, 0x2a)  # the second, lighter lock shade (D6 a): 40 % of the way from lockFill to lockLine
 MAX_SIDE = 4096  # the largest texture side the game allows (tests/assets.test.js)
-STAR_INSET = 36  # texture px: TUNING.advent.book.starInset (18 logical px) at 2x
+STAR_INSET = 48  # texture px: TUNING.advent.book.starInset (24 logical px) at 2x (plan 54, Q12)
 SUPERSAMPLE = 4  # the masks are drawn at this many times the frame size, then boxed down (antialiased edges)
 MAX_RMSE = 3.0  # the quantized picture's largest RMSE from the picture (the 256-colour rect sheet: 2.46)
 
@@ -993,7 +994,7 @@ def main():
     ap.add_argument("--widen", type=int, default=1)
     ap.add_argument("--tab", type=float, default=0.33)
     ap.add_argument("--max-kb", type=int, default=600)
-    ap.add_argument("--star-r", type=int, default=48)
+    ap.add_argument("--star-r", type=int, default=47)
     args = ap.parse_args()
     order = parse_order(args.order)
     if args.shape == "jigsaw":

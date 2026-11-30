@@ -1,6 +1,6 @@
 import '../phaserReady.js'; // first: Phaser exists before this module runs (plan 35, 1.2)
 import { GAME_HEIGHT, TUNING as T } from '../config.js';
-import { VERSION, chromeIntent, overlayOutsideHit, adventBookLayout, adventBookPieces, adventLockShade, adventToGo } from '../logic.js';
+import { VERSION, chromeIntent, overlayOutsideHit, adventBookLayout, adventBookPieces, adventLockShade, adventStarLook, adventToGo } from '../logic.js';
 import { createFocus, pressable } from '../ui/focus.js';
 import { isTopOverlay, hasOverlayUnder } from '../ui/overlayStack.js';
 import { helpButton, helpCard } from '../ui/helpCard.js';
@@ -16,8 +16,10 @@ const V = `?v=${VERSION}`;
  * assemble it, in a 4 x 6 grid with no gaps. The pieces are jigsaw pieces (plan 56): each frame is its cell plus padPx
  * a side, drawn at L.frame centred on its slot, so its tabs reach into the neighbours' slots (owned pieces at depth 2
  * over the locks at 1). A locked slot is its piece's silhouette in a two-shade checkerboard (a fill tint, WebGL only;
- * else a flat square); piece k sits in cell order[k − 1] (TUNING.advent.puzzle), with a gold star at its slot's
- * top-right corner when it was found on its own day. Its only text is "N of 24 found" (and,
+ * else a flat square); piece k sits in cell order[k − 1] (TUNING.advent.puzzle), with a star near its slot's top-right
+ * corner in its Quality's color (plan 54: WoW's tiers for an on-day score, gray Poor for a late find, the old gold for an
+ * on-day piece with no score here); a star toggle beside the ✕ hides them all for the page's life (Q8, the registry's
+ * adventStarsHidden). Its only text is "N of 24 found" (and,
  * a moment after each landing's click, "N of 24 to go!", which floats away by itself, 1c.7 T7): the window is for the
  * art. A (?) at the top left (T8; the version line went, T15) opens a card with the rules. From the home screen's Advent button, the 🌞 popup's 🧩 line (closing returns there) and the
  * save panel (closing opens the panel again). ✕ / Esc / a tap outside / B close it. Read-only: Play.adventBook()
@@ -48,6 +50,10 @@ export class Advent extends Phaser.Scene {
     this.helpOpen = false; // the (?) card: while it is up, only its ✕, a tap or Esc / B do anything
     this.help = null;
     this.toGo = null; // the "to go" line on screen, if any
+    this.stars = new Map(); // cell → its star (plan 54), shown or hidden together by the toggle
+    this.popStar = null; // a flown piece's star waiting for its lock click to pop in
+    // Q8 (Michael 30 Nov): the toggle holds across opens for the page's life; a reload (an update reloads) shows them again.
+    this.starsHidden = this.registry?.get?.('adventStarsHidden') === true;
     const locale = play?.getLocale?.() ?? 'en';
     this.locale = locale;
     const W = this.scale.width; // the live field: the book stays centred
@@ -63,7 +69,7 @@ export class Advent extends Phaser.Scene {
     const book = play?.adventBook?.() ?? null;
     this.season = book?.season ?? null;
     this.found = book?.found ?? {};
-    this.pieces = book ? adventBookPieces(book.found, book.season, T) : [];
+    this.pieces = book ? adventBookPieces(book.found, book.season, T, book.quality) : [];
     const owned = new Map(this.pieces.map((p) => [p.cell, p]));
     this.hasArt = this.textures.exists('advent-puzzle'); // offline before its first load: owned slots show as lit squares
     this.fillTint = this.fillTintMode();
@@ -88,7 +94,12 @@ export class Advent extends Phaser.Scene {
     const close = this.add.text(L.close.x, L.close.y, '✕', { ...STYLE, fontSize: '48px' }).setOrigin(0.5).setDepth(3).setInteractive({ useHandCursor: true });
     close.on('pointerdown', () => this.close());
     this.input.keyboard?.on('keydown-ESC', () => this.close());
-    this.focus = createFocus(this, T, { items: [pressable('close', close), pressable('help', help)] });
+    // The stars' toggle (plan 54, Q8): a star glyph, struck through while the stars are hidden.
+    this.toggleIcon = this.add.graphics({ x: L.toggle.x, y: L.toggle.y }).setDepth(3);
+    this.drawToggle();
+    const toggle = this.add.zone(L.toggle.x, L.toggle.y, b.toggleHit, b.toggleHit).setInteractive({ useHandCursor: true }).on('pointerdown', () => this.toggleStars());
+    this.toggleZone = toggle;
+    this.focus = createFocus(this, T, { items: [pressable('close', close), pressable('help', help), pressable('stars', toggle)] });
     this.focus.show(); // only under a controller (registry padMode)
     // A tap inside the book skips the flight under way to its landing (the click still plays).
     this.input.on('pointerdown', (pointer) => {
@@ -104,6 +115,8 @@ export class Advent extends Phaser.Scene {
       this.toGo = null;
       this.help = null;
       this.helpOpen = false;
+      this.stars = new Map();
+      this.popStar = null;
       // The texture manager outlives the scene: a glow cut short by the close goes with it (its image is already gone).
       for (const key of this.glowKeys) if (this.textures.exists(key)) this.textures.remove(key);
       this.glowKeys.clear();
@@ -137,16 +150,17 @@ export class Advent extends Phaser.Scene {
   /**
    * Piece `p` lands in its slot: the lock gives way to the art, the count ticks, and with `glow` ('outline' after a
    * flight, 'tint' for an instant landing; see makeGlow) a glow fades over it, its outline texture dropped after.
+   * Returns its star (plan 54), which a flight pops in with its lock click.
    */
   land(p, glow) {
     const L = this.layout;
     const s = L.slots[p.cell];
     this.locks.get(p.cell)?.destroy();
     this.locks.delete(p.cell);
-    this.drawPiece(p);
+    const { star } = this.drawPiece(p);
     this.shownCount += 1;
     this.setCount(this.shownCount);
-    if (!glow) return;
+    if (!glow) return star;
     const halo = this.makeGlow(p, s.x + L.slot / 2, s.y + L.slot / 2, L.slot / T.advent.puzzle.cellPx, glow, 2);
     this.tweens.add({
       targets: halo,
@@ -157,6 +171,7 @@ export class Advent extends Phaser.Scene {
         this.dropGlow(p.cell);
       },
     });
+    return star;
   }
 
   /** One flight: large at the grid's centre over its glow with the book dimmed, then into its slot; `done` after the glow fades. */
@@ -186,13 +201,19 @@ export class Advent extends Phaser.Scene {
       piece.destroy();
       dim.destroy();
       halo.destroy();
-      this.land(p, 'outline'); // the same outline texture fades at the slot, then goes
+      const star = this.land(p, 'outline'); // the same outline texture fades at the slot, then goes
+      // Plan 54: the star waits for the click, then pops in in its color (flights never run under reduced motion).
+      this.popStar?.setScale(1); // one still waiting (a click cut short) shows at once
+      this.popStar = star && !prefersReducedMotion() ? star.setScale(0) : null;
       // The click a beat after the piece settles (T2); a book closed in that gap never clicks (finish(true), shutdown).
       this.lockTimer?.remove();
       this.lockTimer = this.time.delayedCall(a.lockDelayMs, () => {
         this.lockTimer = null;
         this.playSound('advent-lock', T.advent.sound.lockVolume);
         this.showToGo(); // T7: with the click
+        const pop = this.popStar;
+        this.popStar = null;
+        if (pop) this.tweens.add({ targets: pop, scale: 1, duration: T.advent.quality.popMs, ease: 'Back.easeOut' });
       });
     };
     const end = () => {
@@ -352,6 +373,34 @@ export class Advent extends Phaser.Scene {
     tweens.push(this.tweens.add({ targets: parts, y: `-=${g.floatPx}`, alpha: 0, delay: g.popMs + g.holdMs, duration: g.fadeMs, ease: 'Sine.easeIn', onComplete: done }));
   }
 
+  /** The stars' toggle (plan 54, Q8): hide or show every star at once, kept in the registry for the page's life. */
+  toggleStars() {
+    if (this.helpOpen || !isTopOverlay(this)) return; // the (?) card is up, or another overlay is over the book
+    this.starsHidden = !this.starsHidden;
+    this.registry?.set?.('adventStarsHidden', this.starsHidden);
+    for (const star of this.stars.values()) star.setVisible(!this.starsHidden);
+    this.drawToggle();
+  }
+
+  /** The toggle's glyph: the old gold star while the stars show; a pale outline struck through while they are hidden. */
+  drawToggle() {
+    const g = this.toggleIcon;
+    if (!g) return;
+    const b = T.advent.book;
+    const points = starPoints(b.toggleR);
+    g.clear();
+    if (this.starsHidden) {
+      g.lineStyle(3, 0xe2c8d6, 1);
+      g.strokePoints(points, true);
+      g.lineBetween(-b.toggleR, b.toggleR, b.toggleR, -b.toggleR);
+    } else {
+      g.fillStyle(T.advent.quality.gold, 1);
+      g.fillPoints(points, true);
+      g.lineStyle(2, T.advent.quality.outline, 1);
+      g.strokePoints(points, true);
+    }
+  }
+
   /** The (?) card: how the pieces turn up, a piece a day to 24 December, the trees (T8; Gate A 11j / 11k). */
   openHelp() {
     if (this.helpOpen || !isTopOverlay(this)) return;
@@ -372,7 +421,8 @@ export class Advent extends Phaser.Scene {
 
   /**
    * Piece `p` in its slot: its frame of the picture at L.frame centred on the slot (its tabs reach over the neighbours'
-   * locks), or a lit square of the slot without the sheet; found on its day, the star at the slot's top-right corner (D4).
+   * locks), or a lit square of the slot without the sheet; its star (plan 54: p.look, else gold on its day and Poor off
+   * it) starInset in from the slot's top-right corner, hidden while the toggle is off.
    */
   drawPiece(p) {
     const L = this.layout;
@@ -381,7 +431,9 @@ export class Advent extends Phaser.Scene {
     const cy = s.y + L.slot / 2;
     const image = this.hasArt ? this.add.image(cx, cy, 'advent-puzzle', p.cell).setDisplaySize(L.frame, L.frame) : this.add.rectangle(cx, cy, L.slot, L.slot, 0xc89a64);
     image.setDepth(2);
-    const star = p.onDay ? this.drawStar(s.x + L.slot - T.advent.book.starInset, s.y + T.advent.book.starInset) : null;
+    const star = this.drawStar(s.x + L.slot - T.advent.book.starInset, s.y + T.advent.book.starInset, p.look ?? (p.onDay ? 'gold' : 'poor'));
+    star.setVisible?.(!this.starsHidden);
+    this.stars?.set(p.cell, star);
     return { image, star };
   }
 
@@ -399,19 +451,22 @@ export class Advent extends Phaser.Scene {
     return this.add.rectangle(x, y, L.slot - 2, L.slot - 2, b.lockFill).setStrokeStyle(1, b.lockLine).setDepth(1);
   }
 
-  /** The gold five-point star of an on-the-day find, centred at (x, y). */
-  drawStar(x, y) {
-    const R = T.advent.book.starR;
-    const r = R * 0.42;
-    const points = Array.from({ length: 10 }, (_, i) => {
-      const a = -Math.PI / 2 + (i * Math.PI) / 5;
-      const d = i % 2 ? r : R;
-      return { x: d * Math.cos(a), y: d * Math.sin(a) }; // plain points: this Phaser build ships no Geom.Point
-    });
+  /**
+   * A piece's star for `look` (adventQualityLook) centred at (x, y), one graphics (plan 54): the dark disc, its rings in
+   * the look's color (Epic one, Legendary two), then the five-point star in that color with its 2 px outline.
+   */
+  drawStar(x, y, look = 'gold') {
+    const Q = T.advent.quality;
+    const { color, discR, rings } = adventStarLook(look, T);
+    const points = starPoints(T.advent.book.starR);
     const g = this.add.graphics({ x, y }).setDepth(3);
-    g.fillStyle(0xffd600, 1);
+    g.fillStyle(Q.disc.color, Q.disc.alpha);
+    g.fillCircle(0, 0, discR);
+    if (rings.length) g.lineStyle(Q.ring.width, color, 1);
+    for (const r of rings) g.strokeCircle(0, 0, r);
+    g.fillStyle(color, 1);
     g.fillPoints(points, true);
-    g.lineStyle(2, 0x1a0b14, 1);
+    g.lineStyle(2, Q.outline, 1);
     g.strokePoints(points, true);
     return g;
   }
@@ -432,4 +487,14 @@ export class Advent extends Phaser.Scene {
     if (back) back();
     else if (result.armResumeLockout) play?.armResumeLockout?.();
   }
+}
+
+/** A five-point star's ten points of outer radius R around (0, 0), its first point up. */
+function starPoints(R) {
+  const r = R * 0.42;
+  return Array.from({ length: 10 }, (_, i) => {
+    const a = -Math.PI / 2 + (i * Math.PI) / 5;
+    const d = i % 2 ? r : R;
+    return { x: d * Math.cos(a), y: d * Math.sin(a) }; // plain points: this Phaser build ships no Geom.Point
+  });
 }
