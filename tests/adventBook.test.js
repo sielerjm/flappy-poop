@@ -527,3 +527,170 @@ test('land and fly (plan 56): the glow and the flying piece at the frame\'s scal
   assert.equal(move.scale(piece), scale, 'lands at L.frame / framePx');
   assert.deepEqual([move.x, move.y], centreOf(f.layout, 3));
 });
+
+// Plan 54, Stage 2 (2.6): the Quality stars on stubs. Each look's color and rings on its dark disc, inside the slot's
+// solid corner; the toggle (Q8) hides every star and holds in the registry; the pop after the lock click, none under
+// reduced motion; an off-season book draws its season's stars.
+const Q54 = T.advent.quality;
+
+/** A graphics stub that records its drawing calls in order. */
+function gfx(args) {
+  const o = { type: 'graphics', args, ops: [], depth: 0, scaleX: 1, visible: true };
+  for (const m of ['fillStyle', 'fillCircle', 'lineStyle', 'strokeCircle', 'fillPoints', 'strokePoints', 'lineBetween', 'clear']) o[m] = (...a) => (o.ops.push([m, ...a]), o);
+  Object.assign(o, { setDepth(d) { o.depth = d; return o; }, setScale(s) { o.scaleX = s; return o; }, setVisible(v) { o.visible = v; return o; }, destroy() {} });
+  return o;
+}
+
+test('adventStarLook (plan 54): each look\'s color and rings; the disc and the outer ring stay inside starInset, so inside the cell\'s corner', async () => {
+  const { adventStarLook } = await import('../src/logic.js');
+  const b = T.advent.book;
+  assert.equal(b.starR, 15);
+  assert.equal(b.starInset, 24, 'Q12: inside the piece');
+  const want = [[0, Q54.colors[0], 0], [1, Q54.colors[1], 0], [2, Q54.colors[2], 0], [3, Q54.colors[3], 1], [4, Q54.colors[4], 2], ['poor', Q54.poor, 0], ['gold', Q54.gold, 0]];
+  for (const [look, color, n] of want) {
+    const s = adventStarLook(look, T);
+    assert.equal(s.color, color, `${look}: its color`);
+    assert.equal(s.rings.length, n, `${look}: ${n} ring(s)`);
+    assert.ok(s.discR >= b.starR + Q54.disc.pad, `${look}: the disc clears the star by its pad`);
+    const outer = Math.max(s.discR, ...s.rings.map((r) => r + Q54.ring.width / 2));
+    assert.ok(outer <= b.starInset, `${look}: reaches ${outer} px from the centre, within starInset ${b.starInset}`);
+    for (const r of s.rings) assert.ok(r + Q54.ring.width / 2 <= s.discR + 1e-9, `${look}: ring ${r} sits on the dark disc`);
+  }
+  assert.notEqual(adventStarLook(4, T).rings.length, adventStarLook('gold', T).rings.length, 'Legendary orange and the gold apart by their rings');
+});
+
+test('drawStar (plan 54): one graphics at the centre: the disc first, then the look\'s rings, then the star in its color with the 2 px outline', async () => {
+  const { adventStarLook } = await import('../src/logic.js');
+  await import('./support/scenes.js');
+  const { Advent } = await import('../src/scenes/Advent.js');
+  for (const look of [0, 1, 2, 3, 4, 'poor', 'gold']) {
+    const made = [];
+    const s = Object.assign(Object.create(Advent.prototype), { add: { graphics: (cfg) => (made.push(gfx([cfg])), made.at(-1)) } });
+    const g = s.drawStar(100, 200, look);
+    const { color, discR, rings } = adventStarLook(look, T);
+    assert.equal(made.length, 1, `${look}: one graphics`);
+    assert.deepEqual(g.args, [{ x: 100, y: 200 }]);
+    assert.equal(g.depth, 3);
+    assert.deepEqual(g.ops[0], ['fillStyle', Q54.disc.color, Q54.disc.alpha], `${look}: the dark disc first`);
+    assert.deepEqual(g.ops[1], ['fillCircle', 0, 0, discR]);
+    const circles = g.ops.filter(([m]) => m === 'strokeCircle').map(([, , , r]) => r);
+    assert.deepEqual(circles, rings, `${look}: its rings`);
+    if (rings.length) assert.ok(g.ops.some((op) => op[0] === 'lineStyle' && op[2] === color), `${look}: rings in its color`);
+    const fills = g.ops.filter(([m]) => m === 'fillStyle');
+    assert.deepEqual(fills.at(-1), ['fillStyle', color, 1], `${look}: the star in its color`);
+    assert.deepEqual(g.ops.at(-2), ['lineStyle', 2, Q54.outline, 1]);
+    assert.equal(g.ops.at(-1)[0], 'strokePoints');
+  }
+});
+
+test('drawPiece (plan 54): every owned piece\'s star inside its slot; hidden at once while the toggle is off; kept by cell', async () => {
+  const s = await stubBook({ stars: new Map(), starsHidden: true });
+  const L = s.layout;
+  const b = T.advent.book;
+  for (const [cell, look] of [[3, 2], [9, 'poor'], [17, 4], [22, 'gold']]) {
+    const { star } = s.drawPiece({ cell, onDay: look !== 'poor', look });
+    const [x, y] = [star.args[0].x, star.args[0].y];
+    assert.ok(x + b.starInset <= L.slots[cell].x + L.slot && y - b.starInset >= L.slots[cell].y, `cell ${cell}: the star's reach inside the slot`);
+    assert.equal(star.visible, false, `cell ${cell}: drawn hidden while the toggle is off`);
+    assert.equal(s.stars.get(cell), star);
+  }
+});
+
+test('the stars\' toggle (plan 54, Q8): hides and shows every star, kept in the registry; nothing while the (?) card is up or another overlay is over the book', async () => {
+  const { registry } = await import('./support/scenes.js');
+  const { Advent } = await import('../src/scenes/Advent.js');
+  const stars = new Map([[1, gfx([])], [2, gfx([])]]);
+  const reg = registry();
+  const scene = (top) => ({ key: 'Advent', get: () => null, isActive: (k) => k === 'Advent' || (!top && k === 'Leaderboard'), getIndex: (k) => (k === 'Advent' ? 1 : 2) });
+  const s = Object.assign(Object.create(Advent.prototype), { stars, registry: reg, starsHidden: false, helpOpen: false, toggleIcon: null, scene: scene(true) });
+  s.toggleStars();
+  assert.equal(s.starsHidden, true);
+  assert.equal(reg.get('adventStarsHidden'), true, 'kept for the page: the next open reads it');
+  assert.deepEqual([...stars.values()].map((g) => g.visible), [false, false]);
+  s.helpOpen = true;
+  s.toggleStars();
+  assert.equal(s.starsHidden, true, 'the (?) card is up: no change');
+  s.helpOpen = false;
+  s.toggleStars();
+  assert.equal(reg.get('adventStarsHidden'), false);
+  assert.deepEqual([...stars.values()].map((g) => g.visible), [true, true]);
+  const src = readFileSync(`${root}src/scenes/Advent.js`, 'utf8');
+  assert.match(src, /this\.starsHidden = this\.registry\?\.get\?\.\('adventStarsHidden'\) === true/, 'create reads the registry flag: a close and reopen keeps it, a reload clears it');
+  assert.match(src, /items: \[pressable\('close', close\), pressable\('help', help\), pressable\('stars', toggle\)\]/, 'on the controller ring after ✕ and (?)');
+  assert.doesNotMatch(src, /localStorage|browserStorage/, 'no storage key (Q8)');
+});
+
+test('the toggle\'s glyph (plan 54): the gold star while the stars show; a pale outline struck through while hidden', async () => {
+  const { Advent } = await import('../src/scenes/Advent.js');
+  const g = gfx([]);
+  const s = Object.assign(Object.create(Advent.prototype), { toggleIcon: g, starsHidden: false });
+  s.drawToggle();
+  assert.deepEqual(g.ops[0], ['clear']);
+  assert.ok(g.ops.some((op) => op[0] === 'fillStyle' && op[1] === Q54.gold), 'on: the gold star');
+  assert.ok(!g.ops.some((op) => op[0] === 'lineBetween'));
+  g.ops.length = 0;
+  s.starsHidden = true;
+  s.drawToggle();
+  assert.ok(g.ops.some((op) => op[0] === 'lineBetween'), 'off: struck through');
+  assert.ok(!g.ops.some((op) => op[0] === 'fillStyle'), 'off: an outline only');
+});
+
+test('the pop (plan 54): a flown piece\'s star waits at scale 0 for the lock click, then scales in; none under reduced motion', async () => {
+  await import('./support/scenes.js');
+  const { Advent } = await import('../src/scenes/Advent.js');
+  const run = (reduced) => {
+    const win = globalThis.window;
+    globalThis.window = reduced ? { matchMedia: () => ({ matches: true }) } : undefined;
+    try {
+      const obj = () => { const o = { scaleX: 1, alpha: 1, setDepth: () => o, setAlpha: () => o, setScale: () => o, destroy() {} }; return o; };
+      const timers = [];
+      const tweens = [];
+      const star = gfx([]);
+      const s = Object.assign(Object.create(Advent.prototype), {
+        hasArt: false,
+        layout: adventBookLayout(720, 1280, T),
+        add: { rectangle: obj, image: obj },
+        tweens: { add: (cfg) => (tweens.push(cfg), { stop() {} }) },
+        time: { delayedCall: (ms, fn) => { const tm = { ms, fn, remove() { tm.removed = true; } }; timers.push(tm); return tm; } },
+        makeGlow: obj,
+        playSound() {},
+        showToGo() {},
+        land: () => star,
+      });
+      s.fly({ cell: 7, piece: 1 }, () => {});
+      s.flight.finish();
+      const waiting = star.scaleX;
+      timers.find((tm) => tm.ms === T.advent.bookAnim.lockDelayMs).fn();
+      return { waiting, pop: tweens.find((cfg) => cfg.targets === star) ?? null };
+    } finally {
+      globalThis.window = win;
+    }
+  };
+  const moving = run(false);
+  assert.equal(moving.waiting, 0, 'hidden until the click');
+  assert.ok(moving.pop && moving.pop.scale === 1 && moving.pop.duration === Q54.popMs, 'then scales in over popMs');
+  const still = run(true);
+  assert.equal(still.waiting, 1, 'reduced motion: the star at full size at once');
+  assert.equal(still.pop, null, 'and no pop');
+});
+
+test('an off-season book draws its season\'s stars (plan 54): Play.adventBook returns the store\'s quality after December', async () => {
+  const { playScene, registry, fakeStorage } = await import('./support/scenes.js');
+  const { createAdventStore } = await import('../src/leaderboard.js');
+  const storage = fakeStorage();
+  const had = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  Object.defineProperty(globalThis, 'localStorage', { value: storage, configurable: true, writable: true });
+  try {
+    const store = createAdventStore(storage, 2026);
+    store.add(4, '2026-12-04', { q: 900, run: 7, pipes: 90 });
+    store.add(6, '2026-12-08', null);
+    const book = playScene({ registry: registry() }).adventBook('2027-01-03');
+    assert.equal(book.season, 2026, 'last December, read-only');
+    assert.deepEqual(book.quality, { 4: { q: 900, run: 7, pipes: 90 } });
+    const looks = adventBookPieces(book.found, book.season, T, book.quality).map((p) => [p.piece, p.look]);
+    assert.deepEqual(looks, [[4, 4], [6, 'poor']], 'Legendary on its day, Poor for the late one');
+  } finally {
+    if (had) Object.defineProperty(globalThis, 'localStorage', had);
+    else delete globalThis.localStorage;
+  }
+});

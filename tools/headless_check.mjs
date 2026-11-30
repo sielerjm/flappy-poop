@@ -148,7 +148,7 @@ export const SECTIONS = [
   { name: 'online-join-link', needs: [], about: "a race's share link (plan 39, 4.3): the page opened at ?join=482913 takes the code out of the address bar, opens the 🌐 window by itself, keeps the code through a sign-in that fails (no network here), and joins it on Retry once a stand-in transport links; a code that no longer opens a room says the link has expired" },
   { name: 'skip-splash', needs: [], about: "Skip to home when loaded (plan 35, 4.2): the Settings row (off by default) flips and stores the setting; the page reloaded with it on goes from the splash to Play's ready screen with no Continue press; reloaded with it off, Continue lit still waits for a press" },
   { name: 'christmas', needs: [], about: "🎅 December (plan 17, 1.16), each half on a fresh page: on a 5 Dec pin the home screen's 🎅, Happy Bowelidays! over the title, the countdown line under it and the snowfall, every December file in the one lazy flight, the ready poop's hatted bubble frame with the stock key as the state, a run's hatted frames (the fart's two twins alternating) under the same snowfall, the snow on each bottom pipe's cap, the twinned pickups, the hatted dead frame, Over's cells, a cell's card and the share card wearing the twins (1c.8), the hatted home again, How to play's twins, a reload that never repeats the 🎅 (the plain 🎅 🤶 🧑‍🎄 only), the holly bean (bean-holly on the stock hitbox, the HUD bean stock), the 🎅 picker (both red dots until it is first opened, kept over a reload; the (?) card; a real tap and the pad, Save, B keeps the saved one; the title, body and home show it; both keys removed at the end), and a ?perf read of a December run and of a two-player race (snow and fairy lights in both halves); on the 15 Nov pin (the default) none of it: no December file, no lights, the stock frames, the 🌞, no line, no snow, How to play's stock icons, and the same two ?perf reads" },
-  { name: 'advent', needs: [], about: "🧩 December's Advent pieces and storms (plan 17, 2.10), each part on a fresh page: on a 5 Dec pin a real Daily (the Advent button's count, the Daily popup's two lines, the day's piece shown, caught, stored with its Quality score (1c.Q) and queued with the 🌞 post, Over's \"Found today's gift!\" and new best, then a lower second run whose page draw is past the run gate (no gift this run, plan 57 D4), one pipe so no miss, its piece unseen (the Quality clock runs on), queuing nothing better; the book (2.18): the glowing button opens it, the piece flies into its cell (plan 56: drawn at its jigsaw frame, the locks fill-tinted silhouettes, the flight's glow texture dropped), the glow is off after it closes, the Daily window's 🧩 line opens it and closes back, the 🧩 board tab on a stubbed advent_board); on a 7 Dec pin a Daily's storm (the banner one pair ahead, the pull on the flap and the scroll, the storm's flakes, calm after) and a two-player race's (T16: one schedule for both halves from level 3, each storm inside one level, both halves meet it under one blizzard loop, a level break calms the air); test mode on a Pretend 5 Dec (the piece and its score in the sandbox only, none in the real record)" },
+  { name: 'advent', needs: [], about: "🧩 December's Advent pieces and storms (plan 17, 2.10), each part on a fresh page: on a 5 Dec pin a real Daily (the Advent button's count, the Daily popup's two lines, the day's piece shown, caught, stored with its Quality score (1c.Q) and queued with the 🌞 post, Over's \"Found today's gift!\" and new best, then a lower second run whose page draw is past the run gate (no gift this run, plan 57 D4), one pipe so no miss, its piece unseen (the Quality clock runs on), queuing nothing better; the book (2.18): the glowing button opens it, the piece flies into its cell (plan 56: drawn at its jigsaw frame, the locks fill-tinted silhouettes, the flight's glow texture dropped), the glow is off after it closes, the Daily window's 🧩 line opens it and closes back, the 🧩 board tab on a stubbed advent_board); on a 7 Dec pin a Daily's storm (the banner one pair ahead, the pull on the flap and the scroll, the storm's flakes, calm after) and a two-player race's (T16: one schedule for both halves from level 3, each storm inside one level, both halves meet it under one blizzard loop, a level break calms the air); test mode on a Pretend 5 Dec (the piece and its score in the sandbox only, none in the real record); plan 54: the caught gift as the HUD's next row (none before the catch or in the no-gift run), the caught piece's Quality star, the stars' toggle by a real tap and the pad (held across a reopen, gone after a reload), an on-day piece with no score in gold, the (?) card inside y 40 to 1240 in en and zh-Hans" },
 ];
 
 /** What a section needs: its own list, or (omitted) every section before it. */
@@ -8622,13 +8622,15 @@ export async function run(url = DEFAULT_URL, { only = null, date = null } = {}) 
         await evaluate(`${play}.graceLeftMs = ${maxMs + 5000}, true`);
         const t0 = Date.now();
         let last = null;
+        let giftEarly = false; // plan 54, 2.3: the HUD gift seen while the run's gift was not caught
         while (Date.now() - t0 < maxMs) {
           await sleep(100);
-          last = await evaluate(`(() => { const p = ${play}; const it = p.items.getChildren().find((c) => c.getData('kind') === 'advent'); if (p.poop?.body) { p.poop.y = it && ${stop === 'found'} ? it.y : 640; p.poop.body.setVelocityY(0); } return JSON.stringify({ state: p.state, passed: p.pipesPassed - (p.advent?.startN ?? p.stormRun?.startN ?? 0), advent: p.advent, seen: it ? { key: it.texture.key, scale: it.scaleX, radius: it.getData('radius') } : null, level: p.stormRun?.level ?? 0, starts: p.stormRun?.starts ?? [], startN: p.stormRun?.startN ?? 0, banner: p.stormBanner.visible, flap: p.stormFlap, scroll: p.stormScroll, flakes: p.children.list.filter((c) => c.texture?.key === 'snowflake' && c.visible).length, blizzard: Boolean(p.blizzard), air: p.snowfall?.air?.() ? { wind: p.snowfall.air().wind, swirls: p.snowfall.air().swirls.length, tau: p.snowfall.air().tau ?? 0 } : null }); })()`).then(JSON.parse);
+          last = await evaluate(`(() => { const p = ${play}; const it = p.items.getChildren().find((c) => c.getData('kind') === 'advent'); if (p.poop?.body) { p.poop.y = it && ${stop === 'found'} ? it.y : 640; p.poop.body.setVelocityY(0); } return JSON.stringify({ gift: Boolean(p.giftIcon?.active && p.giftIcon.visible), state: p.state, passed: p.pipesPassed - (p.advent?.startN ?? p.stormRun?.startN ?? 0), advent: p.advent, seen: it ? { key: it.texture.key, scale: it.scaleX, radius: it.getData('radius') } : null, level: p.stormRun?.level ?? 0, starts: p.stormRun?.starts ?? [], startN: p.stormRun?.startN ?? 0, banner: p.stormBanner.visible, flap: p.stormFlap, scroll: p.stormScroll, flakes: p.children.list.filter((c) => c.texture?.key === 'snowflake' && c.visible).length, blizzard: Boolean(p.blizzard), air: p.snowfall?.air?.() ? { wind: p.snowfall.air().wind, swirls: p.snowfall.air().swirls.length, tau: p.snowfall.air().tau ?? 0 } : null }); })()`).then(JSON.parse);
+          if (last.gift && !last.advent?.found) giftEarly = true;
           if (last.state !== 'playing') break;
           if (typeof stop === 'function' ? stop(last) : stop === 'found' ? last.advent?.found : false) break;
         }
-        return last;
+        return last && { ...last, giftEarly };
       };
       const crash = async () => {
         await evaluate(`(() => { const p = ${play}; p.graceLeftMs = 0; p.die(); return true; })()`);
@@ -8665,6 +8667,9 @@ export async function run(url = DEFAULT_URL, { only = null, date = null } = {}) 
       const q1 = s1.advent?.quality?.[5] ?? null;
       const q1Want = await evaluate(`import('./src/logic.js').then((l) => l.adventQualityScore(1 * ${run1.advent?.keep ?? 'NaN'}))`);
       ok(Boolean(q1) && Number.isInteger(q1.q) && q1.q >= 0 && q1.q <= 10000 && q1.q === q1Want && q1.run === 1 && q1.pipes === run1.advent.pair - 1 && Object.keys(s1.advent.quality).length === 1 && !s1.advent.miss?.held, `the caught day's own piece has its Quality score in the real record: ${JSON.stringify(q1)} (want q ${q1Want}, run 1, ${run1.advent?.pair - 1} pipes), the clock fresh again (1c.Q)`);
+      // Plan 54, 2.3 (Michael, 30 Nov): the caught gift's box is the inventory's next row, never before the catch.
+      const hud1 = await evaluate(`Promise.all([import('./src/logic.js'), import('./src/config.js')]).then(([l, c]) => { const p = ${play}; const g = p.giftIcon; return JSON.stringify({ shown: Boolean(g?.active && g.visible), key: g?.texture?.key ?? null, y: g?.y ?? null, want: l.inventoryRows({ coins: p.purseCoins(), beans: p.effects.beans(), gift: true }, c.TUNING).gift }); })`).then(JSON.parse);
+      ok(!run1.giftEarly && hud1.shown && hud1.key === 'advent' && hud1.y === hud1.want, `the HUD gift (plan 54, 2.3): hidden until the catch (${!run1.giftEarly}), then the inventory's next row (texture ${hud1.key}, y ${hud1.y}, want ${hud1.want})`);
       await crash();
       const o1 = await overTexts();
       const s1b = await stored();
@@ -8676,6 +8681,7 @@ export async function run(url = DEFAULT_URL, { only = null, date = null } = {}) 
       await crash();
       const o2 = await overTexts();
       const s2 = await stored();
+      ok(!run2.gift && !run2.giftEarly, `the second run holds no gift, so the HUD shows none (plan 54, 2.3)`);
       ok(chip1 === '1/24 glow' && run2.passed >= 1 && !run2.advent?.found && Boolean(o2?.includes('No gift this run, play again  \u{1F9E9} 1/24')) && !o2.includes('New best today!') && s2.daily.length === 1 && s2.daily[0].score === s1b.daily[0].score && s2.queue.length === 1, `a second, lower run: "No gift this run, play again", no new best; the queued best stays ${s2.daily[0]?.score}, nothing more queued`);
       // The piece odds (1c.5, T9 / T10; plan 57, D4): one draw at the run's start, the run gate (runChance +
       // runMissChance a miss) folded into the rising pipe odds (none before minPair, then startChance + stepChance a
@@ -8714,6 +8720,9 @@ export async function run(url = DEFAULT_URL, { only = null, date = null } = {}) 
       const shades = await evaluate(`Promise.all([import('./src/logic.js'), import('./src/config.js')]).then(([l, c]) => JSON.stringify(Array.from({ length: 24 }, (_, i) => l.adventLockShade(i, c.TUNING))))`).then(JSON.parse);
       const lockOk = (b) => b.lockTints.length > 0 && b.lockTints.every(([cell, mode, tint, w]) => mode === b.fill && tint === shades[cell] && Math.abs(w - b.frame) < 0.5);
       ok(b1.fill === 1 && b1.drawn.length === 1 && b1.drawn.every(([w, h]) => Math.abs(w - b1.frame) < 0.5 && Math.abs(h - b1.frame) < 0.5) && lockOk(b0) && lockOk(b1) && b1.glowTex.length === 0, `the jigsaw book (plan 56): the landed piece drawn at L.frame ${b1.frame} (${JSON.stringify(b1.drawn)}); all ${b1.lockTints.length} locks are their pieces' frames under the fill tint (${b1.fill}) in the checkerboard's shades; no outline glow texture left after the flight (${JSON.stringify(b1.glowTex)})`);
+      // Plan 54 (2.2): the caught piece wears the star of its stored score's look (q1 above), popped in to full size.
+      const star1 = await evaluate(`Promise.all([import('./src/logic.js'), import('./src/config.js')]).then(([l, c]) => { const b = ${B}; const p = b.pieces.find((x) => x.piece === 5); const st = b.stars.get(${cell5}); return JSON.stringify({ look: p?.look ?? null, want: l.adventQualityLook(${JSON.stringify(q1)}, true, c.TUNING), star: Boolean(st?.active), visible: Boolean(st?.visible), scale: st?.scaleX ?? null, stars: b.stars.size }); })`).then(JSON.parse);
+      ok(star1.look === star1.want && star1.star && star1.visible && star1.scale === 1 && star1.stars === 1, `the caught piece's star (plan 54): look ${JSON.stringify(star1.look)} from its stored score (want ${JSON.stringify(star1.want)}), shown at scale ${star1.scale} after its pop`);
       // Stage 1c (1c.7): the "to go" line with the click (T7), gone by itself; the (?) and its card (T8); no version line (T15).
       ok(b1.toGo === '23 of 24 to go!' && !b1.version, `with the click, "${b1.toGo}" over the book (T7); no version line in the book (T15)`);
       await until(`!${B}.toGo`, 40);
@@ -8727,6 +8736,22 @@ export async function run(url = DEFAULT_URL, { only = null, date = null } = {}) 
       await sleep(200);
       const bc = await bookNow();
       ok(!b1g.toGo && bh.help && helpText === wantHelp && !bc.help && bc.active, `the line floats away by itself; the (?) opens the rules card (${bh.help}), and Esc / ✕ / B close the card first, the book stays (${bc.active})`);
+      // Plan 54 (2.2, Q8): the stars' toggle by a real tap and by the pad's A on its ring item; the state is the
+      // registry's adventStarsHidden, so it holds across a close and reopen (b2 below) and a reload brings the stars back.
+      const starsNow = () => evaluate(`JSON.stringify((() => { const b = ${B}; return { hidden: b.starsHidden, reg: __flappy.registry.get('adventStarsHidden') ?? null, vis: [...b.stars.values()].map((x) => x.visible), ring: b.focus.indexOf('stars') }; })())`).then(JSON.parse);
+      const tg = await evaluate(`JSON.stringify(${B}.layout.toggle)`).then(JSON.parse);
+      const tg0 = await starsNow();
+      await tapAt(tg.x, tg.y);
+      const tgTap = await starsNow();
+      await evaluate(`(__flappy.registry.set('padMode', true), ${B}.focus.show(), ${B}.focus.setIndex(${B}.focus.indexOf('stars')), ${play}.padDown(${TT.gamepad.select}), true)`); // the ring up, as a pad press would leave it
+      await sleep(250);
+      const tgPad = await starsNow();
+      await evaluate(`(${B}.focus.setIndex(${B}.focus.indexOf('stars')), ${play}.padDown(${TT.gamepad.select}), true)`);
+      await sleep(250);
+      const tgPad2 = await starsNow();
+      await evaluate(`(${B}.focus.hide?.(), __flappy.registry.set('padMode', false), true)`);
+      const allVis = (x, v) => x.vis.length === 1 && x.vis.every((y) => y === v);
+      ok(!tg0.hidden && allVis(tg0, true) && tg0.ring === 2 && tgTap.hidden && tgTap.reg === true && allVis(tgTap, false) && !tgPad.hidden && allVis(tgPad, true) && tgPad2.hidden && allVis(tgPad2, false), `the stars' toggle (plan 54, Q8): third on the ring (${tg0.ring}), a real tap at (${tg.x}, ${tg.y}) hides the star (${JSON.stringify(tgTap)}), the pad's A shows it again and hides it once more`);
       await evaluate(`(${B}.close(), true)`);
       await until(`!__flappy.scene.isActive('Advent')`, 40);
       const h1b = await bookNow();
@@ -8737,11 +8762,13 @@ export async function run(url = DEFAULT_URL, { only = null, date = null } = {}) 
       await evaluate(`(__flappy.scene.getScene('Daily').adventLine.emit('pointerdown'), true)`);
       await until(`__flappy.scene.isActive('Advent')`, 40);
       await sleep(200);
-      const b2 = await bookNow();
+      const b2 = { ...(await bookNow()), stars: await starsNow() };
       const under = await evaluate(`__flappy.scene.isActive('Daily')`);
       await evaluate(`(${B}.close(), true)`);
       await until(`!__flappy.scene.isActive('Advent')`, 40);
       const back = await evaluate(`JSON.stringify({ daily: __flappy.scene.isActive('Daily') })`).then(JSON.parse);
+      const tgOpen = b2.stars ?? null;
+      ok(Boolean(tgOpen) && tgOpen.hidden && tgOpen.reg === true && allVis(tgOpen, false), `the toggle holds across a close and reopen: still hidden (${JSON.stringify(tgOpen)}; plan 54, Q8)`);
       ok(b2.active && under && b2.arrivals.length === 0 && !b2.flight && b2.locks === 23 && JSON.stringify(b2.art) === JSON.stringify([cell5]) && back.daily, `the Daily window's 🧩 line opens the book over it (the piece in place at once, nothing flies) and closing goes back to the Daily window (${JSON.stringify(back)})`);
       await evaluate(`(__flappy.scene.getScene('Daily').close(), true)`);
       await until(`!__flappy.scene.isActive('Daily')`, 40);
@@ -8776,6 +8803,38 @@ export async function run(url = DEFAULT_URL, { only = null, date = null } = {}) 
       const want2 = JSON.stringify([cell3, cell5].sort((x, y) => x - y));
       ok(!b3.flight && b3.arrivals.length === 0 && b3.count === '2 of 24 found' && cells(b3) === want2 && b4.count === '2 of 24 found' && cells(b4) === want2 && b4.locks === 22 && !b4.glow, `closed mid-flight, the book reopens with piece 3 in place (${b3.count}, cells ${cells(b3)}); a tap inside lands nothing twice (${b4.count}, cells ${cells(b4)}, locks ${b4.locks})`);
       await evaluate(`(delete ${play}.playSample, true)`);
+      // Plan 54: a reload shows the stars again (Q8: the toggle lives only for the page); piece 3, found on its own day
+      // with no score on this device, wears the old gold (Q4); the (?) card's box stays inside y 40 to 1240 in en and
+      // zh-Hans (2.4's short form, Michael at Preview A).
+      await load();
+      const openBook = async () => {
+        await evaluate(`(${play}.handleChrome('advent'), true)`);
+        await until(`__flappy.scene.isActive('Advent') && !${B}.flight`, 80);
+        await sleep(300);
+      };
+      const cardBox = async () => {
+        await evaluate(`(${B}.openHelp(), true)`);
+        await sleep(200);
+        const box = await evaluate(`JSON.stringify((() => { const c = ${B}.help?.list?.[1]; return c ? { top: c.y - c.height / 2, bottom: c.y + c.height / 2, locale: ${B}.locale } : null; })())`).then(JSON.parse);
+        await evaluate(`(${B}.close(), true)`);
+        return box;
+      };
+      await openBook();
+      const rl = { ...(await starsNow()), looks: await evaluate(`JSON.stringify(${B}.pieces.map((p) => [p.piece, p.look]))`).then(JSON.parse) };
+      const boxEn = await cardBox();
+      await evaluate(`(${B}.close(), true)`);
+      await until(`!__flappy.scene.isActive('Advent')`, 40);
+      await evaluate(`(${play}.settings.set({ locale: 'zh-Hans' }), true)`);
+      await restartPlay();
+      await openBook();
+      const boxZh = await cardBox();
+      await evaluate(`(${B}.close(), true)`);
+      await until(`!__flappy.scene.isActive('Advent')`, 40);
+      await evaluate(`(${play}.settings.set({ locale: 'en' }), true)`);
+      await restartPlay();
+      const inField = (b) => Boolean(b) && b.top >= 40 && b.bottom <= 1240;
+      ok(!rl.hidden && rl.reg === null && rl.vis.length === 2 && rl.vis.every(Boolean) && JSON.stringify(rl.looks) === JSON.stringify([[3, 'gold'], [5, star1.want]]), `after a reload the stars show again (${JSON.stringify(rl)}); piece 3, on its day with no score here, wears gold (plan 54, Q4, Q8)`);
+      ok(inField(boxEn) && boxEn.locale === 'en' && inField(boxZh) && boxZh.locale === 'zh-Hans', `the book's (?) card inside y 40 to 1240: en ${JSON.stringify(boxEn)}, zh-Hans ${JSON.stringify(boxZh)} (plan 54, 2.4)`);
 
       // --- (2) 7 Dec, a storm ---
       await pinClock('2026-12-07');
