@@ -8874,12 +8874,13 @@ export async function run(url = DEFAULT_URL, { only = null, date = null } = {}) 
       ok(JSON.stringify(pulled.advent?.quality?.[3]) === JSON.stringify(restored) && JSON.stringify(pulled.advent?.quality?.[5]) === JSON.stringify(q1) && Boolean(fill5) && fill5.p_season === 2026 && JSON.stringify(fill5.p_scores) === JSON.stringify([{ piece: 5, ...q1 }]) && JSON.stringify(looksQ) === JSON.stringify([[3, wantQ], [5, star1.want]]) && wantQ !== 'gold',
         `the server's copy (plan 54, Stage 3): piece 3 takes the board's score ${JSON.stringify(pulled.advent?.quality?.[3])} and its star turns from gold to ${JSON.stringify(wantQ)}; one fill_advent_quality sends piece 5's ${JSON.stringify(fill5?.p_scores)} (${fills.length} call(s)); looks ${JSON.stringify(looksQ)}`);
 
-      // --- (2) 7 Dec, a storm ---
+      // --- (2) 7 Dec, a storm --- (storm chance 0.075 since fd890f7: 7 Dec's first storm comes at +21 pairs, so the
+      // run's cap is 60 s; at 30 s a loaded machine ended it mid-storm)
       await pinClock('2026-12-07');
       await load({ clear: true });
       let banner = null;
       let full = null;
-      const run3 = await flyDaily({ rng: [0.99, 0.999999], maxMs: 30000, until: (s) => {
+      const run3 = await flyDaily({ rng: [0.99, 0.999999], maxMs: 60000, until: (s) => {
         if (s.banner && !banner) banner = s;
         if (s.level >= 1 && !full) full = s;
         return Boolean(full && s.level === 0 && s.passed > s.starts[0] - s.startN - 1 + T17.storm.pairs);
