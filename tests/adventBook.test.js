@@ -702,3 +702,147 @@ test('an off-season book draws its season\'s stars (plan 54): Play.adventBook re
     else delete globalThis.localStorage;
   }
 });
+
+// --- Plan 54, Stage 4 (4.4): the tap-a-piece card on stubs. A tap on a drawn piece opens its card, a tap during a
+// flight only skips it, the tap that closes a card opens no other; a scored piece asks for its share once an open.
+
+/** The book on stubs for the card: pieces from a seed, cells 7 (Common, piece 1), 12 (Poor, piece 7), 22 (gold, piece 6) drawn. */
+async function cardBook(fields = {}) {
+  await import('./support/scenes.js');
+  const { Advent } = await import('../src/scenes/Advent.js');
+  const found = { 1: '2026-12-01', 6: '2026-12-06', 7: '2026-12-09' };
+  const quality = { 1: { q: 9000, run: 2, pipes: 14 } };
+  const shown = [];
+  const s = Object.assign(Object.create(Advent.prototype), {
+    layout: adventBookLayout(720, 1280, T),
+    locale: 'en',
+    season: 2026,
+    found,
+    quality,
+    pieces: adventBookPieces(found, 2026, T, quality),
+    shownCells: new Set([7, 12, 22]),
+    shares: new Map(),
+    helpOpen: false,
+    flight: null,
+    dimmer: { id: 'dimmer' },
+    cardPiece: null,
+    shown,
+    scene: { key: 'Advent', get: () => fields.play ?? null, isActive: (k) => k === 'Advent' || (fields.under === true && k === 'Leaderboard'), getIndex: (k) => (k === 'Advent' ? 1 : 2) },
+    ...fields,
+  });
+  s.showPieceCard = (p) => { shown.push(p.piece); s.helpOpen = true; s.cardPiece = p.piece; };
+  return s;
+}
+const tapOn = (L, cell) => ({ x: L.slots[cell].x + L.slot / 2, y: L.slots[cell].y + L.slot / 2 });
+
+test('bookTap (4.4): a tap on a drawn piece opens its card; a locked slot, the header or outside the panel opens none; a tap whose top object is not the book (a card\'s dim) opens none', async () => {
+  const s = await cardBook();
+  const L = s.layout;
+  s.bookTap(tapOn(L, 7), [s.dimmer]);
+  assert.deepEqual(s.shown, [1], 'cell 7 holds piece 1');
+  s.helpOpen = false;
+  s.bookTap(tapOn(L, 0), [s.dimmer]);
+  s.bookTap({ x: 360, y: 128 }, [s.dimmer]);
+  s.bookTap({ x: 2, y: 2 }, [s.dimmer]);
+  s.bookTap(tapOn(L, 12), [{ id: 'card-dim' }]);
+  assert.deepEqual(s.shown, [1], 'a locked slot, the header, outside, or a tap on another object');
+  s.bookTap(tapOn(L, 12), undefined);
+  assert.deepEqual(s.shown, [1, 7], 'no list of objects (a stub pointer) still reaches the slot');
+  s.bookTap(tapOn(L, 22), [s.dimmer]);
+  assert.deepEqual(s.shown, [1, 7], 'a card is up: the tap is the card\'s');
+});
+
+test('bookTap (4.4): during a flight a tap only skips it, never opening a card', async () => {
+  let skipped = 0;
+  const s = await cardBook({ flight: { finish: () => { skipped += 1; } } });
+  s.bookTap(tapOn(s.layout, 7), [s.dimmer]);
+  assert.equal(skipped, 1);
+  assert.deepEqual(s.shown, []);
+  s.openPiece(7);
+  assert.deepEqual(s.shown, [], 'nor does A on its ring item');
+});
+
+test('openPiece (4.4): nothing under another overlay or for an undrawn cell; a scored piece fetches its share once an open and the card is drawn again with it; Poor, gold, practice and no id never fetch', async () => {
+  const { LEADERBOARD } = await import('../src/config.js');
+  const keep = { dataApi: LEADERBOARD.dataApi, publishableKey: LEADERBOARD.publishableKey, fetch: globalThis.fetch };
+  const calls = [];
+  Object.assign(LEADERBOARD, { dataApi: 'https://x.example/rest/v1', publishableKey: 'sb_publishable_test' });
+  globalThis.fetch = async (url, init) => (calls.push({ url, body: JSON.parse(init.body) }), { ok: true, status: 200, text: async () => JSON.stringify({ at_or_rarer: 3, of: 12 }) });
+  try {
+    const play = { save: { id: 'PPPPPPPPPPPPPPPPPPPPPP' }, isTestMode: () => false };
+    const under = await cardBook({ play, under: true });
+    under.openPiece(7);
+    assert.deepEqual(under.shown, [], 'another overlay is over the book');
+    const s = await cardBook({ play });
+    s.openPiece(3);
+    assert.deepEqual(s.shown, [], 'an undrawn cell');
+    s.openPiece(7);
+    await new Promise((r) => setTimeout(r, 0));
+    assert.deepEqual(s.shown, [1, 1], 'opened at once, then drawn again with its share');
+    assert.deepEqual(s.shares.get(1), { atOrRarer: 3, of: 12 });
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].url, 'https://x.example/rest/v1/rpc/advent_quality_share');
+    assert.deepEqual(calls[0].body, { p_player_id: play.save.id, p_season: 2026, p_piece: 1 });
+    s.closeHelp = () => { s.helpOpen = false; s.cardPiece = null; };
+    s.closeHelp();
+    s.openPiece(7);
+    s.closeHelp();
+    s.openPiece(12);
+    s.closeHelp();
+    s.openPiece(22);
+    await new Promise((r) => setTimeout(r, 0));
+    assert.equal(calls.length, 1, 'once a piece an open; Poor and gold have no share');
+    for (const p of [{ save: { id: play.save.id }, isTestMode: () => true }, { save: {} }]) {
+      const t2 = await cardBook({ play: p });
+      t2.openPiece(7);
+      await new Promise((r) => setTimeout(r, 0));
+      assert.deepEqual(t2.shown, [1], 'the card opens without the line');
+    }
+    assert.equal(calls.length, 1, 'practice and no id never ask');
+  } finally {
+    Object.assign(LEADERBOARD, { dataApi: keep.dataApi, publishableKey: keep.publishableKey });
+    globalThis.fetch = keep.fetch;
+  }
+});
+
+test('showPieceCard (4.4): the card through helpCard, the tier\'s name in its star\'s color over adventPieceCard\'s lines, its star beside the name; closing it clears the piece', async () => {
+  await import('./support/scenes.js');
+  const { Advent } = await import('../src/scenes/Advent.js');
+  const made = [];
+  const text = (x, y, str, style) => {
+    const o = rec('text', [x, y, str, style]);
+    Object.assign(o, { height: 40, setY(v) { o.y = v; return o; }, setOrigin() { return o; }, setInteractive() { return o; }, on() { return o; } });
+    made.push(o);
+    return o;
+  };
+  const shape = (...a) => { const o = rec('rectangle', a); Object.assign(o, { setInteractive() { return o; }, on() { return o; } }); made.push(o); return o; };
+  const s = Object.assign(Object.create(Advent.prototype), {
+    locale: 'en',
+    quality: { 1: { q: 9000, run: 2, pipes: 14 } },
+    found: { 1: '2026-12-01' },
+    shares: new Map([[1, { atOrRarer: 3, of: 12 }]]),
+    scale: { width: 720 },
+    add: { text, rectangle: shape, graphics: (...a) => (made.push(rec('graphics', a)), made.at(-1)), container: (x, y, list) => ({ list, setDepth() { return this; }, destroy() { this.gone = true; } }) },
+  });
+  s.showPieceCard({ piece: 1, cell: 7, onDay: true, look: 0 });
+  const texts = made.filter((o) => o.type === 'text').map((o) => o.args[2]);
+  assert.equal(texts[0], 'Common');
+  assert.equal(made.find((o) => o.args[2] === 'Common').args[3].color, '#ffffff', 'Common\'s white');
+  assert.equal(texts[1], 'Found 1 Dec, on its day\n\nRun 2 that day, 14 pipes before it showed\n\n25% of players who found this piece on its day had one as rare as yours');
+  assert.ok(made.some((o) => o.type === 'graphics'), 'its star beside the name');
+  assert.equal(s.helpOpen, true);
+  assert.equal(s.cardPiece, 1);
+  const card = s.help;
+  s.closeHelp();
+  assert.equal(card.gone, true);
+  assert.equal(s.cardPiece, null);
+  assert.equal(s.helpOpen, false);
+});
+
+test('the ring reaches the pieces (4.4): every drawn piece is an item after the toggle, shown only once drawn, A opening its card', () => {
+  const src = readFileSync(`${root}src/scenes/Advent.js`, 'utf8');
+  assert.match(src, /id: `piece-\$\{cell\}`/);
+  assert.match(src, /visible: \(\) => this\.shownCells\.has\(cell\)/, 'a locked or still arriving piece is skipped');
+  assert.match(src, /activate: \(\) => this\.openPiece\(cell\)/);
+  assert.match(src, /this\.shownCells\?\.add\(p\.cell\)/, 'drawPiece marks it drawn (also a landing, through land)');
+});

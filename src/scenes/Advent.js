@@ -116,20 +116,7 @@ export class Advent extends Phaser.Scene {
     }));
     this.focus = createFocus(this, T, { items: [pressable('close', close), pressable('help', help), pressable('stars', toggle), ...cells] });
     this.focus.show(); // only under a controller (registry padMode)
-    // A tap inside the book skips the flight under way to its landing (the click still plays); with no flight, a tap
-    // on a drawn piece's slot opens its card (Stage 4). Only a tap that reached the book itself counts (the topmost
-    // object under it is the dimmer), so the tap that closes a card never opens another.
-    this.input.on('pointerdown', (pointer, over) => {
-      if (this.helpOpen || overlayOutsideHit(pointer.x, pointer.y, L.panel)) return;
-      if (this.flight) {
-        this.flight.finish();
-        return;
-      }
-      const top = over?.[0];
-      if (top && top !== this.dimmer) return;
-      const cell = L.slots.findIndex((s) => pointer.x >= s.x && pointer.x < s.x + L.slot && pointer.y >= s.y && pointer.y < s.y + L.slot);
-      if (cell >= 0) this.openPiece(cell);
-    });
+    this.input.on('pointerdown', (pointer, over) => this.bookTap(pointer, over));
     this.events.once('shutdown', () => {
       this.flight?.finish(true);
       this.flight = null;
@@ -433,6 +420,25 @@ export class Advent extends Phaser.Scene {
     this.help = null;
     this.helpOpen = false;
     this.cardPiece = null;
+  }
+
+  /**
+   * A tap inside the book (`over`: the interactive objects under it, topmost first) skips the flight under way to its
+   * landing (the click still plays); with no flight, a tap on a drawn piece's slot opens its card (Stage 4). Only a tap
+   * that reached the book itself counts (the topmost object under it is the dimmer), so the tap that closes a card never
+   * opens another. Nothing while a card is up or outside the panel.
+   */
+  bookTap(pointer, over) {
+    const L = this.layout;
+    if (this.helpOpen || overlayOutsideHit(pointer.x, pointer.y, L.panel)) return;
+    if (this.flight) {
+      this.flight.finish();
+      return;
+    }
+    const top = over?.[0];
+    if (top && top !== this.dimmer) return;
+    const cell = L.slots.findIndex((s) => pointer.x >= s.x && pointer.x < s.x + L.slot && pointer.y >= s.y && pointer.y < s.y + L.slot);
+    if (cell >= 0) this.openPiece(cell);
   }
 
   /**
