@@ -8821,12 +8821,15 @@ export async function run(url = DEFAULT_URL, { only = null, date = null } = {}) 
       };
       await openBook();
       const rl = { ...(await starsNow()), looks: await evaluate(`JSON.stringify(${B}.pieces.map((p) => [p.piece, p.look]))`).then(JSON.parse) };
+      const countHalf = () => evaluate(`${B}.countText.width / 2`); // the toggle's place allows countHalfW for it (2.1)
+      const halfEn = await countHalf();
       const boxEn = await cardBox();
       await evaluate(`(${B}.close(), true)`);
       await until(`!__flappy.scene.isActive('Advent')`, 40);
       await evaluate(`(${play}.settings.set({ locale: 'zh-Hans' }), true)`);
       await restartPlay();
       await openBook();
+      const halfZh = await countHalf();
       const boxZh = await cardBox();
       await evaluate(`(${B}.close(), true)`);
       await until(`!__flappy.scene.isActive('Advent')`, 40);
@@ -8834,6 +8837,7 @@ export async function run(url = DEFAULT_URL, { only = null, date = null } = {}) 
       await restartPlay();
       const inField = (b) => Boolean(b) && b.top >= 40 && b.bottom <= 1240;
       ok(!rl.hidden && rl.reg === null && rl.vis.length === 2 && rl.vis.every(Boolean) && JSON.stringify(rl.looks) === JSON.stringify([[3, 'gold'], [5, star1.want]]), `after a reload the stars show again (${JSON.stringify(rl)}); piece 3, on its day with no score here, wears gold (plan 54, Q4, Q8)`);
+      ok(halfEn > 0 && halfEn <= TT.advent.book.countHalfW && halfZh > 0 && halfZh <= TT.advent.book.countHalfW, `"N of 24 found" fits the toggle's allowance: half-widths en ${Math.round(halfEn)}, zh-Hans ${Math.round(halfZh)} px, within countHalfW ${TT.advent.book.countHalfW} (plan 54, 2.1)`);
       ok(inField(boxEn) && boxEn.locale === 'en' && inField(boxZh) && boxZh.locale === 'zh-Hans', `the book's (?) card inside y 40 to 1240: en ${JSON.stringify(boxEn)}, zh-Hans ${JSON.stringify(boxZh)} (plan 54, 2.4)`);
 
       // --- (2) 7 Dec, a storm ---
