@@ -10,6 +10,9 @@ function aboutText(locale) {
     t(locale, 'aboutBlurb'),
     t(locale, 'aboutLlmNote'),
     t(locale, 'aboutCreditsTitle'),
+    t(locale, 'aboutInspired'),
+    t(locale, 'aboutThanks'),
+    t(locale, 'aboutCreditsIntro'),
     t(locale, 'aboutCredits'),
   ].join('\n');
 }
@@ -32,6 +35,24 @@ test('ABOUT_TEXT names the author, LLM assistance, engine, language, and sound c
     assert.match(body, /Tori Schummer/);
     assert.match(body, /Niklas Werner/);
     assert.match(body, /Flappy Poop/);
+  }
+});
+
+test('About keeps Flappy Bird, Michael, the thanks and Claude in view; the outside credits sit behind Show / Hide (plan 60)', () => {
+  for (const locale of LOCALES) {
+    for (const key of ['aboutInspired', 'aboutThanks', 'aboutCreditsIntro', 'aboutCreditsShow', 'aboutCreditsHide']) {
+      assert.ok(t(locale, key) && t(locale, key) !== key, `${locale}: ${key} has text`);
+    }
+    assert.match(t(locale, 'aboutInspired'), /Flappy Bird/);
+    assert.match(t(locale, 'aboutBlurb'), /Michael Sieler/);
+    assert.match(t(locale, 'aboutThanks'), /Tori Schummer/);
+    assert.match(t(locale, 'aboutThanks'), /Niklas Werner/);
+    assert.match(t(locale, 'aboutLlmNote'), /LLM/);
+    assert.match(t(locale, 'aboutLlmNote'), /Claude/);
+    const list = t(locale, 'aboutCredits');
+    assert.doesNotMatch(list, /Tori Schummer|Niklas Werner|Flappy Bird|Michael Sieler/, `${locale}: the always-visible credits are not repeated behind Show`);
+    assert.match(list, /DeepL/, `${locale}: the translation line`);
+    assert.match(list, /Claude/, `${locale}: translated by Claude`);
   }
 });
 

@@ -10,9 +10,11 @@ const STYLE = { fontFamily: 'sans-serif', fontStyle: 'bold', color: '#ffffff', a
 const MUTED = { ...STYLE, fontStyle: 'normal', color: '#c9b8dc' };
 
 /**
- * About overlay: name and tagline, then the How to play and feedback links, then the credits,
- * the author line and the LLM note, with the version and Updated lines last. Longer than its
- * panel, it scrolls like What's new (ui/scrollView.js).
+ * About overlay: name and tagline, then the How to play and feedback links, then the credits: the
+ * header, Inspired by Flappy Bird, the author line, the thanks and the LLM note (Claude) always, then a one-line intro and a Show / Hide
+ * link over the outside credits (engine, sounds, scheduler; plan 60), hidden on every open. The version
+ * and Updated lines come last and move down while the list is open. It scrolls like What's new
+ * (ui/scrollView.js) once longer than its panel.
  */
 export class About extends Phaser.Scene {
   constructor() {
@@ -48,7 +50,7 @@ export class About extends Phaser.Scene {
     };
 
     stack('aboutName', { ...STYLE, fontSize: '40px' }, 12);
-    stack('aboutTagline', { ...MUTED, fontSize: '26px', wordWrap: wrap, lineSpacing: 4 }, 56);
+    stack('aboutTagline', { ...MUTED, fontSize: '26px', wordWrap: wrap, lineSpacing: 4 }, 48);
 
     // The links first, in reach without scrolling.
     const howToLink = sv.link(sv.add(this.add.text(cx, y, t(locale, 'howToPlay'), { ...STYLE, fontSize: '40px', color: '#f8a0c8' }).setOrigin(0.5, 0)), () =>
@@ -60,11 +62,21 @@ export class About extends Phaser.Scene {
     );
     y += feedbackLink.height + 64;
 
-    // Then the credits, the author line and the LLM note; a longer block only scrolls further.
-    stack('aboutCreditsTitle', { ...STYLE, fontSize: '28px', color: '#f8a0c8' }, 20);
-    stack('aboutCredits', { ...MUTED, fontSize: '24px', wordWrap: wrap, lineSpacing: 8 }, 56);
+    // Then the credits (plan 60, Michael 30 Nov, his order): the header; Inspired by Flappy Bird; Michael, then the thanks to Tori and
+    // Niklas, then the coding credit to Claude, always; the intro and the Show / Hide link; the outside credits
+    // behind it, hidden on every open.
+    stack('aboutCreditsTitle', { ...STYLE, fontSize: '28px', color: '#f8a0c8' }, 14);
+    stack('aboutInspired', { ...MUTED, fontSize: '22px', wordWrap: wrap, lineSpacing: 4 }, 12);
     stack('aboutBlurb', { ...MUTED, fontSize: '22px', wordWrap: wrap, lineSpacing: 4 }, 12);
-    stack('aboutLlmNote', { ...MUTED, fontSize: '22px', wordWrap: wrap, lineSpacing: 4 }, 48);
+    stack('aboutThanks', { ...MUTED, fontSize: '22px', wordWrap: wrap, lineSpacing: 4 }, 12);
+    stack('aboutLlmNote', { ...MUTED, fontSize: '22px', wordWrap: wrap, lineSpacing: 4 }, 20);
+    stack('aboutCreditsIntro', { ...MUTED, fontSize: '22px', wordWrap: wrap, lineSpacing: 4 }, 16);
+    const creditsLink = sv.link(sv.add(this.add.text(cx, y, t(locale, 'aboutCreditsShow'), { ...STYLE, fontSize: '30px', color: '#f8a0c8' }).setOrigin(0.5, 0)), () =>
+      this.toggleCredits(),
+    );
+    y += creditsLink.height + 24;
+    const creditsList = sv.add(this.add.text(cx, y, t(locale, 'aboutCredits'), { ...MUTED, fontSize: '24px', wordWrap: wrap, lineSpacing: 8 }).setOrigin(0.5, 0).setVisible(false));
+    y = creditsLink.y + creditsLink.height + 24; // closed: the version lines sit under the link (closed, About fits its panel)
 
     // The version lines at the very bottom.
     const metaSize = metaFontSize(locale);
@@ -87,6 +99,9 @@ export class About extends Phaser.Scene {
       () => this.scene.get('Play')?.handleChrome('changelog'),
     );
     sv.finish(updated.y + updated.height);
+    this.credits = { open: false, locale, link: creditsLink, list: creditsList, version: versionLink, updated, closedTop: versionLink.y, sv };
+    // Under a controller the list starts open: a pad scrolls About with up / down and cannot always land the ring on the link (plan 60 audit).
+    if (this.registry.get('padMode')) this.toggleCredits({ reveal: false });
 
     this.input.keyboard?.on('keydown-ESC', () => this.close());
     // Controller: left / right walk ✕ and the links (scrolled into view), up / down scroll the text.
@@ -96,6 +111,7 @@ export class About extends Phaser.Scene {
         pressable('close', close),
         pressable('howto', howToLink, { event: 'pointerup', scrolled: true }),
         pressable('feedback', feedbackLink, { event: 'pointerup', scrolled: true }),
+        pressable('credits', creditsLink, { event: 'pointerup', scrolled: true }),
         pressable('version', versionLink, { event: 'pointerup', scrolled: true }),
         pressable('changelog', updated, { event: 'pointerup', scrolled: true }),
       ],
@@ -103,6 +119,20 @@ export class About extends Phaser.Scene {
       onVertical: (dir) => sv.scrollBy(dir === 'up' ? T.focus.scrollStepPx : -T.focus.scrollStepPx),
     });
     this.focus.show(); // only under a controller (registry padMode)
+  }
+
+  /** Show or hide the outside credits (plan 60): the list, the link's words, the version lines below it, the scroll range; opening brings the list's first lines into view. */
+  toggleCredits({ reveal = true } = {}) {
+    const c = this.credits;
+    if (!c) return;
+    c.open = !c.open;
+    c.list.setVisible(c.open);
+    c.link.setText(t(c.locale, c.open ? 'aboutCreditsHide' : 'aboutCreditsShow'));
+    const top = c.open ? c.list.y + c.list.height + 56 : c.closedTop;
+    c.version.setY(top);
+    c.updated.setY(top + 48);
+    c.sv.setContentBottom(c.updated.y + c.updated.height);
+    if (c.open && reveal) c.sv.scrollTo(c.link.y, c.list.y + Math.min(c.list.height, 240));
   }
 
   close() {

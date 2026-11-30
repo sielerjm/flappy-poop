@@ -193,7 +193,12 @@ Short, playful, clear. Fit a 720×1280 logical field; How to play / About body w
 | aboutName | Flappy Poop | Flappy Poop |
 | aboutTagline | The #1 game to play while going #2! | 上大号时必玩的头号游戏！ |
 | aboutBlurb | The idea, game design, and all art were created by Michael Sieler. | 创意、游戏设计与全部美术均由 Michael Sieler 创作。 |
-| aboutLlmNote | This game was coded with the assistance of an LLM. | 本游戏在 LLM 协助下编写。 |
+| aboutLlmNote | This game was coded with the assistance of an LLM, Claude by Anthropic. (plan 60: names Claude, keeps LLM) | 本游戏在 LLM（Anthropic 的 Claude）协助下编写。 |
+| aboutInspired | Inspired by Flappy Bird (plan 60: the first line under About's Credits header, Michael's order; moved out of aboutCredits) | 灵感来自 Flappy Bird |
+| aboutThanks | Thanks to Tori Schummer and Niklas Werner for help with ideation and testing. (plan 60: About's always-visible thanks, moved out of aboutCredits) | 感谢 Tori Schummer 和 Niklas Werner 协助构思和测试。 |
+| aboutCreditsIntro | Flappy Poop uses an engine, sounds, and a card scheduler made by others. See below: (plan 60: the one line above About's Show / Hide link) | 引擎、音效和复习工具由他人制作，见下方： |
+| aboutCreditsShow | Show credits ▾ (plan 60: About's link that opens the outside credits; hidden on every open) | 显示致谢 ▾ |
+| aboutCreditsHide | Hide credits ▴ (plan 60: the same link while the list is open) | 收起致谢 ▴ |
 | aboutCreditsTitle | Credits | 致谢 |
 | aboutCredits | *(see block below)* | *(see block below)* |
 | howToTitle | HOW TO PLAY | 玩法说明 |
@@ -857,7 +862,6 @@ Tournaments: with 🌐 off (wide screens), 2 to 8 players race two at a time on 
 
 ```
 Code: JavaScript / Phaser 4.2.1 (MIT)
-Art: Michael Sieler
 Death fart: MacKaffee (Freesound / Pixabay)
 Power fart: "fart sound effect (reed)" (Pixabay)
 New level: "Shine 11" by BenKirb (Pixabay)
@@ -875,15 +879,13 @@ Snowstorm: "Blizzard" by tanweraman (Pixabay)
 Advent piece flies in: "Christmas Chimes Whoosh" by djartmusic (Pixabay)
 Advent piece clicks in: "Click Button" by Universfield (Pixabay)
 Card scheduling: FSRS by Open Spaced Repetition (MIT)
-Thanks to Tori Schummer and Niklas Werner for help with ideation and testing
-Inspired by Flappy Bird
+Chinese: translated by Claude, checked by DeepL
 ```
 
 ### aboutCredits (zh-Hans)
 
 ```
 代码：JavaScript / Phaser 4.2.1（MIT）
-美术：Michael Sieler
 死亡屁声：MacKaffee（Freesound / Pixabay）
 放屁冲刺音效："fart sound effect (reed)"（Pixabay）
 新关卡音效："Shine 11"，BenKirb（Pixabay）
@@ -901,8 +903,7 @@ Inspired by Flappy Bird
 拼图飞入音效："Christmas Chimes Whoosh"，djartmusic（Pixabay）
 拼图归位音效："Click Button"，Universfield（Pixabay）
 卡片复习安排：FSRS，Open Spaced Repetition（MIT）
-感谢 Tori Schummer 和 Niklas Werner 协助构思和测试
-灵感来自 Flappy Bird
+中文：Claude 翻译，DeepL 校对
 ```
 | achScore10 | Tiny Plop | 小小一坨 |
 | achScore100 | Century Stool | 百分便便 |

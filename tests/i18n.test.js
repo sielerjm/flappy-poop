@@ -148,6 +148,8 @@ test('both About catalogs keep untranslated brand and credit tokens', () => {
       t(locale, 'aboutBlurb'),
       t(locale, 'aboutLlmNote'),
       t(locale, 'aboutCreditsTitle'),
+      t(locale, 'aboutInspired'),
+      t(locale, 'aboutThanks'),
       t(locale, 'aboutCredits'),
     ].join('\n');
     assert.match(body, /Flappy Poop/);

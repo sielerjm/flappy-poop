@@ -59,10 +59,14 @@ const STRINGS = {
     aboutName: 'Flappy Poop',
     aboutTagline: 'The #1 game to play while going #2!',
     aboutBlurb: 'The idea, game design, and all art were created by Michael Sieler.',
-    aboutLlmNote: 'This game was coded with the assistance of an LLM.',
+    aboutLlmNote: 'This game was coded with the assistance of an LLM, Claude by Anthropic.',
+    aboutInspired: 'Inspired by Flappy Bird',
+    aboutThanks: 'Thanks to Tori Schummer and Niklas Werner for help with ideation and testing.',
+    aboutCreditsIntro: 'Flappy Poop uses an engine, sounds, and a card scheduler made by others. See below:',
+    aboutCreditsShow: 'Show credits ▾',
+    aboutCreditsHide: 'Hide credits ▴',
     aboutCreditsTitle: 'Credits',
     aboutCredits: `Code: JavaScript / Phaser 4.2.1 (MIT)
-Art: Michael Sieler
 Death fart: MacKaffee (Freesound / Pixabay)
 Power fart: "fart sound effect (reed)" (Pixabay)
 New level: "Shine 11" by BenKirb (Pixabay)
@@ -80,8 +84,7 @@ Snowstorm: "Blizzard" by tanweraman (Pixabay)
 Advent piece flies in: "Christmas Chimes Whoosh" by djartmusic (Pixabay)
 Advent piece clicks in: "Click Button" by Universfield (Pixabay)
 Card scheduling: FSRS by Open Spaced Repetition (MIT)
-Thanks to Tori Schummer and Niklas Werner for help with ideation and testing
-Inspired by Flappy Bird`,
+Chinese: translated by Claude, checked by DeepL`,
     howToTitle: 'HOW TO PLAY',
     howToBody:
       'Tap to flap. Hit a pipe, the ceiling, or the floor and the run ends.',
@@ -942,10 +945,14 @@ Inspired by Flappy Bird`,
     aboutName: 'Flappy Poop',
     aboutTagline: '上大号时必玩的头号游戏！',
     aboutBlurb: '创意、游戏设计与全部美术均由 Michael Sieler 创作。',
-    aboutLlmNote: '本游戏在 LLM 协助下编写。',
+    aboutLlmNote: '本游戏在 LLM（Anthropic 的 Claude）协助下编写。',
+    aboutInspired: '灵感来自 Flappy Bird',
+    aboutThanks: '感谢 Tori Schummer 和 Niklas Werner 协助构思和测试。',
+    aboutCreditsIntro: '引擎、音效和复习工具由他人制作，见下方：',
+    aboutCreditsShow: '显示致谢 ▾',
+    aboutCreditsHide: '收起致谢 ▴',
     aboutCreditsTitle: '致谢',
     aboutCredits: `代码：JavaScript / Phaser 4.2.1（MIT）
-美术：Michael Sieler
 死亡屁声：MacKaffee（Freesound / Pixabay）
 放屁冲刺音效："fart sound effect (reed)"（Pixabay）
 新关卡音效："Shine 11"，BenKirb（Pixabay）
@@ -963,8 +970,7 @@ Inspired by Flappy Bird`,
 拼图飞入音效："Christmas Chimes Whoosh"，djartmusic（Pixabay）
 拼图归位音效："Click Button"，Universfield（Pixabay）
 卡片复习安排：FSRS，Open Spaced Repetition（MIT）
-感谢 Tori Schummer 和 Niklas Werner 协助构思和测试
-灵感来自 Flappy Bird`,
+中文：Claude 翻译，DeepL 校对`,
     howToTitle: '玩法说明',
     howToBody:
       '点击起飞。撞到管道、天花板或地面则本局结束。',

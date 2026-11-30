@@ -2212,7 +2212,7 @@ export async function run(url = DEFAULT_URL, { only = null, date = null } = {}) 
           await sleep(100);
           const r1 = await ring(key);
           const scrolls = key === 'About' || key === 'HowTo' || key === 'Changelog';
-          // About, HowTo and Changelog (every version listed) are all longer than their panel, so a down press scrolls; a profile walks its grid.
+          // About (its credits list starts open under a controller, plan 60), HowTo and Changelog (every version listed) are all longer than their panel, so a down press scrolls; a profile walks its grid.
           const walked = scrolls ? r1.id === 'close' && r1.offset < 0 : key === 'Leaderboard' ? r1.id === 'close' : Boolean(r1.id) && r1.id !== 'close';
           await padDown(G.back);
           await sleep(400);
@@ -2294,15 +2294,37 @@ export async function run(url = DEFAULT_URL, { only = null, date = null } = {}) 
         await sleep(400);
         const aboutGone = !(await active('About'));
         ok(updated.id === 'changelog' && (await active('Changelog')) === false && shown0 && pick.id === `v${latest[1].version}` && shown1 && backToAbout && aboutGone, `About: the Updated line (ring ${updated.id}) opens What's new on v${latest[0].version} (${shown0}); A on the ${pick.id} link shows that version with a Latest link (${shown1}; ${JSON.stringify(texts1.slice(0, 4))}); B returns to About (${backToAbout}), B closes it (${aboutGone})`);
-        // About's order: the two links first, then the credits, the author line and the LLM note, the
-        // version and Updated lines last. It is longer than its panel and scrolls down to the Updated line.
+        // About's order (plan 60, Michael 30 Nov): the two links, then Credits: Inspired by Flappy Bird, Michael, the
+        // thanks, the Claude note, the intro and the Show / Hide link; the outside credits behind it, hidden on every
+        // open (closed, About fits its panel); the version and Updated lines last, below the list while it is open.
+        // Under a controller the list starts open. padMode is set for each half and put back after.
+        const padWas = await evaluate(`Boolean(${play}.registry.get('padMode'))`);
+        const [showText, hideText] = await evaluate(`import('./src/i18n.js').then((i) => JSON.stringify([i.t('en', 'aboutCreditsShow'), i.t('en', 'aboutCreditsHide')]))`).then(JSON.parse);
+        const aboutProbe = `Promise.all([import('./src/i18n.js'), import('./src/logic.js')]).then(([i, l]) => { const a = __flappy.scene.getScene('About'); const ys = new Map(a.children.list.filter((c) => c.type === 'Text').map((c) => [c.text, c.y])); const keys = ['aboutName', 'aboutTagline', 'howToPlay', 'feedbackLink', 'aboutCreditsTitle', 'aboutInspired', 'aboutBlurb', 'aboutThanks', 'aboutLlmNote', 'aboutCreditsIntro']; const c = a.credits; const seq = [...keys.map((k) => ys.get(i.t('en', k))), c.link.y, ...(c.open ? [c.list.y] : []), ys.get(l.versionText('en')), ys.get(i.t('en', 'updatedPrefix') + ' ' + l.LAST_UPDATED)]; const before = a.scroll.offset; a.scroll.scrollBy(-100000); const view = a.scroll.view; const last = seq[seq.length - 1]; const top = view.y - a.scroll.offset; const r = { seq, before, after: a.scroll.offset, visible: last >= top && last <= top + view.height, open: c.open, listShown: c.list.visible, link: c.link.text }; a.scroll.setScroll(0); return JSON.stringify(r); })`;
+        const isSorted = (seq) => seq.every((y, k) => typeof y === 'number' && (k === 0 || y > seq[k - 1]));
+        await evaluate(`${play}.registry.set('padMode', false), true`);
         await chrome('info');
         await sleep(600);
-        const order = await evaluate(`Promise.all([import('./src/i18n.js'), import('./src/logic.js')]).then(([i, l]) => { const a = __flappy.scene.getScene('About'); const ys = new Map(a.children.list.filter((c) => c.type === 'Text').map((c) => [c.text, c.y])); const keys = ['aboutName', 'aboutTagline', 'howToPlay', 'feedbackLink', 'aboutCreditsTitle', 'aboutCredits', 'aboutBlurb', 'aboutLlmNote']; const seq = [...keys.map((k) => ys.get(i.t('en', k))), ys.get(l.versionText('en')), ys.get(i.t('en', 'updatedPrefix') + ' ' + l.LAST_UPDATED)]; const before = a.scroll.offset; a.scroll.scrollBy(-100000); const view = a.scroll.view; const last = seq[seq.length - 1]; const top = view.y - a.scroll.offset; return JSON.stringify({ seq, before, after: a.scroll.offset, visible: last >= top && last <= top + view.height }); })`).then(JSON.parse);
-        const sorted = order.seq.every((y, k) => typeof y === 'number' && (k === 0 || y > order.seq[k - 1]));
-        ok(sorted && order.before === 0 && order.after < 0 && order.visible, `About reads name, tagline, How to play, Bug or feature request?, Credits, the author and LLM lines, then version and Updated last (y ${order.seq.map((y) => Math.round(y)).join(' < ')}); it scrolls ${-order.after} px to the Updated line`);
+        const shut = await evaluate(aboutProbe).then(JSON.parse);
+        ok(isSorted(shut.seq) && !shut.open && !shut.listShown && shut.before === 0 && shut.after === 0 && shut.visible && shut.link === showText, `About opens with the outside credits hidden: name, tagline, the two links, Credits, Flappy Bird, Michael, the thanks, Claude, the intro, "${shut.link}", version, Updated (y ${shut.seq.map((y) => Math.round(y)).join(' < ')}); it fits its panel (scroll ${shut.after})`);
+        await evaluate(`__flappy.scene.getScene('About').credits.link.emit('pointerup'), true`);
+        await sleep(200);
+        const shown = await evaluate(aboutProbe).then(JSON.parse);
+        ok(isSorted(shown.seq) && shown.open && shown.listShown && shown.after < 0 && shown.visible && shown.link === hideText, `Show opens the list between the link and the version lines ("${shown.link}"; y ${shown.seq.slice(-4).map((y) => Math.round(y)).join(' < ')}) and About scrolls ${-shown.after} px to the Updated line`);
+        await evaluate(`__flappy.scene.getScene('About').credits.link.emit('pointerup'), true`);
+        await sleep(200);
+        const hidden = await evaluate(aboutProbe).then(JSON.parse);
+        ok(!hidden.open && !hidden.listShown && hidden.after === 0 && hidden.link === showText, `Hide puts it back: the list gone, the version lines up, no scroll (${hidden.after})`);
         await evaluate(`__flappy.scene.getScene('About').close(), true`);
         await sleep(300);
+        await evaluate(`${play}.registry.set('padMode', true), true`);
+        await chrome('info');
+        await sleep(600);
+        const padOpen = await evaluate(aboutProbe).then(JSON.parse);
+        ok(padOpen.open && padOpen.listShown && padOpen.before === 0 && padOpen.link === hideText, `under a controller About opens with the list shown, the link reading "${padOpen.link}", and still at the top (offset ${padOpen.before})`);
+        await evaluate(`__flappy.scene.getScene('About').close(), true`);
+        await sleep(300);
+        await evaluate(`${play}.registry.set('padMode', ${padWas}), true`);
       }
     });
 

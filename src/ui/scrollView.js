@@ -91,6 +91,11 @@ export function createScrollView(scene, panel, { fixed = [] } = {}) {
       });
     },
     setScroll,
+    /** The content's lowest edge moved after finish() (About's credits opening or closing, plan 60): the range follows and the offset stays inside it. */
+    setContentBottom(contentBottomY) {
+      contentHeight = contentBottomY + 40 - view.y;
+      setScroll(offset);
+    },
     /** Current offset: 0 at the top, negative scrolled down (clampScroll). */
     get offset() {
       return offset;
