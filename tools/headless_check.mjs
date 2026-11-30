@@ -2322,6 +2322,13 @@ export async function run(url = DEFAULT_URL, { only = null, date = null } = {}) 
         await sleep(600);
         const padOpen = await evaluate(aboutProbe).then(JSON.parse);
         ok(padOpen.open && padOpen.listShown && padOpen.before === 0 && padOpen.link === hideText, `under a controller About opens with the list shown, the link reading "${padOpen.link}", and still at the top (offset ${padOpen.before})`);
+        // A on the ring's credits item (landed by id: the links are centred, so spatial right does not reach it) hides the list.
+        await evaluate(`(() => { const a = __flappy.scene.getScene('About'); a.focus.setIndex(a.focus.indexOf('credits')); return true; })()`);
+        const credRing = await ring('About');
+        await padDown(G.select);
+        await sleep(300);
+        const padShut = await evaluate(aboutProbe).then(JSON.parse);
+        ok(credRing.id === 'credits' && !padShut.open && !padShut.listShown && padShut.link === showText && padShut.after === 0, `A on the ring's credits item (${credRing.id}) hides the list ("${padShut.link}", scroll ${padShut.after})`);
         await evaluate(`__flappy.scene.getScene('About').close(), true`);
         await sleep(300);
         await evaluate(`${play}.registry.set('padMode', ${padWas}), true`);
