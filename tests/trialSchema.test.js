@@ -253,3 +253,124 @@ test("a counted online race replacing a device's row under its run id clears a t
   assert.deepEqual(r, { mode: 'race', trial: null, trial_rev: null, score: 150, version: 'server' });
   assert.equal((await db.query('select count(*)::int as n from public.tournament_stats')).rows[0].n, 2, 'the race counted for both');
 });
+
+// --- 3.3: submit_trial_score --------------------------------------------------------------------------------
+
+const VOID_OK = new Set(['ok', 'kept', 'not_open']);
+/** A trial post as the game sends it (anon); its answer. */
+const tpost = async (db, pid, name, pipes, trial = 'squeeze', rev = 1) => {
+  const r = (await asAnon(db, 'select public.submit_trial_score($1, $2, $3, $4, $5) as r', [pid, name, trial, rev, pipes])).rows[0].r;
+  assert.ok(VOID_OK.has(r), `an answer the game knows: ${r}`);
+  return r;
+};
+/** Lets the next trial post of `pid` through the 5 s pacing. */
+const tunpace = (db, pid) => Promise.all([
+  db.query("update public.trial_scores set posted_at = posted_at - interval '6 seconds', updated_at = updated_at - interval '6 seconds' where player_id = $1", [pid]),
+  db.query("update public.held_scores set posted_at = posted_at - interval '6 seconds' where player_id = $1", [pid]),
+]);
+const trow = (db, pid, trial = 'squeeze', rev = 1) =>
+  db.query('select name, pipes from public.trial_scores where player_id = $1 and trial = $2 and rev = $3', [pid, trial, rev]).then((r) => r.rows[0] ?? null);
+const theld = (db, pid) =>
+  db.query("select trial, trial_rev, score, pipes, level, name, run_id, released_at from public.held_scores where player_id = $1 and board = 'trial' order by id", [pid]).then((r) => r.rows);
+/** A trial run then its post, as the game sends them (run first); the post's answer. */
+const flyAndPost = async (db, pid, name, pipes, trial = 'squeeze', rev = 1) => {
+  await trialRun(db, pid, { pipes, trial, trial_rev: rev });
+  return tpost(db, pid, name, pipes, trial, rev);
+};
+
+test("trials_from() is TUNING.trials.from; before it a trial post answers 'not_open' and writes nothing; from it the post lands", async () => {
+  const db = await dbOn('2026-12-31');
+  assert.equal((await db.query("select to_char(public.trials_from(), 'YYYY-MM-DD') as d")).rows[0].d, T.trials.from);
+  await assert.rejects(asAnon(db, 'select public.trials_from()'), /permission denied/);
+  const P = id('ToP');
+  await trialRun(db, P, { pipes: 20 });
+  assert.equal(await tpost(db, P, 'Early', 20), 'not_open');
+  assert.equal(await trow(db, P), null);
+  assert.deepEqual(await theld(db, P), []);
+  assert.equal((await db.query('select count(*)::int as n from public.player_meta where player_id = $1', [P])).rows[0].n, 0, 'nothing written, the player not even seen');
+  await pinServerDay(db, T.trials.from);
+  assert.equal(await tpost(db, P, 'Early', 20), 'ok');
+  assert.deepEqual(await trow(db, P), { name: 'Early', pipes: 20 });
+});
+
+test('submit_trial_score refuses bad input with a "bad ..." error and writes nothing', async () => {
+  const db = await dbOn();
+  const P = id('TbP');
+  const call = (pid, name, trial, rev, pipes) => asAnon(db, 'select public.submit_trial_score($1, $2, $3, $4, $5)', [pid, name, trial, rev, pipes]);
+  await assert.rejects(call('short', 'Name', 'squeeze', 1, 5), /bad player id/);
+  await assert.rejects(call(null, 'Name', 'squeeze', 1, 5), /bad player id/);
+  await assert.rejects(call(P, '', 'squeeze', 1, 5), /bad name/);
+  await assert.rejects(call(P, 'x'.repeat(17), 'squeeze', 1, 5), /bad name/);
+  await assert.rejects(call(P, 'Name', 'gauntlet', 1, 5), /bad trial/);
+  await assert.rejects(call(P, 'Name', null, 1, 5), /bad trial/);
+  await assert.rejects(call(P, 'Name', 'squeeze', 0, 5), /bad rev/);
+  await assert.rejects(call(P, 'Name', 'squeeze', 2, 5), /bad rev/);
+  await assert.rejects(call(P, 'Name', 'squeeze', null, 5), /bad rev/);
+  await assert.rejects(call(P, 'Name', 'squeeze', 1, -1), /bad pipes/);
+  await assert.rejects(call(P, 'Name', 'squeeze', 1, 10001), /bad pipes/);
+  await assert.rejects(call(P, 'Name', 'squeeze', 1, null), /bad pipes/);
+  assert.equal((await db.query('select count(*)::int as n from public.trial_scores')).rows[0].n, 0);
+});
+
+test("the best is kept per player, trial and rev: a first post 'ok', one that raises nothing 'kept' (nothing written), a higher one 'ok'; other trials are their own rows", async () => {
+  const db = await dbOn();
+  const P = id('TkP');
+  assert.equal(await flyAndPost(db, P, 'Keeper', 30), 'ok');
+  const first = (await db.query('select posted_at from public.trial_scores where player_id = $1', [P])).rows[0].posted_at;
+  assert.equal(await flyAndPost(db, P, 'Keeper', 30), 'kept', 'a tie raises nothing');
+  assert.equal(await flyAndPost(db, P, 'Renamed', 12), 'kept', 'nor a lower one, which writes nothing');
+  assert.deepEqual(await trow(db, P), { name: 'Keeper', pipes: 30 });
+  assert.equal((await db.query('select posted_at from public.trial_scores where player_id = $1', [P])).rows[0].posted_at.getTime(), first.getTime(), 'the tie-break time stays');
+  await tunpace(db, P);
+  assert.equal(await flyAndPost(db, P, 'Keeper', 44), 'ok');
+  assert.deepEqual(await trow(db, P), { name: 'Keeper', pipes: 44 });
+  await tunpace(db, P);
+  assert.equal(await flyAndPost(db, P, 'Keeper', 9, 'tailgate'), 'ok', "another trial's first post");
+  assert.deepEqual(await trow(db, P, 'tailgate'), { name: 'Keeper', pipes: 9 });
+  assert.deepEqual(await trow(db, P), { name: 'Keeper', pipes: 44 });
+});
+
+test("a raise within 5 s of the player's last trial raise is refused 'too soon' (the game sends it again); a post that raises nothing is not paced", async () => {
+  const db = await dbOn();
+  const P = id('TpP');
+  assert.equal(await flyAndPost(db, P, 'Pacer', 10), 'ok');
+  await trialRun(db, P, { pipes: 20 });
+  await assert.rejects(tpost(db, P, 'Pacer', 20), /too soon/);
+  await trialRun(db, P, { pipes: 15, trial: 'tailgate' });
+  await assert.rejects(tpost(db, P, 'Pacer', 15, 'tailgate'), /too soon/, 'across trials: per player');
+  assert.equal(await tpost(db, P, 'Pacer', 5), 'kept', 'not paced');
+  await tunpace(db, P);
+  assert.equal(await tpost(db, P, 'Pacer', 20), 'ok', 'sent again after 5 s, it lands');
+  assert.equal((await trow(db, P)).pipes, 20);
+});
+
+test("run first (require_run on): a post with no run behind it, or whose only run is held, is kept in held_scores and answered 'kept'; a backed one lands", async () => {
+  const db = await dbOn();
+  await requireRun(db, true);
+  const P = id('TrP');
+  assert.equal(await tpost(db, P, 'Runless', 25), 'kept', 'no run yet: held, and the game drops the post');
+  assert.equal(await trow(db, P), null, 'no board row');
+  assert.deepEqual((await theld(db, P)).map((h) => [h.trial, h.trial_rev, h.score, h.pipes, h.level, h.run_id]), [['squeeze', 1, 25, 25, LEVEL, null]]);
+  await tunpace(db, P);
+  const R = await trialRun(db, P, { pipes: 33 });
+  await db.query('select public.hold_run($1, $2)', [P, R]);
+  assert.equal(await tpost(db, P, 'Runless', 33), 'kept');
+  assert.deepEqual((await theld(db, P)).map((h) => [h.score, h.run_id]), [[25, null], [33, R]], 'the held run named');
+  await tunpace(db, P);
+  assert.equal(await flyAndPost(db, P, 'Runless', 40), 'ok', 'a run that is not held backs its post');
+  assert.deepEqual(await trow(db, P), { name: 'Runless', pipes: 40 });
+});
+
+test("a trial post follows the name claim: a name another player holds is 'name taken'; a raise renames the player's other trial rows", async () => {
+  const db = await dbOn();
+  const [A, B] = [id('TnA'), id('TnB')];
+  await asAnon(db, 'select public.submit_score($1, $2, 50, false, 2)', [A, 'Owner']);
+  await trialRun(db, B, { pipes: 10 });
+  await assert.rejects(tpost(db, B, 'owner ', 10), /name taken/);
+  assert.equal(await flyAndPost(db, B, 'Bee', 10), 'ok');
+  await tunpace(db, B);
+  assert.equal(await flyAndPost(db, B, 'Bee', 8, 'tailgate'), 'ok');
+  await tunpace(db, B);
+  assert.equal(await flyAndPost(db, B, 'Bumble', 11), 'ok');
+  assert.deepEqual([await trow(db, B), await trow(db, B, 'tailgate')], [{ name: 'Bumble', pipes: 11 }, { name: 'Bumble', pipes: 8 }]);
+});

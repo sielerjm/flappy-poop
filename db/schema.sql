@@ -50,6 +50,8 @@
 --   * call advent_board(...)       the 🧩 board for a season: names and piece counts, never ids; a page from p_offset
 --   * call own_retractions(...)    the race bests the board took off the player's 🏆 rows (plan 61), so their device
 --                                  drops them from its save: their own id only, scores and levels only
+--   * call submit_trial_score(...) a 💪 trial best (plan 33, from 1 Jan 2027: 'not_open' before): kept per player,
+--                                  trial and rev, larger only; its run row first (require_run)
 -- Online play (plan 39). A device entering online play signs in anonymously (Supabase Auth: no email,
 -- nothing sent at sign-in), so its requests run as `authenticated`, which may call these and nothing
 -- else (anon may call none of them; a session token sent to an anon function is refused):
@@ -134,7 +136,7 @@
 -- submit_daily_score / daily_board / submit_counters / claim_achievements /
 -- player_stats / board_tags / share_education / submit_education_grades / rename_education /
 -- unshare_education / education_board / enrol_research / submit_research_events / delete_research /
--- submit_runs / score_board / schema_version / play_days / own_retractions;
+-- submit_runs / score_board / schema_version / play_days / own_retractions / submit_trial_score;
 -- an old client keeps working (same submit_score signature).
 --
 -- Maintenance (SQL editor):
@@ -1043,6 +1045,17 @@ as $$
          ('tailgate', 1), ('peristalsis', 1), ('heavy_load', 1);
 $$;
 revoke execute on function public.trial_catalog() from public, anon, authenticated;
+
+-- The UTC day the Trials open (TUNING.trials.from; tests/trialSchema.test.js keeps the two the same). Before it
+-- submit_trial_score answers 'not_open', so a client cached early cannot post. Internal.
+create or replace function public.trials_from()
+returns date
+language sql
+immutable
+as $$
+  select date '2027-01-01';
+$$;
+revoke execute on function public.trials_from() from public, anon, authenticated;
 
 -- Added 2026-11-11 (player profiles, plan 08). Lifetime counters: one flat jsonb
 -- object of whole numbers per (resolved) player, summed batch by batch
@@ -4127,6 +4140,92 @@ end;
 $$;
 revoke execute on function public.release_run(text, text) from public, anon, authenticated;
 
+-- ===========================================================================
+-- 💪 Trials (plan 33, from 1 Jan 2027): the post, the board and the player's own bests. The table and the
+-- catalog are with the Daily's (trial_scores, trial_catalog, trials_from); the run row's trial fields are
+-- run_row_problem's; holding is hold_run / release_run's trial branch.
+
+-- submit_trial_score: p_pipes pairs passed on trial p_trial at rev p_rev (trial_catalog; an earlier rev posts to that
+-- rev's own row). Raises (HTTP 400) on bad input ('bad ...': the game drops the post), on a name another player
+-- holds ('name taken'), and on a raise within 5 s of the player's last trial raise or held post, on any trial ('too
+-- soon': not a "bad" message, so the game keeps the post and sends it again). Answers 'not_open' before
+-- trials_from() (nothing written; the game keeps the post), 'kept' for a post that raises nothing (nothing written)
+-- or that is held, else 'ok'; the game drops its queued post on 'ok' and 'kept'. Held (plan 30, as board_post and
+-- the December Daily do): the post's only matching runs (trial, rev, pipes) are held, or it has none and require_run
+-- is on, so the run row comes first (submit_runs) and the game keeps the post back until its run has gone; a held
+-- post is kept in held_scores and changes no row. A raise renames the player's other trial rows, so a rename frees
+-- the old name (name_blocked counts trial names).
+create or replace function public.submit_trial_score(p_player_id text, p_name text, p_trial text, p_rev int, p_pipes int)
+returns text
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_id text;
+  v_key text;
+  v_cur public.trial_scores%rowtype;
+  v_last timestamptz;
+  v_level int := (public.run_limits() ->> 'trial_level')::int;
+begin
+  if p_player_id is null or p_player_id !~ '^[A-Za-z0-9_-]{22}$' then
+    raise exception 'bad player id';
+  end if;
+  if p_name is null or p_name !~ '^[^[:cntrl:]]{1,16}$' then
+    raise exception 'bad name';
+  end if;
+  if p_trial is null or not exists (select 1 from public.trial_catalog() c where c.id = p_trial) then
+    raise exception 'bad trial';
+  end if;
+  if p_rev is null or not exists (select 1 from public.trial_catalog() c where c.id = p_trial and p_rev between 1 and c.rev) then
+    raise exception 'bad rev';
+  end if;
+  if p_pipes is null or p_pipes < 0 or p_pipes > 10000 then
+    raise exception 'bad pipes';
+  end if;
+  if public.utc_today() < public.trials_from() then
+    return 'not_open';
+  end if;
+
+  v_id := public.resolve_player(p_player_id);
+  v_key := public.name_key(p_name);
+  perform pg_advisory_xact_lock(hashtext(v_key));
+  if public.name_blocked(v_key, v_id) then
+    raise exception 'name taken';
+  end if;
+  perform public.touch_player(v_id);
+
+  perform pg_advisory_xact_lock(hashtext('trial:' || v_id));
+  select * into v_cur from public.trial_scores x where x.player_id = v_id and x.trial = p_trial and x.rev = p_rev;
+  if v_cur.player_id is not null and p_pipes <= v_cur.pipes then
+    return 'kept';
+  end if;
+  select greatest(max(x.posted_at),
+                  (select max(h.posted_at) from public.held_scores h where h.player_id = v_id and h.board = 'trial'))
+  into v_last
+  from public.trial_scores x where x.player_id = v_id;
+  if v_last is not null and v_last > now() - interval '5 seconds' then
+    raise exception 'too soon';
+  end if;
+  if public.post_must_hold(v_id, false, p_pipes, v_level, null, p_trial, p_rev) then
+    insert into public.held_scores (player_id, board, trial, trial_rev, name, score, level, pipes, run_id)
+    values (v_id, 'trial', p_trial, p_rev, p_name, p_pipes, v_level, p_pipes,
+            (select r.run_id from public.run_log r where r.player_id = v_id and r.mode = 'trial' and r.held
+               and r.trial = p_trial and r.trial_rev = p_rev and r.score = p_pipes
+             order by r.received_at desc limit 1));
+    update public.trial_scores set name = p_name, updated_at = now() where player_id = v_id and name <> p_name;
+    return 'kept';
+  end if;
+  insert into public.trial_scores (player_id, trial, rev, name, pipes)
+  values (v_id, p_trial, p_rev, p_name, p_pipes)
+  on conflict (player_id, trial, rev) do update
+    set name = excluded.name, pipes = excluded.pipes, posted_at = now(), updated_at = now()
+    where excluded.pipes > public.trial_scores.pipes;
+  update public.trial_scores set name = p_name, updated_at = now() where player_id = v_id and name <> p_name;
+  return 'ok';
+end;
+$$;
+
 
 -- score_board: the 🏆 top list for the player with this id (their own rows at their own best,
 -- plan 30), or for nobody (null: the visible rows, as the table read gives them). Names, never ids.
@@ -4207,6 +4306,8 @@ revoke execute on function public.advent_quality_share(text, int, int) from publ
 grant  execute on function public.advent_quality_share(text, int, int) to anon;
 revoke execute on function public.advent_board(text, int, int, int) from public, authenticated;
 grant  execute on function public.advent_board(text, int, int, int) to anon;
+revoke execute on function public.submit_trial_score(text, text, text, int, int) from public, authenticated;
+grant  execute on function public.submit_trial_score(text, text, text, int, int) to anon;
 
 -- ===========================================================================
 -- Online play (plan 39): a race by code between two devices, over Supabase Realtime.
@@ -6700,7 +6801,7 @@ returns text
 language sql
 immutable
 as $$
-  select 'f62e3a990c27e8a4'::text; -- schema stamp
+  select 'd32bbf1b44acb4c6'::text; -- schema stamp
 $$;
 revoke execute on function public.schema_version() from public, authenticated;
 grant  execute on function public.schema_version() to anon;
