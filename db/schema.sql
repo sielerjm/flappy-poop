@@ -252,7 +252,8 @@
 --     online_races and online_history from git (plan 39, 2.7) and run this file; then
 --     drop function public.online_shown_name(text);
 --     drop table public.friendships, public.blocks, public.friend_asks, public.online_trust.
---   undo 💪 Trials (plan 33), in this order: first drop function public.submit_trial_score(text, text, text, int, int),
+--   undo 💪 Trials (plan 33), all in one paste (so no 🏆, 🌞 or hold call meets a dropped function and no trial run
+--     lands between the deletes and the old file), in this order: first drop function public.submit_trial_score(text, text, text, int, int),
 --     public.trial_board(text, text, int, int), public.trial_bests(text), public.trial_rows(text, text, int),
 --     public.post_must_hold(text, boolean, int, int, date, text, int),
 --     public.post_run(text, boolean, int, int, date, text, int) (so the old file's five-argument pair is not made beside
@@ -6992,7 +6993,7 @@ returns text
 language sql
 immutable
 as $$
-  select '28f771f12f64908a'::text; -- schema stamp
+  select '6c10073e5da0fc45'::text; -- schema stamp
 $$;
 revoke execute on function public.schema_version() from public, authenticated;
 grant  execute on function public.schema_version() to anon;
