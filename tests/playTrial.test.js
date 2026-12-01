@@ -75,6 +75,13 @@ test('startAgain: Over\'s one-shot playAgain "trial:<id>" starts that trial agai
   assert.deepEqual(junk.launches, []);
 });
 
+test('startAgain: Over\'s 💪 Trials button ("trials", stage review 2) opens the Trials overlay at home and starts no run', () => {
+  const chrome = [];
+  const { s, launches } = ready({ handleChrome: (id) => chrome.push(id) }, OPEN);
+  assert.equal(s.startAgain('trials'), false, 'no run');
+  assert.deepEqual([chrome, launches, s.trialNext], [['trials'], [], null]);
+});
+
 test('launch: a trial goes straight in past the 👥 and 📚 switches, like a Daily Dump', () => {
   const src = readFileSync(new URL('../src/scenes/Play.js', import.meta.url), 'utf8');
   const launch = src.slice(src.indexOf('  launch({ hold = false'), src.indexOf('  startDaily({ day }'));
