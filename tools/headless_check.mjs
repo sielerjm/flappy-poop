@@ -134,7 +134,7 @@ export const SECTIONS = [
   { name: 'education-backup', needs: [], about: "💾 backup and restore of the 📚 cards (plan 28, 3.1b), the share sheet stubbed as on a phone: Back up reaches the sheet inside the tap with one JSON file (nothing that names the player), the same file restored again changes nothing, the cards deleted and restored from the file come back while the 📚 board would get none of their runs, the panel at 375 px (no sideways scroll, 44 px buttons), restore disabled over a paused run, Clear's note about the cards" },
   { name: 'blocked-storage', needs: [], about: "blocked site data (plan 28, 1.3): the page reloaded with every read of localStorage throwing still boots past the splash, holds a settings choice for the visit (the 📚 switch across a Play restart too) and plays a run to the game-over panel, with no page exception; the live board blocked at the browser for the rest of the run; then storage restored and the page reloaded" },
   { name: 'invite-link', needs: [], about: "the invite link (plan 28, 2.4): the page loaded with ?invite=<code> opens the 📚 Education data panel with the code filled in on the first ready screen; the address bar has lost the code; no storage keeps it; a load without it opens nothing (the live board blocked at the browser)" },
-  { name: 'run-stats', needs: [], about: "the run summary (plan 30): a run flown through Chrome's own input (keys and a mouse click, with a pause) has every flap but the launch counted as a real, fresh press; a run flown by direct calls has none; a pointer event forged with a plain object counts as a press but never a real one; each summary is queued with the run's numbers; a split-screen race through Chrome's input keeps a race summary per half, each press in its own half's (plan 39, 2.8)" },
+  { name: 'run-stats', needs: [], about: "the run summary (plan 30): a run flown through Chrome's own input (keys and a mouse click, with a pause) has every flap but the launch counted as a real, fresh press; a run flown by direct calls has none; a pointer event forged with a plain object counts as a press but never a real one; each summary is queued with the run's numbers; a split-screen race through Chrome's input flaps each half from its own presses and keeps no run summary (plan 61)" },
   { name: 'streaks', needs: [], about: "🔥 day streaks (plan 34): a one-player run counts the local day and a Daily Dump its course day on this device; the 🌞 and 📚 subscripts on the ready screen (the Daily Dump and learning streaks, none at 0); your own profile's 🔥 Current streak and ❤️‍🔥 Longest streak rows under Singleplayer and Daily Dump; Clear empties them; the 🌞 card's and \"Your cards\"' \"🔥 Current streak = n\" lines (round 2); the days from other devices (34.13: a stubbed play_days, asked once, folded in)" },
   { name: 'education-superq', needs: [], about: "❓ the challenge question (plan 34): the bubble on its pair in a 📚 run, the pairs either side opening at the same height and holding still, its size and float; flown past it opens anyway; the run held under the offer (no banner, tray or \"?\"; P and a hidden page do nothing); taps and Space locked for a moment; Decline flies on with a grace and saves nothing; Try's card cannot be left until answered; right pays 8 + 2 × level and saves the card as reviewed; wrong takes 5 and saves it as missed, holding Fly on; neither counts in the run's tally; round 2: the offer its own square card (sentence above the buttons, no tally), the ring and a fresh Space on Try it, a held Space nothing (AUD-068); the bubble's pop and no book sound on the offer" },
   { name: 'phaser-fallback', needs: [], about: "Phaser's fallback (plan 35, 1.2): the page reloaded with the CDN blocked, then stalled, boots from assets/vendor/ (the stall after the 6 s wait); with both copies blocked the splash reads Couldn't load. Tap to retry, and the tap reloads; without src/splash.js too, the bare ↻; then back on the CDN" },
@@ -6909,10 +6909,10 @@ export async function run(url = DEFAULT_URL, { only = null, date = null } = {}) 
       const dc = (await lastRow())?.row?.data;
       ok(flewC && dc && dc.flaps_pressed >= 3 && dc.flaps_trusted === 0 && dc.flaps_fresh === 0 && dc.press_touch >= 3, `a forged pointer event counts as a press but never a real one (${dc ? flapsOf(dc) : 'no summary'})`);
 
-      // 4. A split-screen race through Chrome's input (plan 39, 2.8): each half keeps a race summary and
-      // every press counts in the half it belongs to (Space and W are player 1's, ↑ and Enter player 2's,
-      // a click the half it lands on); at the final line each slot carries its run, at the slot's score
-      // and level, off the toilet.
+      // 4. A split-screen race through Chrome's input: every press flaps the half it belongs to (Space and
+      // W are player 1's, ↑ and Enter player 2's, a click the half it lands on), counted on each half's
+      // flap. Since plan 61 a race half keeps no run summary (plan 39's 2.8 kept one to back its 🏆 post):
+      // at the final line each slot ends at its score and level with no run, and no race row is queued.
       {
         const VS = `__flappy.scene.getScene('Versus')`;
         const P2 = `__flappy.scene.getScene('PlayB')`;
@@ -6937,6 +6937,8 @@ export async function run(url = DEFAULT_URL, { only = null, date = null } = {}) 
           racing = await evaluate(`${VS}.match.status === 'playing' && ${P}.state === 'playing' && ${P2}.state === 'playing'`);
         }
         await evaluate(`[${P}, ${P2}].forEach((p) => { p.poop.body.setAllowGravity(false); p.poop.setVelocity(0, 0); p.poop.y = 640; p.graceLeftMs = 1e9; }), true`);
+        // Count each half's flaps from here (its own flap, wrapped on the instance; removed below).
+        await evaluate(`[${P}, ${P2}].forEach((p) => { p.__flaps = 0; const f = Object.getPrototypeOf(p).flap; p.flap = function (...a) { this.__flaps += 1; return f.apply(this, a); }; }), true`);
         const total = await evaluate('__flappy.scale.width');
         await key(' ', 'Space', 32);
         await key('w', 'KeyW', 87);
@@ -6951,18 +6953,13 @@ export async function run(url = DEFAULT_URL, { only = null, date = null } = {}) 
         for (let i = 0; i < 40 && !(await evaluate(`${VS}.match.slots[0].ended`)); i += 1) await sleep(100);
         await finishAt(P2, 30);
         for (let i = 0; i < 40 && (await evaluate(`${VS}.match.status`)) !== 'over'; i += 1) await sleep(100);
-        const got = await evaluate(`JSON.stringify(${VS}.match.slots.map((s) => ({ score: s.score, level: s.level, run: s.run ? { mode: s.run.mode, score: s.run.score, level: s.run.level, toilet: s.run.toilet, won: s.run.won, d: s.run.data } : null })))`).then(JSON.parse);
-        const [h1, h2] = got;
-        const shaped = got.every((s) => s.run && s.run.mode === 'race' && s.run.score === s.score && s.run.level === s.level && s.level === want.last && s.run.toilet === false && s.run.won === true);
+        const got = await evaluate(`JSON.stringify({ slots: ${VS}.match.slots.map((s) => ({ score: s.score, level: s.level, ended: Boolean(s.ended), run: 'run' in s })), stats: [${P}.runStatsOn, ${P2}.runStatsOn], raceRows: ${P}.runQueue.load().filter((q) => q.row.mode === 'race').length, flaps: [${P}.__flaps, ${P2}.__flaps] })`).then(JSON.parse);
+        await evaluate(`[${P}, ${P2}].forEach((p) => { delete p.flap; delete p.__flaps; }), true`);
+        const shaped = got.slots.every((s) => s.ended && !s.run && s.level === want.last) && got.slots[0].score >= 40 && got.slots[1].score >= 30 && got.stats.every((on) => !on) && got.raceRows === 0;
         const how = joined && racing ? '' : `; joined ${joined}, racing ${racing}, ${await evaluate(`JSON.stringify({ status: ${VS}.match?.status, devices: ${VS}.match?.slots?.map((s) => s.device), page: document.visibilityState })`)}`;
-        ok(joined && racing && shaped, `a split-screen race keeps a race summary per half, each on its slot at the slot's score and level (${got.map((s) => `${s.run?.mode} ${s.run?.score}/${s.score} L${s.run?.level}`).join(', ')}${how})`);
-        const k1 = h1.run?.d;
-        const k2 = h2.run?.d;
-        const near = (v, n) => v >= n && v <= n + 1; // Phaser now and then hands one key event over twice
-        ok(k1 && k2 && near(k1.press_key, 2) && k1.press_mouse === 1 && k1.downs === k1.press_key + 1 && near(k1.ups, 3) && near(k2.press_key, 3) && k2.press_mouse === 1 && k2.downs === k2.press_key + 1 && near(k2.ups, 4) && k1.press_touch + k1.press_pad + k2.press_touch + k2.press_pad === 0,
-          `each press counts in its own half: player 1 ${k1?.press_key} keys + ${k1?.press_mouse} click (${k1?.downs} down, ${k1?.ups} up), player 2 ${k2?.press_key} keys + ${k2?.press_mouse} click (${k2?.downs} down, ${k2?.ups} up)`);
-        ok(k1 && k2 && k1.flaps_internal === 1 && k1.flaps_pressed >= 3 && k1.flaps_trusted === k1.flaps_pressed && k1.flaps_fresh >= 2 && k2.flaps_internal === 1 && k2.flaps_pressed >= 4 && k2.flaps_trusted === k2.flaps_pressed && k2.flaps_fresh >= 3,
-          `and each half's flaps are its own real presses (player 1: ${k1 ? flapsOf(k1) : 'none'}; player 2: ${k2 ? flapsOf(k2) : 'none'})`);
+        ok(joined && racing && shaped, `a split-screen race keeps no run summary (plan 61): each slot ends at its score and level with no run, no race row queued (${got.slots.map((s) => `${s.score} L${s.level}${s.run ? ' +run' : ''}`).join(', ')}; summaries ${got.stats.join('/')}; race rows ${got.raceRows}${how})`);
+        const [f1, f2] = got.flaps;
+        ok(f1 >= 3 && f1 <= 4 && f2 >= 4 && f2 <= 5, `each half flaps from its own presses: player 1 ${f1} (Space, W, a click), player 2 ${f2} (↑ twice, Enter, a click)`); // Phaser now and then hands one key event over twice
         // 👥 off before leaving (Play restarts reading it), so the next sections start a 📚 run as before; then the boot viewport.
         await evaluate(`__flappy.registry.set('versus', false), true`);
         await leaveVersus();
@@ -7660,7 +7657,7 @@ export async function run(url = DEFAULT_URL, { only = null, date = null } = {}) 
         ok(await until(`Boolean(${OR}.result)`, 2500), 'the results panel, a beat after the end');
         // 2.5: the race reported once over (finish_match, seat order, this side's telemetry); the first answer
         // waits for the other game, the next ask is saved, and the panel's line follows.
-        ok(await until(`${OR}.result.saved.text === ${JSON.stringify('Saved to the 🏅 and 🏆 boards')}`, 6000), `the report: ${await evaluate(`JSON.stringify(__race.reports.map((r) => r[0]))`)}, the line "${await evaluate(`${OR}.result.saved.text`)}"`);
+        ok(await until(`${OR}.result.saved.text === ${JSON.stringify('Saved to the 🏅 board')}`, 6000), `the report: ${await evaluate(`JSON.stringify(__race.reports.map((r) => r[0]))`)}, the line "${await evaluate(`${OR}.result.saved.text`)}"`);
         const rep = await evaluate(`JSON.stringify({ r: __race.reports[0], slots: ${OR}.finalSlots.map((s) => [s.score, s.deaths, s.levelWins, s.finalFirst]), sentInAll: __race.counts.sent })`).then(JSON.parse);
         ok(rep.r[0] === 'finish_match' && rep.r[1].p_code === '482913' && rep.r[1].p_round === 1 && JSON.stringify(rep.r[1].p_result.slots.map((s) => [s.score, s.deaths, s.levelWins, s.finalFirst])) === JSON.stringify(rep.slots) && rep.r[1].p_result.stats.rttMs === 40 && rep.r[1].p_result.stats.sent >= 1 && rep.r[1].p_result.stats.sent <= rep.sentInAll - 3 && !('rttMinMs' in rep.r[1].p_result.stats), `finish_match as the host (its telemetry this race's own, an unmeasured RTT left out): ${JSON.stringify(rep.r[1])}`);
         await sleep(TT.retryLockoutMs + 50);
