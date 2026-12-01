@@ -501,9 +501,9 @@ grant select (name, score, toilet, level, updated_at) on public.scores to anon;
 -- below use. What they are for is said where submit_runs and hold_run are defined, further down.
 -- Run summaries (plan 30): one row per finished single-player or Daily run, as numbers (src/runStats.js
 -- makes them; never a test run or an education run). The device sends them in submit_runs before its
--- score posts. A race (plan 39, 2.4b; mode 'race') is a 🏆 run like a single one: a split-screen half
--- the device sends, or an online race's run the server writes from the agreed numbers
--- (online_count_race; session 'online-race', version 'server'). Owner-only: no role may read or write the tables, and no
+-- score posts. A race (plan 39, 2.4b; mode 'race') is kept for review and backs no 🏆 post (plan 61): an
+-- online race's run the server writes from the agreed numbers (online_count_race; session 'online-race',
+-- version 'server'), or an older client's split-screen half. Owner-only: no role may read or write the tables, and no
 -- profile or board shows them. A row is kept 90 days (received_at), except a held row and a hidden
 -- player's rows. Times: started_at and ended_at are the device's clock; clock_offset_ms is the
 -- server's clock minus the device's, measured when the batch was sent; received_at is the server's.
@@ -5459,8 +5459,8 @@ $$;
 -- invent one). Once both seats have reported, equal reports agree (the winner in raceOutcome's
 -- order: score, deaths, level wins, the final line, else a draw) and different ones dispute. An
 -- agreed race counts unless one player sat on both seats, the pair has c_pair_day counted races in
--- 24 hours, or either player has c_player_day; a counted race goes on the 🏅 and 🏆 boards
--- (online_count_race, 2.4b). A waiting device's report is taken like a paired one's (3.7, item 61:
+-- 24 hours, or either player has c_player_day; a counted race goes on the 🏅 board
+-- (online_count_race, 2.4b; since plan 61 not on 🏆). A waiting device's report is taken like a paired one's (3.7, item 61:
 -- pairing guards only what a stolen id would show of other people); each seat's trust is kept with
 -- its report (host_trusted, guest_trusted), and only a race with both paired makes two players
 -- eligible to be friends. Returns { ok: true, status, counted }. Raises 'not signed in', 'not
@@ -6587,7 +6587,7 @@ returns text
 language sql
 immutable
 as $$
-  select '5e8e3a72c08eb220'::text; -- schema stamp
+  select 'b59896c479f40a05'::text; -- schema stamp
 $$;
 revoke execute on function public.schema_version() from public, authenticated;
 grant  execute on function public.schema_version() to anon;

@@ -8,10 +8,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { freshDb, asAnon, id } from './support/postgrest.js';
+import { dropRetracted } from '../src/save.js';
 
 const REPAIR = readFileSync(new URL('../db/plan61-repair.sql', import.meta.url), 'utf8');
 
-/** Plan 61's diagnostic 0.0, first query: 🏆 rows whose current best a race set. */
+/** Plan 61's diagnostic 0.0, first query (as in the plan): 🏆 rows whose current best a race set, and repair_to, what the repair will set each to. */
 const DIAGNOSTIC = `
 with cur as (
   select s.player_id, s.name, s.score, s.level, s.updated_at from public.scores s where not s.toilet
@@ -20,11 +21,36 @@ with cur as (
   from public.score_steps st join cur on cur.player_id = st.player_id
   where not st.toilet and st.score = cur.score
   order by st.player_id, st.at desc
+), target as (
+  select cur.player_id, b.score, b.level
+  from cur
+  left join lateral (
+    select c.score, c.level
+    from (
+      select st.score, st.level, st.at, false as from_run
+      from public.score_steps st
+      where st.player_id = cur.player_id and not st.toilet
+        and (st.run_id is null or not exists (select 1 from public.run_log y
+                                              where y.player_id = st.player_id and y.run_id = st.run_id
+                                                and (y.held or y.mode = 'race')))
+      union all
+      select r.score, r.level, r.received_at, true
+      from public.run_log r
+      where r.player_id = cur.player_id and r.mode = 'single' and not r.held and not r.toilet
+    ) c
+    where c.score <= cur.score
+    order by c.score desc, c.from_run asc, c.at asc
+    limit 1
+  ) b on true
 )
-select cur.name, cur.score as board_now, cur.level, r.mode as set_by
+select cur.name, cur.score as board_now, cur.level, r.mode as set_by,
+       coalesce(t.score || ' (level ' || t.level || ')', 'removed') as repair_to,
+       ts.best_score as best_race, cur.updated_at
 from cur
 join step on step.player_id = cur.player_id
 left join public.run_log r on r.player_id = cur.player_id and r.run_id = step.run_id
+left join target t on t.player_id = cur.player_id
+left join public.tournament_stats ts on ts.player_id = cur.player_id
 where r.mode = 'race'
 order by cur.score desc`;
 
@@ -59,7 +85,7 @@ async function raceRaise(db, pid, name, score, level) {
   return runId;
 }
 
-const P = Object.fromEntries(['Alpha', 'Bravo', 'Charlie', 'Delta', 'Echo', 'Foxtrot', 'Golf', 'Hotel', 'India'].map((n) => [n, id(`P61${n}`)]));
+const P = Object.fromEntries(['Alpha', 'Bravo', 'Charlie', 'Delta', 'Echo', 'Foxtrot', 'Golf', 'Hotel', 'India', 'Juliet'].map((n) => [n, id(`P61${n}`)]));
 
 /** The board as the old code left it: one player per case. */
 async function seed(db) {
@@ -92,6 +118,10 @@ async function seed(db) {
   await single(db, P.India, 'India', 300, 4);
   await raceRaise(db, P.India, 'India', 500, 7);
   await run(db, P.India, { score: 500, level: 7 });
+  // Juliet: two race raises, 400 at level 5 then 500 at level 7, over a real 300 (stage review, 1 Dec).
+  await single(db, P.Juliet, 'Juliet', 300, 4);
+  await raceRaise(db, P.Juliet, 'Juliet', 400, 5);
+  await raceRaise(db, P.Juliet, 'Juliet', 500, 7);
 }
 
 const rowOf = (db, pid, toilet = false) =>
@@ -119,8 +149,9 @@ test('the repair puts each race-raised 🏆 row back to the best singleplayer sc
   const db = await freshDb();
   await seed(db);
   const before = await snapshot(db);
-  assert.deepEqual((await db.query(DIAGNOSTIC)).rows.map((r) => r.name).sort(),
-    ['Alpha', 'Bravo', 'Delta', 'Echo', 'Foxtrot', 'India'], 'the diagnostic finds the seeded race bests');
+  const listed = (await db.query(DIAGNOSTIC)).rows;
+  assert.deepEqual(listed.map((r) => r.name).sort(),
+    ['Alpha', 'Bravo', 'Delta', 'Echo', 'Foxtrot', 'India', 'Juliet'], 'the diagnostic finds the seeded race bests');
 
   await db.exec(REPAIR);
 
@@ -134,6 +165,12 @@ test('the repair puts each race-raised 🏆 row back to the best singleplayer sc
   assert.deepEqual(await rowOf(db, P.Foxtrot), { score: 300, level: 4 }, 'Foxtrot: a level-5 race best goes too');
   assert.deepEqual(await rowOf(db, P.Golf), { score: 300, level: 4 });
   assert.deepEqual(await rowOf(db, P.India), { score: 500, level: 7 }, 'India: a single run of the same score and level keeps it');
+  assert.deepEqual(await rowOf(db, P.Juliet), { score: 300, level: 4 }, 'Juliet: past both race raises');
+  // The diagnostic's repair_to said each row's outcome before the paste.
+  for (const r of listed) {
+    const now = await rowOf(db, P[r.name]);
+    assert.equal(r.repair_to, now ? `${now.score} (level ${now.level})` : 'removed', `${r.name}: repair_to`);
+  }
 
   const echoStep = (await db.query('select score, level, run_id from public.score_steps where player_id = $1 and score = 400', [P.Echo])).rows;
   assert.equal(echoStep.length, 1, 'the best from a run gets its step, so hold_run can fall back to it');
@@ -151,9 +188,15 @@ test('the repair puts each race-raised 🏆 row back to the best singleplayer sc
     { player_id: P.Echo, toilet: false, score: 500, level: 7 },
     { player_id: P.Foxtrot, toilet: false, score: 420, level: 5 },
     { player_id: P.Golf, toilet: false, score: 500, level: 7 },
+    { player_id: P.Juliet, toilet: false, score: 400, level: 5 },
+    { player_id: P.Juliet, toilet: false, score: 500, level: 7 },
   ].sort((a, b) => (a.player_id < b.player_id ? -1 : a.player_id > b.player_id ? 1 : a.score - b.score)), 'none for Charlie, Hotel or India (a single run backs India\'s 500)');
   assert.deepEqual((await db.query('select player_id from plan61.scores_before order by player_id')).rows.map((r) => r.player_id),
-    [P.Alpha, P.Bravo, P.Delta, P.Echo, P.Foxtrot, P.India].sort(), 'each affected row kept whole');
+    [P.Alpha, P.Bravo, P.Delta, P.Echo, P.Foxtrot, P.India, P.Juliet].sort(), 'each affected row kept whole');
+  // Juliet's device pulled both race bests; own_retractions names both, so it keeps only the real 300.
+  const julietOwn = (await asAnon(db, 'select public.own_retractions($1) as r', [P.Juliet])).rows[0].r;
+  const device = dropRetracted({ id: P.Juliet, name: 'Juliet', top: [{ score: 500, level: 7 }, { score: 400, level: 5 }, { score: 300, level: 4 }] }, julietOwn);
+  assert.deepEqual(device.top.map((e) => [e.score, e.level]), [[300, 4]], 'no earlier race best is left as the device\'s best');
   assert.deepEqual((await db.query(DIAGNOSTIC)).rows, [], 'the diagnostic finds nothing after the repair');
 
   // The untouched rows are exactly as they were.

@@ -2,7 +2,7 @@
 --
 -- From 0.28.0 (24 Nov) to 0.39.1 every race score (split-screen and online) also posted to the 🏆
 -- board, so a revive-inflated race score became some players' singleplayer best. db/schema.sql (plan
--- 61, stamp 5e8e3a72c08eb220 or later) stops any race score raising a 🏆 row; this file puts back the
+-- 61, stamp b59896c479f40a05 or later) stops any race score raising a 🏆 row; this file puts back the
 -- rows a race had already raised. It is not part of db/schema.sql: the stamp, `npm run schema:check`
 -- and the upgrade test never run it.
 --
@@ -30,7 +30,10 @@
 --      showing it to its owner. Moved rather than marked released: released_at means "went onto the
 --      board through release_run", so setting it would make that history lie, and a note column would
 --      widen a live table for a one-off. Nothing is deleted that is not kept.
---   4. Writes each removed race best (step 1's score and level) and each moved held post into
+--   4. Writes each removed race best (step 1's score and level), every other race-backed score_steps
+--      row of those players (a player raised by two races, 400 then 500 over a real 300, had both pulled
+--      onto their devices: retracting only 500 would leave 400 as that device's best, posted and ignored,
+--      so a real 350 would never post; stage review, 1 Dec), and each moved held post into
 --      public.score_retractions, except where an unheld single run of that score and level exists
 --      (then it is a real run too). The new client drops a matching score from the player's own saves
 --      (own_retractions), and board_post refuses a post equal to one (a stale device, or a race whose
@@ -215,12 +218,18 @@ begin
   select m.id, m.player_id, m.board, m.toilet, m.day, m.name, m.score, m.level, m.pipes, m.run_id, m.posted_at, m.released_at, v_now
   from moved m;
 
-  -- 4. The retractions: each removed race best and each moved held post, unless a single run backs it.
+  -- 4. The retractions: each removed race best, every race-backed step of those players, and each
+  -- moved held post, unless a single run backs it.
   with ins as (
     insert into public.score_retractions (player_id, toilet, score, level, at)
     select distinct x.player_id, x.toilet, x.score, x.level, v_now
     from (
       select a.player_id, a.toilet, a.score, a.level from plan61_affected a
+      union
+      select st.player_id, st.toilet, st.score, st.level
+      from public.score_steps st
+      join plan61_affected a on a.player_id = st.player_id and a.toilet = st.toilet
+      where exists (select 1 from public.run_log r where r.player_id = st.player_id and r.run_id = st.run_id and r.mode = 'race')
       union
       select h.player_id, h.toilet, h.score, h.level from plan61.held_before h
     ) x

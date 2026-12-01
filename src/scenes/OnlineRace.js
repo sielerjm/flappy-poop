@@ -50,7 +50,7 @@ const GREY = '#c9b8dc';
  * ready screen, whose 🌐 window says the race runs in another window.
  * 2.5: once the race is over both devices report it (finish_match through createRaceReporter, from
  * the numbers the outcome came from, in seat order); the results panel's line says whether it was
- * saved to the 🏅 and 🏆 boards, and if not, why. A race left mid-way is never reported.
+ * saved to the 🏅 board (plan 61: not 🏆), and if not, why. A race left mid-way is never reported.
  * Started by the tournament panel once the room is 'playing' with { net, lobby, plan, store }. 1.8
  * adds the results panel (Rematch | Leave); Tier 2 a peer leaving and the shared pause.
  */
