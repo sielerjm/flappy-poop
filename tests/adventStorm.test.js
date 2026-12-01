@@ -9,7 +9,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { TUNING as T } from '../src/config.js';
-import { createCourse, createRng, stormStartsHere, stormPhase, stormCovers, stormWind, fartWind, swirlCentres, stormFlapMul, stormScrollMul, levelSpeed, gapBobY, pipeMoveParams, runStorms, levelEnd, levelFor, withLevelPipes } from '../src/logic.js';
+import { createCourse, createRng, stormStartsHere, stormPhase, stormCovers, stormWind, fartWind, swirlCentres, stormFlapMul, stormScrollMul, levelSpeed, gapBobY, pipeMoveParams, runStorms, levelEnd, levelFor, withLevelPipes, levelDiff } from '../src/logic.js';
 import { makeFlakes, stepFlakes, streakShape } from '../src/ui/snowfall.js';
 import { absorb, playScene } from './support/scenes.js';
 
@@ -344,7 +344,7 @@ test('Play.tickAir: no storm during a fart (finding 27); the fart blows the snow
 
 test('Play: a flap in a storm is stormFlap as strong; calmAir puts everything back', () => {
   let vy = null;
-  const s = playScene({ state: 'playing', time: { now: 10 }, flapLockedUntil: 0, effects: { powerActive: () => false }, poop: { setVelocityY: (v) => (vy = v) }, match: null, stormFlap: S.flapMul });
+  const s = playScene({ state: 'playing', time: { now: 10 }, flapLockedUntil: 0, effects: { powerActive: () => false }, poop: { setVelocityY: (v) => (vy = v) }, match: null, stormFlap: S.flapMul, diff: levelDiff(3, T) });
   s.doFlap({ internal: true });
   assert.equal(vy, T.flapVelocity * S.flapMul);
   const { s: c, calls, banner } = airScene({ passed: 19 });

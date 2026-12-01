@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { playScene, absorb, fakeStorage, registry, toggleStub } from './support/scenes.js';
 import { LEADERBOARD, LEVELS, TUNING as T } from '../src/config.js';
 import { levelBannerText } from '../src/i18n.js';
-import { createSettingsStore } from '../src/logic.js';
+import { createSettingsStore, levelDiff } from '../src/logic.js';
 import { CARDS } from '../src/questions.js';
 import { newTally, createEduStore, schedule, tallyAnswer, localDayKey, buriedIdsOn, breakDeckOf } from '../src/education.js';
 import { eduRunFacts } from '../src/achievements.js';
@@ -16,6 +16,7 @@ import { createEduShareStore } from '../src/leaderboard.js';
 function half({ match = null, educationOn = false, eduAvailable = true, versusOn = false, storage = fakeStorage(), reg = registry() } = {}) {
   const s = playScene({
     match, player: 1, tune: T, registry: reg, locale: 'en', toilet: false, dailyNext: null, save: {},
+    diff: levelDiff(1, T), // the run's numbers, as create() sets them (plan 33, 1.1)
     settings: createSettingsStore(storage, T.settingsKey),
     educationOn, eduAvailable, versusOn,
     bob: absorb(), scoreText: absorb(), toiletHud: absorb(), poop: absorb(), levelBar: absorb(), dailyHud: absorb(), bgColor: absorb(), course: absorb(),

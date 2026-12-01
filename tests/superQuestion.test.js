@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { playScene, quizScene, absorb, fakeStorage } from './support/scenes.js';
 import { GAME_HEIGHT, TUNING as T } from '../src/config.js';
-import { createCourse, superQReward, superQPenalty, floatY, levelEnd } from '../src/logic.js';
+import { createCourse, superQReward, superQPenalty, floatY, levelEnd, levelDiff } from '../src/logic.js';
 import { CARDS } from '../src/questions.js';
 import { createEduStore, newTally, schedule } from '../src/education.js';
 import { t } from '../src/i18n.js';
@@ -73,6 +73,7 @@ function eduPlay(fields = {}) {
     openQuiz: (mode) => calls.push(['openQuiz', mode]), takeCoins: (n) => ((coins += n), calls.push(['takeCoins', n])), refreshCoinHud() {}, refreshEduDue() {},
     isTestMode: () => false, researchJoined: () => true, recordAnswerEvent: () => calls.push('research'),
     graceLeftMs: 0,
+    diff: levelDiff(4, T), // the run's numbers, as create() sets them (plan 33, 1.1)
     playSample() {}, // the bubble's pop (plan 34, round 2)
     ...fields,
   });

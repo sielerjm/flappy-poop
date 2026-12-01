@@ -515,6 +515,15 @@ export function levelSpeed(level, t) {
 }
 
 /**
+ * A run's numbers for a level, the one object Play reads them from (this.diff; plan 33, 1.1): scroll speed,
+ * gap, spacing to the next pair, and gravity and flap multipliers (1 on every level). A 💪 trial replaces it
+ * pair by pair (src/trials.js), so nothing else in Play reads levelSpeed, levelGap or pipeSpacing.
+ */
+export function levelDiff(level, t) {
+  return { pipeSpeed: levelSpeed(level, t), gapHeight: levelGap(level, t), spacing: pipeSpacing(level, t), gravityMul: 1, flapMul: 1 };
+}
+
+/**
  * Background colour for a level: the colours cycle, so level 7 wears colour 1
  * again; whiteBlend (0–1) mixes that much white in to soften the palette.
  */

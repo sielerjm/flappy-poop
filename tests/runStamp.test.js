@@ -10,6 +10,8 @@ import { readFileSync } from 'node:fs';
 import { playScene, fakeStorage } from './support/scenes.js';
 import { createRunStats } from '../src/runStats.js';
 import { createRunQueue } from '../src/leaderboard.js';
+import { TUNING as T } from '../src/config.js';
+import { levelDiff } from '../src/logic.js';
 
 const { pressFacts } = await import('../src/scenes/Play.js');
 const PLAY = readFileSync(new URL('../src/scenes/Play.js', import.meta.url), 'utf8');
@@ -41,6 +43,7 @@ function flying(over = {}) {
     time: { now: 1000 },
     flapLockedUntil: 0,
     effects: { powerActive: () => false },
+    diff: levelDiff(3, T), // the run's numbers, as create() sets them (plan 33, 1.1)
     poop: { x: 200, y: 600, setVelocityY() {} },
     pipes: { getChildren: () => [pipe, { active: true, originY: 1, x: 500, y: 300 }, { active: true, originY: 0, x: 900, y: 100 }] },
     runStats: stats,

@@ -18,8 +18,7 @@ import {
   HANDS,
   poopFrame,
   pipeClearance,
-  levelSpeed,
-  levelGap,
+  levelDiff,
   levelEnd,
   isFinalLevel,
   levelProgress,
@@ -86,7 +85,6 @@ import {
   readyLayout,
   readyHit,
   scaledCircleBody,
-  pipeSpacing,
   beanSpawnX,
   beanBounds,
   beanY,
@@ -371,7 +369,7 @@ export class Play extends Phaser.Scene {
     this.mysteryPair = null; // picked in start(): the pair the guaranteed first box (early level 3) rides after
     this.collected = { fiber: 0, probiotic: 0, postbiotic: 0, bacteria: 0, bean: 0, mystery: 0, coin: 0 }; // this run's pickups, for the game-over summary (a box's reward also counts as its own kind)
     this.advent = null; // a December Daily run's Advent piece (rollAdvent), else null
-    this.diff = { pipeSpeed: levelSpeed(1, T), gapHeight: levelGap(1, T) };
+    this.diff = levelDiff(1, T); // speed, gap, spacing, gravity and flap multipliers (plan 33, 1.1)
     // Finish line + break: the line spawns in the slot after a level's last pair
     // and nothing follows it; crossing it pauses the run (levelBreak) until a tap.
     // A fart never carries the poop past the line: it is cut there.
@@ -1066,7 +1064,7 @@ export class Play extends Phaser.Scene {
     this.scoreText.setVisible(true);
     this.toiletHud.setVisible(this.toilet);
     this.poop.body.setAllowGravity(true);
-    this.poop.body.setGravityY(T.gravity);
+    this.poop.body.setGravityY(T.gravity * this.diff.gravityMul);
     // A test run may start on a later level (testRunStart: the pairs before it passed, a par score);
     // a normal run is testRunStart(1): level 1, nothing passed, score 0.
     // A daily run starts at the day's level with a score of 0 (dailyRunStart) and never leaves it.
@@ -3211,7 +3209,7 @@ export class Play extends Phaser.Scene {
     this.resumeEffects();
     this.bob.resume();
     this.syncChrome();
-    if (!this.effects.powerActive()) this.poop.setVelocityY(resumeFlapVelocity(T));
+    if (!this.effects.powerActive()) this.poop.setVelocityY(resumeFlapVelocity(T) * this.diff.flapMul);
     this.graceLeftMs = Math.max(this.graceLeftMs ?? 0, T.beans.graceMs);
     this.refreshEduDue?.();
   }
@@ -3818,7 +3816,7 @@ export class Play extends Phaser.Scene {
     // No lockout, and no fart (it carries the poop through the middle).
     const applied = !(this.time.now < this.flapLockedUntil) && !this.effects.powerActive();
     if (applied) {
-      this.poop.setVelocityY(T.flapVelocity * (this.stormFlap ?? 1)); // a little weaker in a December storm (plan 17, 2.7)
+      this.poop.setVelocityY(T.flapVelocity * this.diff.flapMul * (this.stormFlap ?? 1)); // a little weaker in a December storm (plan 17, 2.7)
       sfx.flap();
       if (this.match) this.flapCount = (this.flapCount ?? 0) + 1; // the online race sends each one (raceSnapshot)
     }
@@ -4194,7 +4192,7 @@ export class Play extends Phaser.Scene {
     // into the pipe below nor flies into the one above. Not during a fart (fartFloat owns y).
     // Do not set flapLockedUntil: chrome already maps that tap to resume, not flap; a lockout
     // delays the next flap.
-    if (!this.effects.powerActive()) this.poop.setVelocityY(resumeFlapVelocity(T));
+    if (!this.effects.powerActive()) this.poop.setVelocityY(resumeFlapVelocity(T) * this.diff.flapMul);
     sfx.flap();
   }
 
@@ -4243,7 +4241,7 @@ export class Play extends Phaser.Scene {
       return;
     }
     const edge = this.fieldW + T.pipeWidth;
-    const { xs } = prefillPairs(this.fieldW, this.poopX, pipeSpacing(this.level, T), T, FIELD);
+    const { xs } = prefillPairs(this.fieldW, this.poopX, this.diff.spacing, T, FIELD);
     const before = new Set(this.worldObjects());
     let last = edge;
     for (const x of xs) {
@@ -4289,7 +4287,7 @@ export class Play extends Phaser.Scene {
       this.distance = courseDistance(levelEnd(this.level, this.tune), line.x + T.pipeWidth - T.levels.finishWidthPx / 2, this.poopX, this.tune);
       return;
     }
-    const nextX = this.fieldW + T.pipeWidth + pipeSpacing(this.level, T) - this.distanceSinceSpawn;
+    const nextX = this.fieldW + T.pipeWidth + this.diff.spacing - this.distanceSinceSpawn;
     this.distance = courseDistance(this.pipesSpawned, nextX, this.poopX, this.tune);
   }
 
@@ -4443,7 +4441,7 @@ export class Play extends Phaser.Scene {
       this.beanSpawned = true;
       const phase = this.course.phase(n, 'bean');
       const y = still ? stillY() : beanY(0, phase, this.beanBounds, T);
-      const bean = this.beans.create(beanSpawnX(this.fieldW, T.pipeWidth, pipeSpacing(this.level, T)) - shift, y, this.itemTexture('bean'));
+      const bean = this.beans.create(beanSpawnX(this.fieldW, T.pipeWidth, this.diff.spacing) - shift, y, this.itemTexture('bean'));
       bean.setDepth(8);
       bean.setScale(T.spriteDisplayScale);
       const beanBody = scaledCircleBody(bean.frame.width, T.spriteDisplayScale, T.beans.beanRadius);
@@ -4464,7 +4462,7 @@ export class Play extends Phaser.Scene {
     const phase = this.course.phase(this.pipesSpawned, 'band');
     const period = kind === 'mystery' ? T.mystery.periodMs : T.items.fiberPeriodMs;
     const y = stillY ?? bobY(0, phase, this.beanBounds, period);
-    const item = this.items.create(beanSpawnX(this.fieldW, T.pipeWidth, pipeSpacing(this.level, T)) - shift, y, this.itemTexture(kind));
+    const item = this.items.create(beanSpawnX(this.fieldW, T.pipeWidth, this.diff.spacing) - shift, y, this.itemTexture(kind));
     item.setDepth(8);
     this.finishItem(item, kind);
     if (stillY == null) {
@@ -4544,7 +4542,7 @@ export class Play extends Phaser.Scene {
 
   /** The challenge bubble on its pair's band slot, at `y` (the shared height of the gaps either side), floating gently (update: 'float'). */
   spawnSuperQ(y, shift = 0) {
-    const item = this.items.create(beanSpawnX(this.fieldW, T.pipeWidth, pipeSpacing(this.level, T)) - shift, y, 'question');
+    const item = this.items.create(beanSpawnX(this.fieldW, T.pipeWidth, this.diff.spacing) - shift, y, 'question');
     item.setDepth(8);
     this.finishItem(item, 'question');
     // Its phase from the pair number, not the course: no roll moves for it.
@@ -4604,9 +4602,9 @@ export class Play extends Phaser.Scene {
     }
   }
 
-  /** Speed for the current level (the gap never changes); pushes it onto everything scrolling. */
+  /** The current level's numbers (levelDiff: speed, gap, spacing, multipliers of 1); pushes the speed onto everything scrolling. */
   applyLevel() {
-    this.diff = { pipeSpeed: levelSpeed(this.level, T), gapHeight: levelGap(this.level, T) };
+    this.diff = levelDiff(this.level, T);
     this.applyScroll();
   }
 
@@ -5099,7 +5097,7 @@ export class Play extends Phaser.Scene {
     this.runFarts = (this.runFarts ?? 0) + 1;
     if (this.effects.powerIsSuper()) this.runSuperFarts = (this.runSuperFarts ?? 0) + 1;
     this.fartDurationMs = durationMs;
-    this.fartPeak = fartPeakMul(durationMs, this.effects.powerPipeCount(), pipeSpacing(this.level, T), this.diff.pipeSpeed); // 5 pipes, or 20 for a super fart, at this level's speed and spacing
+    this.fartPeak = fartPeakMul(durationMs, this.effects.powerPipeCount(), this.diff.spacing, this.diff.pipeSpeed); // 5 pipes, or 20 for a super fart, at this level's speed and spacing
     if (snd) {
       this.fartSound = snd;
       snd.once('complete', () => {
@@ -7149,7 +7147,7 @@ export class Play extends Phaser.Scene {
       if (this.graceLeftMs > 0) this.graceLeftMs = Math.max(0, this.graceLeftMs - delta);
       this.distance += this.scrollSpeed() * dt;
       if (this.runStatsOn) this.statCall('frame', delta, this.scrollSpeed() * dt);
-      const spacing = pipeSpacing(this.level, T);
+      const spacing = this.diff.spacing;
       if (this.spawnHeldByFart()) {
         this.distanceSinceSpawn = 0;
       } else {
