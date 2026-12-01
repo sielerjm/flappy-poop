@@ -343,3 +343,31 @@ test('the panels that are not education panels are laid out as before', () => {
   assert.deepEqual(overBandLayout(cx, cy, T), overBandLayout(cx, cy, T, { tall: false }));
   assert.equal(overBandLayout(cx, cy, T).bottom, cy + o.band.bottom);
 });
+
+// ---- 💪 Trials on Over (plan 33, 2.3c; Preview A, sheet A7)
+
+test('overCellsLayout for a trial: nothing to pick up, so only ‼️ and 😢 a row under the score, then pipes beside the place cell', () => {
+  const cells = overCellsLayout(cx, cy, T, { daily: true, trial: true });
+  assert.deepEqual(cells.map((c) => c.id), ['falls', 'closeCalls', 'pipes']);
+  assert.equal(cells[0].y, cy + T.over.cellRowsY[1]);
+  assert.equal(cells[2].y, cy + T.over.rankBox.dy, 'pipes on the rank cell\'s row (the place sits in rankBox)');
+});
+
+test('Over after a trial: Retry starts the same trial (playAgain "trial:<id>"), 💪 Trials goes home with the overlay ("trials"); a Daily and a plain run as before', async () => {
+  const { overAgainKind } = await import('../src/logic.js');
+  assert.equal(overAgainKind({ trial: { id: 'squeeze' } }), 'trial:squeeze');
+  assert.equal(overAgainKind({ trial: null, freeDaily: true }), 'daily');
+  assert.equal(overAgainKind({}), true);
+  assert.equal(overAgainKind({ trials: true, trial: { id: 'squeeze' } }), 'trials', 'the 💪 Trials button');
+});
+
+test('Over\'s trial line: the best (or New best!) and the ✓ (new or held); none for practice or a run with no pipe; the place cell "🥈 #2"', async () => {
+  const { trialOverLine, trialPlaceCell } = await import('../src/i18n.js');
+  assert.deepEqual(trialOverLine('en', { best: 31, newBest: true, cleared: true, newCleared: true }), { text: 'New best!  ·  ✓ Cleared for the first time!', gold: true });
+  assert.deepEqual(trialOverLine('en', { best: 41, newBest: false, cleared: true, newCleared: false }), { text: 'Best: 41  ·  ✓ Cleared', gold: false });
+  assert.deepEqual(trialOverLine('en', { best: 12, newBest: false, cleared: false, newCleared: false }), { text: 'Best: 12', gold: false });
+  assert.equal(trialOverLine('en', { best: 12 }, { test: true }), null, 'practice: the test note instead');
+  assert.equal(trialOverLine('en', { best: 0 }, { notCounted: true }), null, 'no pipe: the not-counted note instead');
+  assert.equal(trialOverLine('zh-Hans', { best: 31, newBest: true, cleared: true, newCleared: true }).text, '新的最佳！  ·  首次通过 ✓！');
+  assert.deepEqual([1, 2, 3, 12, null].map(trialPlaceCell), ['\u{1F947} #1', '\u{1F948} #2', '\u{1F949} #3', '#12', '']);
+});

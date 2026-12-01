@@ -1,7 +1,7 @@
 import '../phaserReady.js'; // first: Phaser exists before this module runs (plan 35, 1.2)
 import { GAME_HEIGHT, FIELD, TUNING as T, SHARE, LEVEL_COLORS, LEVELS } from '../config.js';
-import { canRestart, chromeIntent, trayLayout, trayHit, overButtonsLayout, overCellsLayout, overBandLayout, overEduLines, overHit, shareCardLayout, levelColor, uiColumn, msUntilUtcMidnight, countdownText, fitScale, dailyGlyphNow } from '../logic.js';
-import { t, levelLabel, shareCardFooter, dailyDayText, dailyRankText, badgeTitle, tallyLines, adventFoundText, adventLineText } from '../i18n.js';
+import { canRestart, chromeIntent, trayLayout, trayHit, overAgainKind, overButtonsLayout, overCellsLayout, overBandLayout, overEduLines, overHit, shareCardLayout, levelColor, uiColumn, msUntilUtcMidnight, countdownText, fitScale, dailyGlyphNow } from '../logic.js';
+import { t, levelLabel, shareCardFooter, dailyDayText, dailyRankText, badgeTitle, tallyLines, adventFoundText, adventLineText, trialOverLine, trialPlaceCell } from '../i18n.js';
 import { achievementById, EDU_ACHIEVEMENTS } from '../achievements.js';
 import { EDUCATION_EMOJI } from '../education.js';
 import { fetchDailyBoard, dailyEntryId } from '../leaderboard.js';
@@ -59,6 +59,10 @@ export class Over extends Phaser.Scene {
     // its coin cell holds the day's rank, and the countdown to the next day takes the test note's slot.
     this.daily = data?.daily?.day ? data.daily : null;
     const daily = this.daily;
+    // A 💪 trial (plan 33, 2.3c; Preview A, sheet A7): { id, n, best, newBest, cleared, newCleared, place }. Its name heads
+    // the panel; Retry | 💪 Trials | Home (no Share in v1); ‼️ 😢 and pipes, its place in the rank cell; its best and ✓.
+    this.trial = data?.trial?.id ? data.trial : null;
+    const trial = this.trial;
     const linked = Boolean(daily && !daily.practice);
     // A run that crossed no pipe is not counted (Play.endRun, plan 47): a quiet note says so. A Daily
     // Dump's day is then still open (calls D and H, Michael's pick at Preview A): Play again starts
@@ -83,7 +87,7 @@ export class Over extends Phaser.Scene {
     const cx = W / 2;
     // A normal or test run offers Play again under Share | Home: the panel sits over.againLiftPx higher
     // and grows downward, so its bottom stays clear of the ⏸ button above the cog.
-    const again = !this.daily || freeDaily || replayDaily;
+    const again = !this.daily || freeDaily || replayDaily || Boolean(trial);
     const cy = GAME_HEIGHT / 2 - (again ? T.over.againLiftPx : 0);
     // The top of the input stack: Phaser's top-only input stops at the first scene with an interactive
     // object under the pointer, and this panel's taps are scene-level events. Without this zone every
@@ -92,9 +96,10 @@ export class Over extends Phaser.Scene {
     const grow = again ? T.over.againPanelGrowPx : 0;
     const panel = this.add.rectangle(cx, cy + grow / 2, T.over.panelWidth, 720 + grow, 0x1a0b14, 0.85).setStrokeStyle(8, 0xe85e96);
     const style = { fontFamily: 'sans-serif', fontStyle: 'bold', color: '#ffffff', align: 'center' };
-    const headline = daily ? t(locale, 'dailyOverTitle').replace('{day}', dailyDayText(locale, daily.day)) : t(locale, won ? 'runWon' : 'gameOver');
-    const scoreLine = `${t(locale, 'scoreLabel')}  ${formatScore({ score, toilet })}  ·  ${daily ? `${dailyGlyphNow(this.registry, T)} ` : ''}${levelLabel(locale, level)}`;
-    this.add.text(cx, cy - 270, headline, { ...style, fontSize: daily ? '48px' : won ? '48px' : '64px', color: won ? '#ffd700' : '#f8a0c8' }).setOrigin(0.5);
+    const headline = trial ? `\u{1F4AA} ${trial.n} \u00B7 ${t(locale, `trialName_${trial.id}`)}` : daily ? t(locale, 'dailyOverTitle').replace('{day}', dailyDayText(locale, daily.day)) : t(locale, won ? 'runWon' : 'gameOver');
+    const scoreLine = trial ? `${t(locale, 'scoreLabel')}  ${pipes}` : `${t(locale, 'scoreLabel')}  ${formatScore({ score, toilet })}  ·  ${daily ? `${dailyGlyphNow(this.registry, T)} ` : ''}${levelLabel(locale, level)}`;
+    const head = this.add.text(cx, cy - 270, headline, { ...style, fontSize: daily || trial ? '48px' : won ? '48px' : '64px', color: won ? '#ffd700' : '#f8a0c8' }).setOrigin(0.5);
+    head.setScale(fitScale(head.width, T.over.panelWidth - 60, 0)); // "💪 1 · High Road, Low Road" stays inside the panel
     // A Daily Dump's score is pink: it is the link to the 🌞 board (overHit 'score').
     this.add.text(cx, cy + T.over.scoreOffsetY, scoreLine, { ...style, fontSize: '48px', color: linked ? '#f8a0c8' : '#ffffff' }).setOrigin(0.5);
     // Share | Home on one row (overButtonsLayout); a test run gets Home alone, centred,
@@ -111,9 +116,9 @@ export class Over extends Phaser.Scene {
     // their own list (EDU_ACHIEVEMENTS, plan 22). The line itself is drawn in the band below.
     const badges = testRun ? [] : (Array.isArray(data?.badges) ? data.badges : []).map((id) => achievementById(id) ?? achievementById(id, EDU_ACHIEVEMENTS)).filter(Boolean);
     const eduLines = education ? overEduLines(T, { badge: badges.length > 0, won }) : null;
-    this.cells = overCellsLayout(cx, cy, T, { daily: Boolean(daily), education: Boolean(education), badge: badges.length > 0, won });
+    this.cells = overCellsLayout(cx, cy, T, { daily: Boolean(daily || trial), trial: Boolean(trial), education: Boolean(education), badge: badges.length > 0, won });
     this.bonus = Boolean(education && won);
-    this.buttons = { ...overButtonsLayout(cx, cy, T, education ? { pair: true, bonus: this.bonus } : { share: !testRun, score: linked, again }), cells: this.cells };
+    this.buttons = { ...overButtonsLayout(cx, cy, T, education ? { pair: true, bonus: this.bonus } : { share: !testRun || Boolean(trial), score: linked, again }), cells: this.cells };
     const home = this.buttons.home;
     // The suggested next step glows (the ready screen's prompt halo): Play again when offered, else
     // Home. Beside Home (an education panel's pair) the glow is shorter, so it never reaches Home;
@@ -123,9 +128,11 @@ export class Over extends Phaser.Scene {
     this.homeHalo = createRectGlow(this, lead.x, lead.y, { key: pair ? 'over-pair-halo' : 'over-home-halo', width: lead.width, height: lead.height, radius: T.readyButtonRadius, pad: pair ? T.over.pairGlowPx : T.readyPromptGlowPx }).setAlpha(0);
     this.homeButton = createButton(this, home, t(locale, 'tapToHome'), { ...style, fontSize: '40px' }, { depth: 1 }).setAlpha(0);
     // Share stays hidden until its image exists (makeShareCard), so a tap on it always has a file to send.
-    this.shareButton = this.buttons.share ? createButton(this, this.buttons.share, t(locale, 'shareButton'), { ...style, fontSize: '40px' }, { depth: 1 }).setAlpha(0).setVisible(false) : null;
+    // After a trial the left box holds 💪 Trials (Share's box: a trial has no Share in v1), practice included.
+    this.trialsButton = trial && this.buttons.share ? createButton(this, this.buttons.share, t(locale, 'trialsButton'), { ...style, fontSize: '40px' }, { depth: 1 }).setAlpha(0) : null;
+    this.shareButton = this.buttons.share && !trial ? createButton(this, this.buttons.share, t(locale, 'shareButton'), { ...style, fontSize: '40px' }, { depth: 1 }).setAlpha(0).setVisible(false) : null;
     this.bonusButton = this.buttons.bonus ? createButton(this, this.buttons.bonus, `${EDUCATION_EMOJI} ${t(locale, 'quizPill')}`, { ...style, fontSize: '40px', color: '#f8a0c8' }, { depth: 1 }).setAlpha(0) : null;
-    this.againButton = this.buttons.again ? createButton(this, this.buttons.again, t(locale, 'playAgain'), { ...style, fontSize: '40px' }, { depth: 1 }).setAlpha(0) : null;
+    this.againButton = this.buttons.again ? createButton(this, this.buttons.again, t(locale, trial ? 'trialRetry' : 'playAgain'), { ...style, fontSize: '40px' }, { depth: 1 }).setAlpha(0) : null;
     this.buttonFade = { a: 0 };
     this.tweens.add({
       targets: this.buttonFade,
@@ -137,6 +144,7 @@ export class Over extends Phaser.Scene {
         this.shareButton?.setAlpha(this.buttonFade.a);
         this.bonusButton?.setAlpha(this.buttonFade.a);
         this.againButton?.setAlpha(this.buttonFade.a);
+        this.trialsButton?.setAlpha(this.buttonFade.a);
       },
       onComplete: () => this.focus?.show(), // under a controller the ring lands on Home once it is visible
     });
@@ -189,12 +197,24 @@ export class Over extends Phaser.Scene {
       lowest = Math.max(lowest, cell.y + cell.height / 2);
     }
     this.cellCounts = counts;
+    if (trial) {
+      // No coins in a trial: the rank cell holds its place once the board has it (4.3), else stays blank; practice posts nothing.
+      this.rankText = inBand(this.add.text(cx + T.over.rankBox.dx, cy + T.over.rankBox.dy, '', { ...style, fontSize: '36px', color: '#ffd700' }).setOrigin(0.5));
+      this.setRank(testRun ? '' : trialPlaceCell(trial.place));
+    }
     if (daily) {
       // No coins in a Daily Dump: the cell holds the day's rank (loadDailyRank fills it in), and the
       // cell is a link to the 🌞 board like the score (hitAt 'rank', over.rankBox).
       // A Daily Dump that crossed no pipe posted nothing: its cell stays blank.
       this.rankText = freeDaily ? null : inBand(this.add.text(cx + T.over.rankBox.dx, cy + T.over.rankBox.dy, '', { ...style, fontSize: '30px', color: '#ffd700' }).setOrigin(0.5));
       if (linked) this.setRank(t(locale, 'dailyRankLoading'));
+    }
+    // A trial's best and ✓ where a normal run says New personal best (none for practice or a run with no pipe).
+    const trialLine = trialOverLine(locale, trial, { test: testRun, notCounted });
+    if (trialLine) {
+      const obj = this.add.text(cx, cy + 150, trialLine.text, { ...style, fontSize: '30px', color: trialLine.gold ? '#ffd700' : '#c9b8dc' }).setOrigin(0.5);
+      obj.setScale(fitScale(obj.width, 520, 0));
+      line(obj);
     }
     if (data?.personalBest && !testRun && !daily) {
       // On this screen only: the share card never carries it.
@@ -284,6 +304,7 @@ export class Over extends Phaser.Scene {
         { id: 'home', box: home, activate: () => this.retry() },
         ...(this.buttons.score ? [{ id: 'score', box: this.buttons.score, activate: () => this.openDailyBoard() }] : []),
         ...(this.buttons.rank ? [{ id: 'rank', box: this.buttons.rank, scrolled: true, activate: () => this.openDailyBoard() }] : []),
+        ...(this.trialsButton ? [{ id: 'trials', box: this.buttons.share, activate: () => this.openTrials() }] : []),
         ...(this.shareButton ? [{ id: 'share', box: this.buttons.share, visible: () => Boolean(this.shareFile), activate: () => this.shareRun() }] : []),
         ...(this.bonusButton ? [{ id: 'bonus', box: this.buttons.bonus, activate: () => this.openBonus() }] : []),
         // The summary cells: A opens (or closes) a cell's card.
@@ -352,6 +373,10 @@ export class Over extends Phaser.Scene {
       }
       if (link === 'bonus') {
         this.openBonus();
+        return;
+      }
+      if (link === 'share' && this.trialsButton) {
+        this.openTrials();
         return;
       }
       if (!onShare(pointer)) {
@@ -522,7 +547,18 @@ export class Over extends Phaser.Scene {
     if (chromeIntent(play.chromeArgs('tap')).do !== 'retry') return;
     if (!canRestart(this.openedAt, this.time.now, T.retryLockoutMs)) return;
     // A Daily Dump that crossed no pipe goes again as today's Daily Dump (Play.startAgain), not a plain run.
-    this.registry.set('playAgain', this.freeDaily ? 'daily' : true);
+    this.registry.set('playAgain', overAgainKind({ trial: this.trial, freeDaily: this.freeDaily }));
+    this.scene.stop('Over');
+    play.scene.restart();
+  }
+
+  /** After a trial, 💪 Trials: home with the Trials overlay open (Play.startAgain 'trials'), past the lockout as Home. */
+  openTrials() {
+    if (this.closeCard()) return;
+    const play = this.scene.get('Play');
+    if (chromeIntent(play.chromeArgs('tap')).do !== 'retry') return;
+    if (!canRestart(this.openedAt, this.time.now, T.retryLockoutMs)) return;
+    this.registry.set('playAgain', overAgainKind({ trials: true }));
     this.scene.stop('Over');
     play.scene.restart();
   }

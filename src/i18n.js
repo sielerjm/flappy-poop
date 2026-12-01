@@ -920,6 +920,14 @@ Chinese: translated by Claude, checked by DeepL`,
     trialsBoardEmpty: 'No scores yet. Be the first!',
     trialsTestNote: 'Test mode: practice, nothing is saved',
     trialsNoName: 'Your best stays on this device until you save a username.',
+    trialCleared: '✓ Cleared!',
+    trialHudBest: 'Best {n}',
+    trialOverBest: 'Best: {n}',
+    trialOverNewBest: 'New best!',
+    trialOverCleared: '✓ Cleared',
+    trialOverNewCleared: '✓ Cleared for the first time!',
+    trialRetry: 'Retry',
+    trialsButton: '💪 Trials',
   },
   'zh-Hans': {
     readyTitle: 'FLAPPY POOP',
@@ -1830,6 +1838,14 @@ Chinese: translated by Claude, checked by DeepL`,
     trialsBoardEmpty: '还没有成绩，来当第一个！',
     trialsTestNote: '测试模式：练习，不保存',
     trialsNoName: '保存用户名之前，你的最佳成绩只留在这台设备上。',
+    trialCleared: '✓ 通过！',
+    trialHudBest: '最佳 {n}',
+    trialOverBest: '最佳：{n}',
+    trialOverNewBest: '新的最佳！',
+    trialOverCleared: '✓ 已通过',
+    trialOverNewCleared: '首次通过 ✓！',
+    trialRetry: '再试一次',
+    trialsButton: '💪 试炼',
   },
 };
 
@@ -2096,6 +2112,25 @@ export function eduYouText(locale, { rank, total, grade }) {
 }
 
 /** The rank on a Daily Dump result: "🏆 #3 of 12". */
+/**
+ * Over's line after a 💪 trial (plan 33, 2.3c): the best ("Best: 41", or "New best!") and the ✓ ("✓ Cleared", or
+ * "✓ Cleared for the first time!"), gold when either is new. Null for practice (the test note shows) or a run that
+ * flew no pipe (the not-counted note shows).
+ */
+export function trialOverLine(locale, trial, { test = false, notCounted = false } = {}) {
+  if (!trial || test || notCounted) return null;
+  const parts = [trial.newBest ? t(locale, 'trialOverNewBest') : t(locale, 'trialOverBest').replace('{n}', String(trial.best ?? 0))];
+  if (trial.newCleared) parts.push(t(locale, 'trialOverNewCleared'));
+  else if (trial.cleared) parts.push(t(locale, 'trialOverCleared'));
+  return { text: parts.join('  \u00B7  '), gold: Boolean(trial.newBest || trial.newCleared) };
+}
+
+/** Over's place cell after a trial (plan 33): "🥈 #2" for the top three, "#12" after, '' with no place yet. */
+export function trialPlaceCell(place) {
+  if (!Number.isInteger(place) || place < 1) return '';
+  return place <= 3 ? `${['\u{1F947}', '\u{1F948}', '\u{1F949}'][place - 1]} #${place}` : `#${place}`;
+}
+
 export function dailyRankText(locale, { rank, total }) {
   return t(locale, 'dailyRank').replace('{rank}', String(rank)).replace('{total}', String(total));
 }

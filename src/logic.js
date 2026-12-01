@@ -1914,6 +1914,17 @@ function inBox(x, y, box) {
 }
 
 /**
+ * What Over's Play again hands Play (the one-shot registry `playAgain`, read by Play.startAgain): after a 💪 trial
+ * 'trial:<id>' (Retry: the same trial), or 'trials' for its 💪 Trials button (home with the overlay open; plan 33);
+ * 'daily' for a Daily Dump that is still open (freeDaily); else true (a new run).
+ */
+export function overAgainKind({ trial = null, freeDaily = false, trials = false } = {}) {
+  if (trials) return 'trials';
+  if (trial?.id) return `trial:${trial.id}`;
+  return freeDaily ? 'daily' : true;
+}
+
+/**
  * Game-over buttons on one row at cy + over.buttonOffsetY: Share (left) and Home
  * (right), centred as a pair with over.buttonGap between. With share: false (a
  * test run) there is no share box and Home sits alone at cx. With score: true (a
@@ -1988,9 +1999,10 @@ export function overHit(x, y, layout) {
  * ‼️ / 😢 row: in the badge line's place, or with `badge` (the run earned one) a row under it; `won`
  * sets it for a won run's shorter band (overEduLines).
  */
-export function overCellsLayout(cx, cy, t, { daily = false, education = false, badge = false, won = false } = {}) {
+export function overCellsLayout(cx, cy, t, { daily = false, education = false, badge = false, won = false, trial = false } = {}) {
   const o = t.over;
-  const rows = [
+  // A 💪 trial (plan 33, 2.3c) picks nothing up: ‼️ and 😢 a row under the score, then pipes beside the place cell.
+  const rows = trial ? [[o.cellRowsY[1], ['falls', 'closeCalls']], [o.rankBox.dy, ['pipes']]] : [
     [o.cellRowsY[0], ['fiber', 'probiotic', 'postbiotic']],
     [o.cellRowsY[1], ['bacteria', 'bean', 'mystery']],
     [o.cellRowsY[2], ['falls', 'closeCalls']],

@@ -464,6 +464,8 @@ export const TUNING = {
       { tier: 2, needs: 3 }, // ✓ on any three trials opens tier 2 (push 2 adds tier 3 at 6)
     ],
     slackPx: 20, // px every gap keeps above gapFloor at its speed and physics (tests/trials.test.js walk)
+    clearedY: 0.36, // the "✓ Cleared!" popup's height on the field, a share of its height (2.3c)
+    clearedHoldMs: 1200, // ms the popup holds at full alpha between its 200 ms fade in and out
     marginPx: 100, // px every gap change (plus any swing) keeps under the reach between two pairs (stepReach)
     list: [
       { id: 'high_low', n: 1, tier: 1, rev: 1, swing: { from: 160, step: 40, every: 5 } }, // gaps alternate high and low; the swing (px, centre to centre) widens to the full lumen, capped by the reach

@@ -1065,6 +1065,14 @@ Chinese: translated by Claude, checked by DeepL
 | tagOgDesc | Played in the game's first month, November 2026 | 2026 年 11 月，游戏第一个月就来玩了 |
 | tagNew | New player | 新玩家 |
 | tagNewDesc | Joined in the last 7 days | 最近 7 天内加入 |
+| trialCleared | ✓ Cleared! (plan 33: the popup at a trial's goal (25 pipes); the run goes on. Cleared is 通过 (glossary)) | ✓ 通过！ |
+| trialHudBest | Best {n} (plan 33: the end of a trial run's HUD line, '💪 3 · Squeeze · Best 41'; {n} is pipes) | 最佳 {n} |
+| trialOverBest | Best: {n} (plan 33: Over after a trial, in the personal best's place; {n} is the best) | 最佳：{n} |
+| trialOverNewBest | New best! (plan 33: Over after a trial that beat the best) | 新的最佳！ |
+| trialOverCleared | ✓ Cleared (plan 33: on Over after the best: this trial already has its ✓) | ✓ 已通过 |
+| trialOverNewCleared | ✓ Cleared for the first time! (plan 33: on Over after the best: this run earned the trial's first ✓) | 首次通过 ✓！ |
+| trialRetry | Retry (plan 33: Over's button after a trial: the same trial again) | 再试一次 |
+| trialsButton | 💪 Trials (plan 33: Over's button after a trial: back home with the Trials overlay open) | 💪 试炼 |
 | trialsTitle | 💪 Trials (plan 33: the 💪 Trials overlay's title; Trials is 试炼 everywhere (glossary), never 挑战 (plan 34's ❓ Challenge question is 挑战题)) | 💪 试炼 |
 | trialName_high_low | High Road, Low Road (plan 33: trial 1's name; gaps alternate high and low) | 高低路 |
 | trialName_fast_food | Fast Food (plan 33: trial 2's name; top speed from the first pipe (a pun on speed)) | 快餐 |

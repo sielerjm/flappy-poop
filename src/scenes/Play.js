@@ -1038,6 +1038,11 @@ export class Play extends Phaser.Scene {
     if (this.match) return false;
     // A 💪 trial's Retry ('trial:<id>', plan 33): the same trial again, if startTrial allows it now.
     if (typeof kind === 'string' && kind.startsWith('trial:')) return this.startTrial({ id: kind.slice('trial:'.length), again: true });
+    // Over's 💪 Trials button ('trials', plan 33): home with the Trials overlay open, no run.
+    if (kind === 'trials') {
+      this.handleChrome('trials');
+      return false;
+    }
     if (kind === 'daily') {
       // A practice Daily (test mode; Over offers Play again on a December one, plan 17) starts again as the
       // popup's Practice does: no username or open day needed, since practice writes nothing.
@@ -1204,6 +1209,7 @@ export class Play extends Phaser.Scene {
     this.levelBar.setVisible(!daily && !trial);
     this.refreshLevelBar();
     this.dailyHud.setText(daily ? `${this.dailyGlyph()} ${levelLabel(this.locale, this.level)}` : '').setVisible(Boolean(daily));
+    if (trial) this.refreshTrialHud(); // 💪 3 · Squeeze in the level bar's place (plan 33)
     this.bgFade?.stop();
     this.bgFade = null;
     this.bgColor.setFillStyle(levelColor(this.level, LEVEL_COLORS, T.levels.whiteBlend), 1);
@@ -4767,7 +4773,35 @@ export class Play extends Phaser.Scene {
       this.diff = { ...this.diff, pipeSpeed: speed };
       this.applyScroll();
     }
-    if (!t.reached && passed >= t.goal) t.reached = true;
+    if (!t.reached && passed >= t.goal) {
+      t.reached = true;
+      this.showTrialCleared();
+    }
+    // The background steps a colour every goal's worth of pipes (2.3c): a cue of progress, never a level break.
+    if (passed > 0 && passed % t.goal === 0) this.fadeBackground(this.level + passed / t.goal);
+  }
+
+  /**
+   * A trial run's HUD line in the level bar's place (plan 33, 2.3c; Preview A): "💪 3 · Squeeze", and "· Best 41" when
+   * the player has a best on this rev (the score above it already counts this run's pipes). Shrunk to the column.
+   */
+  refreshTrialHud() {
+    const run = this.trial;
+    const trial = run ? trialById(run.id) : null;
+    if (!trial) return;
+    const best = run.playerId ? (this.trialStore?.best(run.playerId, run.id, run.rev) ?? 0) : 0;
+    const parts = [`\u{1F4AA} ${trial.n}`, t(this.locale, `trialName_${trial.id}`)];
+    if (best > 0) parts.push(t(this.locale, 'trialHudBest').replace('{n}', String(best)));
+    this.dailyHud.setScale(1).setText(parts.join(' \u00B7 ')).setVisible(true);
+    this.dailyHud.setScale(fitScale(this.dailyHud.width, (this.col?.width ?? FIELD.width) - 40, 0));
+  }
+
+  /** "✓ Cleared!" at a trial's goal (2.3c): the finish line's chime and a gold line that rises and fades; the run goes on. */
+  showTrialCleared() {
+    this.playSample('level-up', T.levelUpVolume, sfx.levelUp);
+    const line = this.add.text(this.fieldW / 2, GAME_HEIGHT * T.trials.clearedY, t(this.locale, 'trialCleared'), { ...TEXT_STYLE, fontSize: '72px', color: '#ffd700', strokeThickness: 10 }).setOrigin(0.5).setDepth(24).setAlpha(0);
+    this.tweens.add({ targets: line, alpha: 1, duration: 200, yoyo: true, hold: T.trials.clearedHoldMs, onComplete: () => line.destroy() });
+    this.tweens.add({ targets: line, y: line.y - 60, duration: T.trials.clearedHoldMs + 400 });
   }
 
   /** The player a non-test trial run keeps (plan 33): the save's id, made now for a device with no username (ensureId); a saved name keeps it. */
@@ -4838,8 +4872,8 @@ export class Play extends Phaser.Scene {
 
   /** The inventory rows: coin ×n over bean ×n, each only while above 0, then the caught Advent gift, stacked from the top (inventoryRows). */
   refreshInventory() {
-    const coins = this.purseCoins();
-    const beans = this.effects.beans();
+    const coins = this.runIsTrial ? 0 : this.purseCoins(); // a 💪 trial is pure flying: no purse or bean rows (plan 33; test mode's ×∞ too)
+    const beans = this.runIsTrial ? 0 : this.effects.beans();
     const gift = Boolean(this.advent?.found && this.giftIcon?.active);
     const rows = inventoryRows({ coins, beans, gift }, T, this.half?.inventoryY0);
     if (this.giftIcon?.active) {
@@ -6964,7 +6998,11 @@ export class Play extends Phaser.Scene {
       const education = this.runIsEducation ? { ...this.runQuiz } : null; // the 📚 tally (plan 21)
       // Kept: the bonus quiz draws the panel again with the run's new numbers (refreshOverEducation).
       // notCounted: the run crossed no pipe (endRun, plan 47); Over says so (a Daily Dump: the day is still open).
-      this.overData = { score: this.score, won, test: this.runIsTest, toilet: this.toilet, level: this.level, pipes, collected: { ...this.collected }, daily, personalBest, badges, falls: this.runFalls ?? 0, closeCalls: this.runCloseCalls ?? 0, education, notCounted: Boolean(this.runNotCounted) };
+      // A 💪 trial (plan 33, 2.3c): its id and number, this run's store answer (best, ✓; recordTrial), and its place on the
+      // board once 4.3 fills trialPlaces (until then none). Practice has no store answer: the ✓ reached in the run shows nothing.
+      const tr = this.runIsTrial && this.trial ? trialById(this.trial.id) : null;
+      const trial = tr ? { id: tr.id, n: tr.n, best: this.trialResult?.best ?? null, newBest: Boolean(this.trialResult?.newBest), cleared: Boolean(this.trialResult?.cleared), newCleared: Boolean(this.trialResult?.newCleared), place: this.trialPlaces?.[tr.id] ?? null } : null;
+      this.overData = { score: this.score, won, test: this.runIsTest, toilet: this.toilet, level: this.level, pipes, collected: { ...this.collected }, daily, trial, personalBest, badges, falls: this.runFalls ?? 0, closeCalls: this.runCloseCalls ?? 0, education, notCounted: Boolean(this.runNotCounted) };
       this.scene.launch('Over', this.overData);
     });
   }

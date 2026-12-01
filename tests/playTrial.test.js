@@ -113,7 +113,7 @@ test('start(): a trial latches on level 3 with its pairs counted, a score of 0, 
   assert.equal(s.course.shared, true);
   assert.deepEqual(s.diff, trialDiff(tr, 1, 0));
   assert.equal(seen.gravity, T.gravity * 1.3, 'Heavy Load\'s gravity from the start');
-  assert.equal(seen.levelBar, false, 'no level bar (the trial HUD comes with Preview A)');
+  assert.equal(seen.levelBar, false, 'no level bar: the trial HUD line takes its place (2.3c)');
 });
 
 test('start(): everything a trial turns off: 🚽, 📚, the guaranteed box, the kernel, December storms and Advent pieces, the run summary', () => {
@@ -241,8 +241,8 @@ test('spawnPipePair in a trial: pipes only (no item, bean, box, coin, kernel or 
   }
 });
 
-test('the ✓ flag: set as the trial\'s own pipes reach the goal, never before (its popup and sound come with Preview A)', () => {
-  const s = playScene({ trial: { id: 'squeeze', rev: 1, goal: 25, startPipes: 35, playerId: P, reached: false }, pipesPassed: 35 + 24, diff: levelDiff(3, T), applyScroll() {} });
+test('the ✓ flag: set as the trial\'s own pipes reach the goal, never before (its popup: 2.3c)', () => {
+  const s = playScene({ trial: { id: 'squeeze', rev: 1, goal: 25, startPipes: 35, playerId: P, reached: false }, pipesPassed: 35 + 24, diff: levelDiff(3, T), applyScroll() {}, showTrialCleared() {}, fadeBackground() {} });
   s.onTrialPipe();
   assert.equal(s.trial.reached, false, '24 of its own');
   s.pipesPassed += 1;
@@ -295,6 +295,7 @@ test('High Road, Low Road from the scene: odd pairs high, even pairs low, every 
 
 test('speed from the scene: Fast Food at 420 from the start; Rush Hour +15 at every 10th pipe, pushed onto everything scrolling', () => {
   const ff = trialSpawner('fast_food').s;
+  ff.showTrialCleared = ff.fadeBackground = () => {}; // 2.3c's popup and background step
   assert.equal(ff.diff.pipeSpeed, 420);
   ff.pipesPassed = 35 + 37;
   ff.onTrialPipe();
@@ -302,6 +303,7 @@ test('speed from the scene: Fast Food at 420 from the start; Rush Hour +15 at ev
   const rh = trialSpawner('rush_hour').s;
   let pushed = 0;
   rh.applyScroll = () => (pushed += 1);
+  rh.showTrialCleared = rh.fadeBackground = () => {};
   assert.equal(rh.diff.pipeSpeed, 300, 'below cruise at the start');
   for (let p = 1; p <= 9; p += 1) {
     rh.pipesPassed = 35 + p;
@@ -488,4 +490,66 @@ test('2.3b: Play.trialsView is trialRows over this player\'s store (named or not
   assert.ok(t.rows.every((r) => !r.locked));
   assert.equal(homeScene({}, { save: { id: P } }).s.trialsView().named, false, 'no username yet');
   assert.equal(await s.trialBoard('squeeze'), null);
+});
+
+// ---- 2.3c: the run's HUD, the ✓ popup, the background's step, the purse rows, and what Over is handed
+
+test('2.3c: the HUD line in the level bar\'s place: "💪 3 · Squeeze", then "· Best 41" once the player has a best on this rev; zh names too', () => {
+  const said = {};
+  const hud = { setScale() { return this; }, setText(v) { said.text = v; return this; }, setVisible(v) { said.visible = v; return this; }, width: 300 };
+  const s = playScene({ locale: 'en', trial: { id: 'squeeze', rev: 1, playerId: P }, trialStore: createTrialStore(fakeStorage()), dailyHud: hud, col: { x: 0, width: 720 } });
+  s.refreshTrialHud();
+  assert.deepEqual(said, { text: '\u{1F4AA} 3 · Squeeze', visible: true });
+  s.trialStore.record(P, { id: 'squeeze', rev: 1, pipes: 41, goal: 25, day: '2027-01-02' });
+  s.refreshTrialHud();
+  assert.equal(said.text, '\u{1F4AA} 3 · Squeeze · Best 41');
+  s.locale = 'zh-Hans';
+  s.trial = { id: 'heavy_load', rev: 1, playerId: null };
+  s.refreshTrialHud();
+  assert.equal(said.text, '\u{1F4AA} 7 · 负重', 'a practice run has no best to show');
+});
+
+test('2.3c: at the goal the ✓ popup plays once, the run goes on; the background steps a colour every goal (25) pipes', () => {
+  const calls = [];
+  const s = playScene({
+    trial: { id: 'squeeze', rev: 1, goal: 25, startPipes: 35, reached: false }, level: 3, diff: trialDiff(trialById('squeeze'), 1, 0), pipesPassed: 35,
+    applyScroll() {}, showTrialCleared: () => calls.push('cleared'), fadeBackground: (lv) => calls.push(['bg', lv]),
+  });
+  for (let k = 1; k <= 51; k += 1) {
+    s.pipesPassed = 35 + k;
+    s.onTrialPipe();
+  }
+  assert.deepEqual(calls, ['cleared', ['bg', 4], ['bg', 5]], 'one popup at 25; colours at 25 and 50');
+  assert.equal(s.trial.reached, true);
+});
+
+test('2.3c: a trial shows no coin or bean rows (test mode\'s ×∞ beans included); other runs keep them', () => {
+  const rows = (runIsTrial) => {
+    const seen = {};
+    const row = (k) => ({ setVisible(v) { seen[k] = v; return this; }, setY() { return this; }, setText() { return this; } });
+    const s = playScene({ runIsTrial, effects: { beans: () => Infinity }, purseCoins: () => 7, coinIcon: row('coin'), coinText: row('coinText'), beanIcon: row('bean'), beanText: row('beanText'), giftIcon: null });
+    s.refreshInventory();
+    return [seen.coin, seen.bean];
+  };
+  assert.deepEqual(rows(true), [false, false]);
+  assert.deepEqual(rows(false), [true, true]);
+});
+
+test('2.3c: Over is handed the trial: its id and number, the store\'s best and ✓, and the place (none until 4.3)', () => {
+  const launched = [];
+  const s = playScene({
+    match: null, runIsTrial: true, runIsTest: false, runIsDaily: false, runIsEducation: false, score: 31, toilet: false, level: 3, pipesPassed: 66, collected: {}, runBadges: [],
+    trial: { id: 'squeeze', rev: 1, goal: 25, startPipes: 35, reached: true }, trialResult: { pipes: 31, best: 31, newBest: true, cleared: true, newCleared: true }, trialPlaces: null,
+    time: { delayedCall: (_ms, fn) => fn() }, physics: { pause() {} }, scene: { launch: (k, d) => launched.push([k, d]) },
+  });
+  s.showOver();
+  const [key, data] = launched[0];
+  assert.equal(key, 'Over');
+  assert.deepEqual(data.trial, { id: 'squeeze', n: 3, best: 31, newBest: true, cleared: true, newCleared: true, place: null });
+  assert.equal(data.pipes, 31);
+  s.runIsTrial = false;
+  s.trial = null;
+  launched.length = 0;
+  s.showOver();
+  assert.equal(launched[0][1].trial, null, 'any other run: no trial');
 });
