@@ -1065,6 +1065,9 @@ Chinese: translated by Claude, checked by DeepL
 | tagOgDesc | Played in the game's first month, November 2026 | 2026 年 11 月，游戏第一个月就来玩了 |
 | tagNew | New player | 新玩家 |
 | tagNewDesc | Joined in the last 7 days | 最近 7 天内加入 |
+| statsTrials | 💪 Trials (plan 33: the profile's 💪 section heading, between Tournaments and Career) | 💪 试炼 |
+| statsTrialsCompleted | Completed (plan 33: the section's first row; its value is x/7) | 已完成 |
+| splashTrials | New: 💪 Trials! Seven hand-built courses, the same for all. Fly 25 pipes for a ✓, top each board. (plan 33: a NEW card on the loading splash from 1 Jan 2027, dealt first; at most 100 characters) | 新：💪 试炼！七条精心设计的赛道，人人都一样。飞过 25 根管道得 ✓，冲上每个排行榜。 |
 | trialCleared | ✓ Cleared! (plan 33: the popup at a trial's goal (25 pipes); the run goes on. Cleared is 通过 (glossary)) | ✓ 通过！ |
 | trialHudBest | Best {n} (plan 33: the end of a trial run's HUD line, '💪 3 · Squeeze · Best 41'; {n} is pipes) | 最佳 {n} |
 | trialOverBest | Best: {n} (plan 33: Over after a trial, in the personal best's place; {n} is the best) | 最佳：{n} |

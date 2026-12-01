@@ -70,7 +70,7 @@ const BADGE_OF = {
   toilet: 'toilet_win',
   rectum: 'win_game',
 };
-const CHROME_GLYPH = { adventGift: '🎁', online: '🌐', superQ: '\u2753', streaksAll: '📅🔥', education: '📚', profile: '👤', daily: '🌞', tournament: '🏅', shop: '💰', leaderboard: '🏆', twoPlayer: '👥', userCode: '🔑', controller: '🎮', lowPower: '🔋' };
+const CHROME_GLYPH = { trials: '\u{1F4AA}', adventGift: '🎁', online: '🌐', superQ: '\u2753', streaksAll: '📅🔥', education: '📚', profile: '👤', daily: '🌞', tournament: '🏅', shop: '💰', leaderboard: '🏆', twoPlayer: '👥', userCode: '🔑', controller: '🎮', lowPower: '🔋' };
 // The one shared glyph, by name (Michael's call, 2026-11-11): the controller note and the games badge.
 // The streak card pairs 📅 with 🔥, the game's streak sign (Michael at plan 36's Preview A, 2026-11-18): the pair is
 // its own glyph, so the rule below (whole glyphs) lets it pass while 🔥 alone stays the score_250 badge's.
@@ -103,9 +103,10 @@ test('splashPool: every hint and only the newest featureMax features (a December
   const features = SPLASH_NOTES.filter((n) => n.kind === 'feature');
   const hints = SPLASH_NOTES.filter((n) => n.kind === 'hint');
   const dec = splashPool(SPLASH_NOTES, T, EDUCATION, '2026-12-15');
-  assert.equal(dec.length, hints.length + Math.min(features.length, T.splash.featureMax));
+  const dated = features.slice(0, T.splash.featureMax).filter((n) => n.from && n.from > '2026-12-15').length; // the 💪 card waits for its day (plan 33)
+  assert.equal(dec.length, hints.length + Math.min(features.length, T.splash.featureMax) - dated);
   const two = splashPool(SPLASH_NOTES, { splash: { ...T.splash, featureMax: 2 } }, EDUCATION, '2026-12-15');
-  assert.deepEqual(ids(two.filter((n) => n.kind === 'feature')), ids(features.slice(0, 2)), 'the newest two (listed first)');
+  assert.deepEqual(ids(two.filter((n) => n.kind === 'feature')), ids(features.slice(0, 2).filter((n) => !n.from || n.from <= '2026-12-15')), 'the newest two (listed first), less a card before its day (💪, plan 33)');
   assert.equal(two.filter((n) => n.kind === 'hint').length, hints.length);
   // The module's POOL (the real day) is one of the two shapes, so the deck tests below hold on any day (a 2027-01-01 pin too).
   const jan = splashPool(SPLASH_NOTES, T, EDUCATION, '2027-01-01');
@@ -330,7 +331,7 @@ test('ringStep: a long frame (Phaser compiling) moves the ring no more than ring
 test('the 📚 card (plan 28, 2.3) and the ❓ challenge card (plan 34) leave the pool when education is switched off (EDUCATION.enabled false); the 📅🔥 streak card (plan 36) stays', async () => {
   const { splashPool, SPLASH_NOTES } = await import('../src/splash.js');
   const { TUNING } = await import('../src/config.js');
-  assert.deepEqual(SPLASH_NOTES.filter((n) => n.kind === 'feature').slice(0, 5).map((n) => n.id), ['adventGift', 'online', 'streaksAll', 'superQ', 'education']);
+  assert.deepEqual(SPLASH_NOTES.filter((n) => n.kind === 'feature').slice(0, 6).map((n) => n.id), ['trials', 'adventGift', 'online', 'streaksAll', 'superQ', 'education']);
   for (const day of ['2026-12-15', '2027-01-15']) {
     const on = splashPool(SPLASH_NOTES, TUNING, { enabled: true }, day).map((n) => n.id);
     const off = splashPool(SPLASH_NOTES, TUNING, { enabled: false }, day).map((n) => n.id);
@@ -346,7 +347,8 @@ test('the 📚 card (plan 28, 2.3) and the ❓ challenge card (plan 34) leave th
 test('the streak card is NEW again (plan 36, Michael: "show as NEW again"): a device that saw the old card (id streaks) gets streaksAll first, as NEW; the old id leaves its deck', async () => {
   const { splashPool, nextNote } = await import('../src/splash.js');
   const pool = splashPool(SPLASH_NOTES, T, EDUCATION, '2027-01-15'); // outside December: the 🎁 card would come first
-  const old = { deck: ['streaks', 'fiber', 'bean'], known: ['online', 'streaks', 'superQ', 'education', 'profile', 'fiber', 'bean'], seen: ['online', 'streaks', 'superQ', 'education', 'profile'], last: 'fiber' };
+  // It has seen 💪 too (plan 33, a newer feature that would otherwise come first in January).
+  const old = { deck: ['streaks', 'fiber', 'bean'], known: ['trials', 'online', 'streaks', 'superQ', 'education', 'profile', 'fiber', 'bean'], seen: ['trials', 'online', 'streaks', 'superQ', 'education', 'profile'], last: 'fiber' };
   const { note, state } = nextNote(old, pool, () => 0.5);
   assert.deepEqual([note.id, note.isNew, note.glyph], ['streaksAll', true, '📅🔥']);
   assert.ok(state.seen.includes('streaksAll') && !state.deck.includes('streaks'), 'seen now; the old id is gone from the deck');
@@ -365,13 +367,16 @@ test('the battery tip (plan 28, 4.7): a hint for every device, 🔋, in Michael\
 test('plan 39 (Michael, 24 Nov): the 🌐 online-races card is the newest feature after the 🎁 one, dealt first as NEW outside December on a fresh device and on one that saw every other card; 👤 profile stays out (featureMax 5)', async () => {
   const { splashPool, nextNote, SPLASH_NOTES } = await import('../src/splash.js');
   const { t } = await import('../src/i18n.js');
-  assert.deepEqual([SPLASH_NOTES[1].id, SPLASH_NOTES[1].kind, SPLASH_NOTES[1].glyph, SPLASH_NOTES[1].key], ['online', 'feature', '🌐', 'splashOnline']);
+  const card = SPLASH_NOTES.find((n) => n.id === 'online');
+  assert.deepEqual([card.kind, card.glyph, card.key], ['feature', '🌐', 'splashOnline']);
+  assert.deepEqual(SPLASH_NOTES.filter((n) => n.kind === 'feature').slice(0, 3).map((n) => n.id), ['trials', 'adventGift', 'online'], 'after 💪 (plan 33) and the 🎁');
   const JAN = '2027-01-15';
   const pool = splashPool(SPLASH_NOTES, T, EDUCATION, JAN).map((n) => n.id);
   assert.ok(pool.includes('online') && !pool.includes('profile'));
   const fresh = nextNote(null, splashPool(SPLASH_NOTES, T, EDUCATION, JAN), () => 0.5);
-  assert.deepEqual([fresh.note.id, fresh.note.isNew], ['online', true]);
-  const veteran = { deck: ['fiber'], known: ['streaksAll', 'superQ', 'education', 'profile', 'fiber'], seen: ['streaksAll', 'superQ', 'education', 'profile'], last: 'fiber' };
+  assert.deepEqual([fresh.note.id, fresh.note.isNew], ['trials', true], 'in January 2027 the 💪 card comes first (plan 33)');
+  assert.deepEqual([nextNote(fresh.state, splashPool(SPLASH_NOTES, T, EDUCATION, JAN), () => 0.5).note.id], ['online'], 'then the 🌐 one, NEW');
+  const veteran = { deck: ['fiber'], known: ['trials', 'streaksAll', 'superQ', 'education', 'profile', 'fiber'], seen: ['trials', 'streaksAll', 'superQ', 'education', 'profile'], last: 'fiber' };
   const vPool = splashPool(SPLASH_NOTES, T, EDUCATION, JAN);
   assert.deepEqual([nextNote(veteran, vPool, () => 0.5).note.id, nextNote(veteran, vPool, () => 0.5).note.isNew], ['online', true]);
   for (const loc of ['en', 'zh-Hans']) {
@@ -435,19 +440,20 @@ test('the skip (plan 35, 4.2): Continue lighting presses itself when skipWanted,
   assert.ok(light.indexOf('isReady = true') < light.indexOf('skipWanted()'), 'after isReady, so press() goes on');
 });
 
-test('plan 57, D6 (Michael, 29 Nov): the 🎁 Advent gift card is the newest feature, dealt first as NEW on every device from the push, in the deck every December; featureMax 5 keeps 📚', () => {
-  const n = SPLASH_NOTES[0];
+test('plan 57, D6 (Michael, 29 Nov): the 🎁 Advent gift card is the newest feature, dealt first as NEW on every device from the push, in the deck every December; featureMax keeps 📚 (6 since plan 33\'s 💪)', () => {
+  const n = SPLASH_NOTES.find((x) => x.id === 'adventGift');
   assert.deepEqual([n.id, n.kind, n.glyph, n.key, n.art], ['adventGift', 'feature', '🎁', 'splashAdventGift', { file: 'advent/advent.png' }]);
-  assert.equal(T.splash.featureMax, 5);
+  assert.equal(T.splash.featureMax, 6);
   for (const day of ['2026-11-29', '2026-11-30', '2026-12-01', '2026-12-15', '2026-12-31', '2027-12-01', '2027-12-15']) {
     assert.equal(splashGiftDealt(day), true, day);
     const pool = splashPool(SPLASH_NOTES, T, EDUCATION, day);
     const features = ids(pool.filter((x) => x.kind === 'feature'));
-    assert.deepEqual(features, ['adventGift', 'online', 'streaksAll', 'superQ', 'education'], `${day}: five features, 📚 among them`);
+    const trials = day >= T.trials.from; // December 2027 holds the 💪 card too (plan 33), seen by then on any device that played January
+    assert.deepEqual(features, [...(trials ? ['trials'] : []), 'adventGift', 'online', 'streaksAll', 'superQ', 'education'], `${day}: 📚 among them`);
     const fresh = nextNote(null, pool, () => 0.5);
-    assert.deepEqual([fresh.note.id, fresh.note.isNew], ['adventGift', true], `${day}: a fresh device`);
+    assert.deepEqual([fresh.note.id, fresh.note.isNew], [trials ? 'trials' : 'adventGift', true], `${day}: a fresh device`);
     // A device that has shown every older feature and dealt part of a deck: the 🎁 card still comes first, as NEW.
-    const used = { deck: ['fiber', 'bean'], known: ids(splashPool(SPLASH_NOTES, T, EDUCATION, '2027-01-15')), seen: ['online', 'streaksAll', 'superQ', 'education', 'profile', 'daily'], last: 'coin' };
+    const used = { deck: ['fiber', 'bean'], known: ids(splashPool(SPLASH_NOTES, T, EDUCATION, '2027-01-15')), seen: ['trials', 'online', 'streaksAll', 'superQ', 'education', 'profile', 'daily'], last: 'coin' };
     const r = nextNote(used, pool, () => 0.5);
     assert.deepEqual([r.note.id, r.note.isNew], ['adventGift', true], `${day}: a used device`);
     assert.equal(nextNote(r.state, pool, () => 0.5).note.isNew, false, 'NEW once only');
@@ -456,7 +462,8 @@ test('plan 57, D6 (Michael, 29 Nov): the 🎁 Advent gift card is the newest fea
     assert.equal(splashGiftDealt(day), false, day);
     const pool = splashPool(SPLASH_NOTES, T, EDUCATION, day);
     const features = ids(pool.filter((x) => x.kind === 'feature'));
-    assert.deepEqual(features, ['online', 'streaksAll', 'superQ', 'education'], `${day}: no 🎁, and 👤 profile does not come back`);
+    const trials = day >= T.trials.from && day !== 'nope'; // from 1 Jan 2027 the 💪 card (plan 33)
+    assert.deepEqual(features, [...(trials ? ['trials'] : []), 'online', 'streaksAll', 'superQ', 'education'], `${day}: no 🎁, and 👤 profile does not come back`);
   }
   // A device that saw the card in December: it leaves the deck in January, and comes back as an ordinary card.
   const dec = splashPool(SPLASH_NOTES, T, EDUCATION, '2026-12-20');
@@ -467,4 +474,14 @@ test('plan 57, D6 (Michael, 29 Nov): the 🎁 Advent gift card is the newest fea
   const next = draw(inJan.state, dec.length * 2, createRng(13), splashPool(SPLASH_NOTES, T, EDUCATION, '2027-12-05'));
   assert.ok(next.notes.some((x) => x.id === 'adventGift' && !x.isNew), 'back the next December, not NEW');
   for (const loc of LOCALES) assert.ok([...t(loc, 'splashAdventGift')].length <= { en: 100, 'zh-Hans': 50 }[loc], loc);
+});
+
+test('the 💪 Trials card (plan 33, 2.3d; Q5): dealt from 1 Jan 2027, first and NEW; before it the deck is what it was; featureMax 6 keeps 📚 in January', () => {
+  const card = SPLASH_NOTES.find((n) => n.id === 'trials');
+  assert.deepEqual({ kind: card.kind, glyph: card.glyph, key: card.key, from: card.from }, { kind: 'feature', glyph: '\u{1F4AA}', key: 'splashTrials', from: T.trials.from });
+  assert.equal(SPLASH_NOTES.filter((n) => n.kind === 'feature')[0].id, 'trials', 'the newest feature, listed first');
+  const featureIds = (day) => ids(splashPool(SPLASH_NOTES, T, EDUCATION, day).filter((n) => n.kind === 'feature'));
+  assert.deepEqual(featureIds('2026-12-31'), ['adventGift', 'online', 'streaksAll', 'superQ', 'education'], 'December: unchanged');
+  assert.deepEqual(featureIds('2027-01-01'), ['trials', 'online', 'streaksAll', 'superQ', 'education'], 'January: 💪 in, 📚 kept, the 🎁 out of its window');
+  assert.equal(T.splash.featureMax, 6);
 });

@@ -179,6 +179,22 @@ export function trialRows({ cleared = {}, best = () => 0, places = {}, test = fa
 }
 
 /**
+ * The profile's 💪 section (plan 33, 2.3d): { cleared, total, rows } from the own sheet's trialRows view (as it is), or
+ * from another player's player_stats.trial ([{ id, best, place, maxPipes }], from 3.5): ✓ where maxPipes (across revs)
+ * reached the goal, best and place on the current rev, tier 2 locked under three ✓; ids this build does not know are
+ * left out. Null when there is nothing to show (an older server sends no trial key).
+ */
+export function trialProfileRows(source, t = TUNING) {
+  if (source && Array.isArray(source.rows)) return { cleared: source.cleared, total: source.total, rows: source.rows };
+  if (!Array.isArray(source)) return null;
+  const by = {};
+  for (const e of source) if (e && typeof e === 'object' && trialById(e.id)) by[e.id] = e;
+  const int = (v) => (Number.isInteger(v) && v > 0 ? v : null);
+  const cleared = Object.fromEntries(TRIALS.filter((tr) => (int(by[tr.id]?.maxPipes) ?? 0) >= tr.goal).map((tr) => [tr.id, true]));
+  return trialRows({ cleared, best: (id) => int(by[id]?.best) ?? 0, places: Object.fromEntries(Object.entries(by).map(([id, e]) => [id, int(e.place)])) }, t);
+}
+
+/**
  * The dev-host switch (plan 33, Q8): `?trials=open` opens Trials before the date, for a real (non-test) run in a tuning
  * session, only where localHost(hostname) holds (this machine, the LAN address), where the board is off anyway
  * (src/main.js applyDevBoard). Never on the public site, and not debugHandleAllowed's opt-in, which opens any host.

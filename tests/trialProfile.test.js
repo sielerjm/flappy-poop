@@ -1,0 +1,54 @@
+// 💪 Trials on the profile (plan 33, 2.3d; Preview A, sheet A8): the section between Tournaments and Career, "Completed
+// x/7" and one compact row per trial. Its rows come from a pure builder (trialProfileRows in src/trials.js): the own
+// sheet from this device's store (Play.trialsView), another player's from player_stats.trial (filled from 3.5 / 4.3).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { TUNING as T } from '../src/config.js';
+import { TRIALS, trialRows, trialProfileRows } from '../src/trials.js';
+
+test('own sheet: the overlay\'s rows as they are (✓, best on this rev, place, locks), with x/7', () => {
+  const cleared = { high_low: '2027-01-01', fast_food: '2027-01-02', rush_hour: '2027-01-03' };
+  const view = trialRows({ cleared, best: (id) => ({ high_low: 41, fast_food: 27, squeeze: 18, rush_hour: 30 })[id] ?? 0, places: { high_low: 2, squeeze: 31 } });
+  const p = trialProfileRows(view);
+  assert.deepEqual([p.cleared, p.total], [3, 7]);
+  assert.deepEqual(p.rows.map((r) => [r.n, r.id, r.cleared, r.best, r.place, r.locked]).slice(0, 5), [
+    [1, 'high_low', true, 41, 2, false],
+    [2, 'fast_food', true, 27, null, false],
+    [3, 'squeeze', false, 18, 31, false],
+    [4, 'rush_hour', true, 30, null, false],
+    [5, 'tailgate', false, 0, null, false],
+  ]);
+});
+
+test('another player\'s sheet from player_stats.trial: ✓ from maxPipes across revs, best and place on the current rev, tier 2 locked under three ✓; junk and unknown ids ignored', () => {
+  const p = trialProfileRows([
+    { id: 'squeeze', best: 12, place: 5, maxPipes: 40 },
+    { id: 'high_low', best: 30, place: 1, maxPipes: 30 },
+    { id: 'colonoscopy', best: 99, place: 1, maxPipes: 99 },
+    { id: 'fast_food', best: 'x', place: null, maxPipes: 3 },
+    null,
+  ]);
+  assert.deepEqual([p.cleared, p.total], [2, 7], 'two ✓ (a newer build\'s trial never counts)');
+  const by = Object.fromEntries(p.rows.map((r) => [r.id, r]));
+  assert.deepEqual([by.squeeze.cleared, by.squeeze.best, by.squeeze.place], [true, 12, 5], 'a ✓ from an earlier rev, the best on this one');
+  assert.deepEqual([by.high_low.cleared, by.high_low.best, by.high_low.place], [true, 30, 1]);
+  assert.deepEqual([by.fast_food.cleared, by.fast_food.best], [false, 0], 'a bad best reads as none');
+  assert.equal(by.tailgate.locked, true, 'two ✓: tier 2 still locked');
+  assert.deepEqual(p.rows.map((r) => r.id), TRIALS.map((tr) => tr.id), 'all seven, in order');
+  assert.ok(T.trials.goal === 25);
+});
+
+test('no rows to show: null (an older server, no trial key, or not an array)', () => {
+  for (const v of [null, undefined, {}, 'x', 3]) assert.equal(trialProfileRows(v), null, String(v));
+});
+
+test('Stats draws the 💪 section between Tournaments and Career, only once Trials are open (nothing shows in December), from the builder', () => {
+  const src = readFileSync(new URL('../src/scenes/Stats.js', import.meta.url), 'utf8');
+  const tour = src.indexOf("header('statsTournament')");
+  const trials = src.indexOf("header('statsTrials')");
+  const career = src.indexOf("header('statsCareer')");
+  assert.ok(tour > 0 && tour < trials && trials < career, 'Tournaments < 💪 Trials < Career');
+  assert.match(src, /trialProfileRows\(/);
+  assert.match(src, /trialsOpenNow\?\.\(\)/, 'gated on Play.trialsOpenNow');
+});

@@ -34,6 +34,9 @@ const badge = (id) => achievementById(id)?.glyph ?? '';
  * their own. A feature worth keeping for good gets reworded as a hint.
  */
 export const SPLASH_NOTES = [
+  // plan 33, 2.3d (Preview A, Q5): 💪 Trials, NEW first on every device from the day Trials open (`from`, TUNING.trials.from);
+  // before it splashPool drops it after the featureMax slice, as it drops the 🎁 card, so December's deck is unchanged.
+  { id: 'trials', kind: 'feature', glyph: '\u{1F4AA}', key: 'splashTrials', from: TUNING.trials.from },
   // plan 57, D6 (Michael, 29 Nov: "a new tip to the loading screen that appears first for everyone about the Xmas
   // mystery box"): the 🎁 Advent gift, NEW first on every device from the push. In the deck every December only
   // (splashPool's window, TUNING.splash.giftFrom for this year's first days). Its art is the gift sprite Play loads in
@@ -94,7 +97,8 @@ export function splashPool(notes = SPLASH_NOTES, t = TUNING, education = EDUCATI
   const features = notes
     .filter((n) => n.kind === 'feature')
     .slice(0, t.splash.featureMax)
-    .filter((n) => gift || n.id !== 'adventGift');
+    .filter((n) => gift || n.id !== 'adventGift')
+    .filter((n) => !n.from || (isDayKey(day) && day >= n.from)); // a dated card (💪, plan 33) only from its day
   return notes.filter((n) => n.kind !== 'feature' || features.includes(n));
 }
 

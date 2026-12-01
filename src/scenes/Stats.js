@@ -7,6 +7,7 @@ import { createScrollView } from '../ui/scrollView.js';
 import { createButton } from '../ui/button.js';
 import { createInfoCard } from '../ui/infoCard.js';
 import { TAG_GLYPHS } from '../leaderboard.js';
+import { trialProfileRows, placeGlyph } from '../trials.js';
 import { t, fillDaily, levelLabel, badgeTitle, badgeDesc, dailyDayText, eduProfileRows, streakProfileRows } from '../i18n.js';
 import { ACHIEVEMENTS, EDU_ACHIEVEMENTS, achievementById, averageGrade, openQuests, progressOf } from '../achievements.js';
 import { validateName } from '../save.js';
@@ -320,6 +321,24 @@ export class Stats extends Phaser.Scene {
     const rival = tour?.rival;
     row('statsRival', rival ? t(locale, 'statsRivalLine').replace('{name}', rival.name).replace('{losses}', String(rival.losses)).replace('{meetings}', String(rival.meetings)) : DASH, rival ? GOLD : '#ffffff');
     y += 16;
+
+    // 💪 Trials (plan 33, 2.3d; Preview A, sheet A8), once Trials are open (nothing in December): "Completed x/7", then one
+    // compact row per trial: number, name and ✓; best and place (🔒 while locked). The own sheet reads this device's store
+    // (Play.trialsView); another player's comes from player_stats.trial (3.5; null from an older server: no section).
+    const play = this.scene.get('Play');
+    const trials = play?.trialsOpenNow?.() ? trialProfileRows(view.own ? play.trialsView?.() : view.trial) : null;
+    if (trials) {
+      header('statsTrials');
+      row('statsTrialsCompleted', `${trials.cleared}/${trials.total}`, GOLD);
+      for (const r of trials.rows) {
+        const label = sv.add(this.add.text(L.left, y, `${r.n}  ${t(locale, `trialName_${r.id}`)}${r.cleared ? '  \u2713' : ''}`, { ...STYLE, fontSize: '26px', color: r.locked ? MUTED : '#ffffff', fontStyle: 'normal', align: 'left' }).setOrigin(0, 0.5));
+        const value = r.locked ? '\u{1F512}' : `${r.best > 0 ? r.best : DASH}  ${placeGlyph(r.place) ?? ''}`.trim();
+        const v = sv.add(this.add.text(L.right, y, value, { ...STYLE, fontSize: '26px' }).setOrigin(1, 0.5));
+        label.setScale(fitScale(label.width, L.right - L.left - v.displayWidth - 24, 0));
+        y += 42;
+      }
+      y += 16;
+    }
 
     // Career totals: a glyph over its count, L.careerCols to a row.
     header('statsCareer');
