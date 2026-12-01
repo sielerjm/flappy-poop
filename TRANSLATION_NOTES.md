@@ -528,7 +528,7 @@ Short, playful, clear. Fit a 720×1280 logical field; How to play / About body w
 | versusGo | GO! | 出发！ |
 | versusWins | {name} WINS! | {name} 获胜！ |
 | versusDraw | DRAW | 平局 |
-| versusBoardLine | Named players' scores go to the 🏆 board (plan 39, 2.5: the split-screen results panel; a racer with a username, their own or a pasted save code, posts their race score to the 🏆 board, guests do not) | 有用户名的玩家，分数记到 🏆 榜上 |
+| versusBoardLine | Named players' scores go to the 🏅 board (the split-screen results panel; a racer with a username, their own or a pasted save code, counts on the 🏅 board, guests do not; since plan 61 a race score never goes to 🏆) | 有用户名的玩家，分数记到 🏅 榜上 |
 | versusEscaped | Made it out! | 顺利排出！ |
 | versusWaiting | Waiting for {name}… | 等待{name}… |
 | versusTapReady | Tap when ready | 准备好了就点一下 |
@@ -572,11 +572,11 @@ The winners take the podium 🥇 🥈 (and 🥉 from 3 players). With 3 or more 
 | onlineHowBody | Race one friend on the same course, each on your own phone or computer. Only your username is shared.
 To invite a friend: tap Create room, then send them the 6-digit code, or tap Share to send a link. When they ask to race, tap Let in. A friend in 🤝 Friends can get an Invite instead: they join straight in.
 To join a friend: tap Join with code and type their code, or open their link. Then you both tap Ready, and the race starts after 3, 2, 1.
-The race follows tournament rules: the higher score wins; a tie goes to fewer crashes, then more finish lines crossed first. Saved races go on the 🏅 and 🏆 boards. Rematch races again.
+The race follows tournament rules: the higher score wins; a tie goes to fewer crashes, then more finish lines crossed first. Saved races go on the 🏅 board. Rematch races again.
 Tournaments: with 🌐 off (wide screens), 2 to 8 players race two at a time on this screen, knockout style, for the podium 🥇 🥈 🥉. (plan 39: one paragraph per line; the button words match onlineCreate, onlineShare, onlineLetIn, onlineJoin, friendInvite, onlineReady, onlineRematch) | 和一位朋友在同一条赛道上比赛，各用自己的手机或电脑。只会显示你的用户名。
 邀请朋友：点“创建房间”，把 6 位数房间码发给对方，或点“分享”发送链接。对方想和你比赛时，点“让对方进来”。🤝 好友 里的朋友也可以直接点“邀请”：对方会直接加入。
 加入朋友：点“输入房间码加入”并输入对方的房间码，或打开对方的链接。然后两人都点“准备”，倒数 3、2、1 后开始比赛。
-比赛规则和锦标赛一样：得分高者胜；平分时撞得少的胜，再看谁率先过线的关卡更多。保存的比赛会记到 🏅 和 🏆 榜上。点“再来一局”可以再比一次。
+比赛规则和锦标赛一样：得分高者胜；平分时撞得少的胜，再看谁率先过线的关卡更多。保存的比赛会记到 🏅 榜上。点“再来一局”可以再比一次。
 锦标赛：关掉 🌐（宽屏才有），2 到 8 名玩家在这台设备上两两比赛，淘汰制，争夺领奖台 🥇 🥈 🥉。 |
 | dailyTitle | {daily} DAILY DUMP | {daily} 每日一拉 |
 | santaPickTitle | Choose your 🎅 (plan 17, 1b.2e: the 🎅 picker's title, December only; a fixed 🎅, not {daily}) | 选择你的🎅 |
@@ -837,7 +837,7 @@ Tournaments: with 🌐 off (wide screens), 2 to 8 players race two at a time on 
 | onlineClosed | Online races are switched off for now. Try again later. (plan 39, 2.5: the server's off switch is on; Create, Join and a rematch say this) | 在线比赛暂时关闭了，请稍后再试。 |
 | onlineSaving | Saving the race… (plan 39, 2.5: the online results panel, while this game reports the race to the server) | 正在保存比赛… |
 | onlineSaveWaiting | Saving: waiting for {name}'s game… ({name}: the other player; both games report, and the first waits for the second) | 正在保存：等待{name}的游戏… |
-| onlineSaved | Saved to the 🏅 and 🏆 boards (both games agreed: gold or silver on 🏅, each score on 🏆) | 已记到 🏅 和 🏆 榜上 |
+| onlineSaved | Saved to the 🏅 board (both games agreed: gold or silver and the best race score on 🏅; since plan 61 not on 🏆) | 已记到 🏅 榜上 |
 | onlineSavedNotCounted | Saved to Recent races. Not on the boards: today's race limit is reached. (10 counted races a day per pair, 20 per player) | 已记入最近比赛。今天的上榜次数已满，不上榜。 |
 | onlineSaveDisputed | Not saved: your two games saw different results | 未保存：两边的游戏看到的结果不一样 |
 | onlineSaveRefused | Not saved: this race could not be checked (too short, or a score too high for its time) | 未保存：这场比赛无法核对 |
