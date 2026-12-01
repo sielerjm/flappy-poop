@@ -96,6 +96,10 @@ formal medical language.
 | Mystery box | 神秘盒子 |
 | Coin | 金币 |
 | Shop | 商店 |
+| Trials (💪 mode, plan 33) | 试炼 (never 挑战: plan 34's ❓ Challenge question is 挑战题) |
+| Heavy Load (trial 7) | 负重 (the 🧱 constipated badge and the 😖 tag keep their own names) |
+| Heavyweight Champion (🏋️, push 2) | 重量级冠军 |
+| Cleared (a trial's ✓) | 通过 |
 
 Keep these consistent everywhere (How to play rows, future copy).
 
@@ -1091,7 +1095,7 @@ Chinese: translated by Claude, checked by DeepL
 | trialRule_tailgate | The pipes bunch closer together every 5 pipes. (plan 33: trial 5's rule line) | 每 5 根管道，管道就挤得更近。 |
 | trialRule_peristalsis | Every pipe moves, further and faster every 10 pipes. (plan 33: trial 6's rule line) | 每根管道都在动，每 10 根管道动得更远更快。 |
 | trialRule_heavy_load | A heavier poop: it falls faster and flaps harder. The gaps narrow slowly. (plan 33: trial 7's rule line) | 更重的便便：下落更快，扑腾更有力。缺口慢慢变窄。 |
-| trialsOff | Off: items, farts, shop (plan 33: under each trial's rule: a trial is pure flying) | 关闭：道具、放屁、商店 |
+| trialsOff | Off: items, farts, shop (plan 33: under each trial's rule: a trial is pure flying) | 已关闭：道具、放屁、商店 |
 | trialsGoal | Goal: {n} pipes for a ✓ (plan 33: {n} is the pipes a ✓ needs (25)) | 目标：飞过 {n} 根管道得 ✓ |
 | trialsBest | Your best: {n} (plan 33: the player's best on this trial; {n} is pipes, or – with none) | 你的最佳：{n} |
 | trialsPlace | Your place: {place} (plan 33: beside the best; {place} is 🥇 🥈 🥉 or #n) | 你的名次：{place} |
