@@ -4353,6 +4353,7 @@ export class Play extends Phaser.Scene {
   spawnPipePair(shift = 0) {
     perfMark(PERF_TAGS.spawn);
     this.pipesSpawned += 1;
+    if (this.runIsTrial) this.applyTrialPair(this.pipesSpawned); // its numbers for this pair (plan 33)
     const gapCfg = {
       gameHeight: GAME_HEIGHT,
       ceilingHeight: T.ceilingHeight,
@@ -4655,10 +4656,29 @@ export class Play extends Phaser.Scene {
     this.applyScroll();
   }
 
-  /** A trial's pipe passed (plan 33): the ✓ flag at the goal (recorded with the run's best at endRun; its popup comes with Preview A). */
+  /** A trial's pair spawning now (pipesSpawned `n`, plan 33): its gap height (Squeeze, Heavy Load shrink theirs). */
+  applyTrialPair(n) {
+    const trial = trialById(this.trial.id);
+    const k = n - this.trial.startPipes;
+    this.diff = { ...this.diff, gapHeight: trial.gap(k) };
+  }
+
+  /**
+   * A trial's pipe passed (plan 33): the speed for the pipes passed now, pushed onto the world when it moved (Rush
+   * Hour; applyScroll, as a level change does), and the ✓ flag at the goal (recorded with the run's best at endRun;
+   * its popup comes with Preview A).
+   */
   onTrialPipe() {
     const t = this.trial;
-    if (t && !t.reached && this.pipesPassed - t.startPipes >= t.goal) t.reached = true;
+    const trial = t ? trialById(t.id) : null;
+    if (!trial) return;
+    const passed = this.pipesPassed - t.startPipes;
+    const speed = trial.speed(passed);
+    if (speed !== this.diff.pipeSpeed) {
+      this.diff = { ...this.diff, pipeSpeed: speed };
+      this.applyScroll();
+    }
+    if (!t.reached && passed >= t.goal) t.reached = true;
   }
 
   /** The player a non-test trial run keeps (plan 33): the save's id, made now for a device with no username (ensureId); a saved name keeps it. */
@@ -7316,7 +7336,7 @@ export class Play extends Phaser.Scene {
         const mult = this.effects.multiplier(); // read before the countdown: the last postbiotic pipe still counts double
         this.score += pipePoints(T, mult);
         this.pipesPassed += 1;
-        if (this.runIsTrial) this.onTrialPipe(); // a trial's ✓ flag (plan 33)
+        if (this.runIsTrial) this.onTrialPipe(); // a trial's speed for the pipes passed, and its ✓ flag (plan 33)
         if (this.runStatsOn) this.statCall('pipe', this.effects.powerActive());
         this.levelBar.setProgress(levelProgress(this.pipesPassed, this.level, this.tune));
         this.scoreText.setText(String(this.score));

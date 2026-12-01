@@ -252,3 +252,79 @@ test('the ✓ flag: set as the trial\'s own pipes reach the goal, never before (
   s.onTrialPipe();
   assert.equal(s.trial.reached, true, 'held');
 });
+
+// 1.4, rule families A: gap and gap height (trials 1, 3, 7) and speed (2, 4), read from the scene.
+
+/** Each spawned pair's gap from the pipes Play placed: { k, top, bottom, h, y }. */
+function pairsFrom(got) {
+  const pipes = got.filter((g) => g[0] === 'pipe');
+  const out = [];
+  for (let i = 0; i + 1 < pipes.length; i += 2) {
+    const top = pipes[i][2];
+    const bottom = pipes[i + 1][2];
+    out.push({ k: i / 2 + 1, h: bottom - top, y: (top + bottom) / 2 });
+  }
+  return out;
+}
+
+test('gap height per pair from the scene: Squeeze shrinks 10 every 5, Heavy Load 5 every 10; the others hold 340', async () => {
+  const { trialCourse: course, trialRunStart: begin } = await import('../src/trials.js');
+  const { gapBounds } = await import('../src/logic.js');
+  for (const id of ['squeeze', 'heavy_load', 'high_low', 'fast_food']) {
+    const tr = trialById(id);
+    const seen = pairsFrom(trialSpawner(id, { pairs: 70 }).got);
+    const ref = course(tr, T);
+    for (const p of seen) {
+      assert.ok(Math.abs(p.h - tr.gap(p.k)) < 1e-9, `${id} pair ${p.k}: the gap Play built (${p.h})`);
+      const cfg = { gameHeight: 1280, ceilingHeight: T.ceilingHeight, groundHeight: T.groundHeight, gapHeight: tr.gap(p.k), gapMargin: T.gapMargin };
+      assert.ok(Math.abs(p.y - ref.gapY(begin(T).pipes + p.k, cfg)) < 1e-9, `${id} pair ${p.k}: the trial's centre`);
+      const b = gapBounds(cfg);
+      assert.ok(p.y >= b.minY && p.y <= b.maxY);
+    }
+  }
+  const sq = pairsFrom(trialSpawner('squeeze', { pairs: 11 }).got);
+  assert.deepEqual([sq[0].h, sq[4].h, sq[5].h, sq[10].h].map(Math.round), [340, 340, 330, 320]);
+});
+
+test('High Road, Low Road from the scene: odd pairs high, even pairs low, every attempt the same', () => {
+  const a = pairsFrom(trialSpawner('high_low', { pairs: 30 }).got);
+  const b = pairsFrom(trialSpawner('high_low', { pairs: 30 }).got);
+  assert.deepEqual(a, b, 'the same course each attempt');
+  for (const p of a) assert.equal(Math.sign(p.y - 640), p.k % 2 ? -1 : 1, `pair ${p.k}`);
+});
+
+test('speed from the scene: Fast Food at 420 from the start; Rush Hour +15 at every 10th pipe, pushed onto everything scrolling', () => {
+  const ff = trialSpawner('fast_food').s;
+  assert.equal(ff.diff.pipeSpeed, 420);
+  ff.pipesPassed = 35 + 37;
+  ff.onTrialPipe();
+  assert.equal(ff.diff.pipeSpeed, 420, 'no escalation');
+  const rh = trialSpawner('rush_hour').s;
+  let pushed = 0;
+  rh.applyScroll = () => (pushed += 1);
+  assert.equal(rh.diff.pipeSpeed, 300, 'below cruise at the start');
+  for (let p = 1; p <= 9; p += 1) {
+    rh.pipesPassed = 35 + p;
+    rh.onTrialPipe();
+  }
+  assert.deepEqual([rh.diff.pipeSpeed, pushed], [300, 0], 'nothing moves before the 10th');
+  rh.pipesPassed = 35 + 10;
+  rh.onTrialPipe();
+  assert.deepEqual([rh.diff.pipeSpeed, pushed], [315, 1], 'the 10th pipe: faster, and the world re-speeded (applyScroll)');
+  rh.pipesPassed = 35 + 20;
+  rh.onTrialPipe();
+  assert.equal(rh.diff.pipeSpeed, 330);
+  assert.equal(rh.diff.gapHeight, trialById('rush_hour').gap(1), 'the pass touches only the speed');
+});
+
+test('a pair spawned after a speed change scrolls at the new speed (spawnPipePair reads scrollSpeed from the diff)', () => {
+  const { s, got } = trialSpawner('rush_hour');
+  const speeds = [];
+  s.pipes = { create: () => ({ ...absorb(), setVelocityX: (v) => speeds.push(v), setOrigin() { return this; }, setFlipY() { return this; }, setDisplaySize() { return this; }, setData() { return this; }, setTexture() { return this; }, frame: { width: 128, height: 1280 }, body: { setSize() {} } }) };
+  s.applyScroll = () => {};
+  s.pipesPassed = 35 + 10;
+  s.onTrialPipe();
+  s.spawnPipePair();
+  assert.deepEqual(speeds, [-315, -315]);
+  assert.ok(got.length >= 2);
+});
