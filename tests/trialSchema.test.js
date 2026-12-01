@@ -508,3 +508,132 @@ test('the upgrade, on: over the live schema, a trial run is stored, posted, held
   assert.equal(await release(db, P, R), true);
   assert.deepEqual(await trow(db, P), { name: 'Upgraded', pipes: 27 });
 });
+
+// --- 3.5: trial_board, trial_bests, player_stats.trial -------------------------------------------------------
+
+const tboard = (db, caller, trial = 'squeeze', limit = null, offset = null) =>
+  asAnon(db, 'select * from public.trial_board($1, $2, coalesce($3::int, 10), coalesce($4::int, 0))', [caller, trial, limit, offset]).then((r) => r.rows);
+const tboardDefault = (db, caller, trial = 'squeeze') => asAnon(db, 'select * from public.trial_board($1, $2)', [caller, trial]).then((r) => r.rows);
+const bests = (db, pid) => asAnon(db, 'select public.trial_bests($1) as r', [pid]).then((r) => r.rows[0].r);
+const stats = (db, { pid = null, name = null }) => asAnon(db, 'select public.player_stats($1, $2) as r', [pid, name]).then((r) => r.rows[0].r);
+const line = (rows) => rows.map((r) => `${r.rank} ${r.name} ${r.pipes}${r.me ? ' me' : ''}`);
+/** Writes a board straight into trial_scores (owner): [tag, name, pipes, seconds ago] each; their ids. */
+async function seedBoard(db, rows, trial = 'squeeze', rev = 1) {
+  const ids = {};
+  for (const [tag, name, pipes, ago] of rows) {
+    ids[tag] = id(tag);
+    await db.query(`insert into public.trial_scores (player_id, trial, rev, name, pipes, posted_at, updated_at)
+                    values ($1, $2, $3, $4, $5, now() - make_interval(secs => $6), now() - make_interval(secs => $6))`, [ids[tag], trial, rev, name, pipes, ago]);
+  }
+  return ids;
+}
+
+test("trial_board: a trial's board on its current rev, most pipes first and the earlier post first on a tie; the caller flagged, and appended with their true rank; the total; names and numbers, never ids", async () => {
+  const db = await dbOn();
+  const rows = [];
+  for (let i = 1; i <= 14; i += 1) rows.push([`Tb${i}`, `P${i}`, 100 - i, 1000 - i]);
+  rows.push(['TbTieA', 'TieEarly', 95, 2000], ['TbTieB', 'TieLate', 95, 10]); // a tie with P5 (95, 995 s ago)
+  const ids = await seedBoard(db, rows);
+  await seedBoard(db, [['TbOld', 'OldRev', 500, 50]], 'squeeze', 2); // a rev the catalog has not reached: never shown
+  await seedBoard(db, [['TbOther', 'Elsewhere', 400, 50]], 'tailgate');
+  const top = await tboardDefault(db, null);
+  assert.equal(top.length, 10, 'the top 10 by default');
+  assert.deepEqual(line(top).slice(3, 8), ['4 P4 96', '5 TieEarly 95', '6 P5 95', '7 TieLate 95', '8 P6 94'], 'a tie: the earlier post first');
+  assert.ok(top.every((r) => r.total === 16 && r.me === false));
+  assert.deepEqual(Object.keys(top[0]).sort(), ['me', 'name', 'pipes', 'rank', 'total']);
+  const mine = await tboardDefault(db, ids.Tb14);
+  assert.equal(mine.length, 11);
+  assert.equal(line(mine).at(-1), '16 P14 86 me', 'appended with its true rank');
+  assert.equal(line(await tboardDefault(db, ids.Tb2))[1], '2 P2 98 me', 'flagged on its own page, not appended');
+  assert.deepEqual(line(await tboard(db, null, 'squeeze', 3, 10)), ['11 P9 91', '12 P10 90', '13 P11 89'], 'a page from p_offset');
+  assert.deepEqual(await tboard(db, null, 'gauntlet'), [], 'a trial the catalog does not have');
+  assert.deepEqual(line(await tboard(db, null, 'tailgate')), ['1 Elsewhere 400']);
+  await assert.rejects(asAnon(db, 'select * from public.trial_rows(null, $1, 1)', ['squeeze']), /permission denied/, 'the rows helper is internal');
+});
+
+test('trial_board names a player by their 🏆 name when they have one, as the other boards do', async () => {
+  const db = await dbOn();
+  const P = id('TwP');
+  await flown(db, P, 'TrialName', 15);
+  await db.query("insert into public.scores (player_id, name, score, toilet, level) values ($1, 'BoardName', 10, false, 1)", [P]);
+  assert.deepEqual(line(await tboard(db, null)), ['1 BoardName 15']);
+});
+
+test('a hidden player leaves every trial board but their own view of it; their held best is shown to them alone, at its rank', async () => {
+  const db = await dbOn();
+  const ids = await seedBoard(db, [['ThA', 'Ann', 40, 100], ['ThB', 'Bob', 20, 90]]);
+  const H = id('ThH');
+  const R = await flown(db, H, 'Hidey', 30);
+  assert.deepEqual(line(await tboard(db, null)), ['1 Ann 40', '2 Hidey 30', '3 Bob 20']);
+  await hold(db, H, R);
+  assert.deepEqual(line(await tboard(db, ids.ThA)), ['1 Ann 40 me', '2 Bob 20'], 'held: gone for others');
+  assert.deepEqual(line(await tboard(db, H)), ['1 Ann 40', '2 Hidey 30 me', '3 Bob 20'], 'but the held player sees their best');
+  await release(db, H, R);
+  assert.equal(await flag(db, 'Hidey'), 1);
+  assert.deepEqual(line(await tboard(db, null)), ['1 Ann 40', '2 Bob 20'], 'hidden: gone for others');
+  assert.ok((await tboard(db, null)).every((r) => r.total === 2), 'and from the count');
+  assert.deepEqual(line(await tboard(db, H)), ['1 Ann 40', '2 Hidey 30 me', '3 Bob 20'], 'their own view unchanged');
+  await unflag(db, 'Hidey');
+  assert.deepEqual(line(await tboard(db, null)), ['1 Ann 40', '2 Hidey 30', '3 Bob 20'], 'unflagged: back');
+});
+
+test("trial_bests: the player's own bests, every trial and rev, each the higher of the stored row and a held post; by their own id (resolved), never by name", async () => {
+  const db = await dbOn();
+  const P = id('TtP');
+  assert.deepEqual(await bests(db, P), [], 'none yet');
+  assert.equal(await bests(db, 'not-an-id'), null);
+  await flown(db, P, 'Bester', 26);
+  await tunpace(db, P);
+  await flown(db, P, 'Bester', 11, 'rush_hour');
+  await tunpace(db, P);
+  await db.query("insert into public.trial_scores (player_id, trial, rev, name, pipes, posted_at) values ($1, 'squeeze', 2, 'Bester', 3, now() - interval '1 hour')", [P]); // a later rev's row (after a retune)
+  const R = await trialRun(db, P, { pipes: 31 });
+  await hold(db, P, R);
+  assert.equal(await tpost(db, P, 'Bester', 31), 'kept');
+  assert.deepEqual(await bests(db, P), [{ id: 'rush_hour', rev: 1, best: 11 }, { id: 'squeeze', rev: 1, best: 31 }, { id: 'squeeze', rev: 2, best: 3 }]);
+  const M = id('TtOld');
+  await db.query('insert into public.player_aliases (alias_id, canonical_id) values ($1, $2)', [M, P]);
+  assert.deepEqual((await bests(db, M)).length, 3, 'an old id reads the player it was merged into');
+});
+
+test("player_stats' trial: for each trial a player flew, their best and place on its current rev and their most pipes on any rev; by name as anyone sees it, by id with their own held best", async () => {
+  const db = await dbOn();
+  await seedBoard(db, [['TsA', 'Ann', 40, 100], ['TsB', 'Bob', 20, 90]]);
+  const P = id('TsP');
+  await flown(db, P, 'Statter', 30);
+  await tunpace(db, P);
+  await flown(db, P, 'Statter', 26, 'tailgate');
+  await db.query("insert into public.trial_scores (player_id, trial, rev, name, pipes, posted_at) values ($1, 'peristalsis', 2, 'Statter', 60, now() - interval '1 hour')", [P]); // only a later rev's row
+  const byName = await stats(db, { name: 'Statter' });
+  assert.equal(byName.found, true);
+  assert.equal(byName.name, 'Statter', 'a player with trial rows only is named by them');
+  assert.deepEqual(byName.trial, [
+    { id: 'squeeze', best: 30, place: 2, maxPipes: 30 },
+    { id: 'tailgate', best: 26, place: 1, maxPipes: 26 },
+    { id: 'peristalsis', best: null, place: null, maxPipes: 60 },
+  ], 'in catalog order; no best or place on a rev not yet flown');
+  await tunpace(db, P);
+  const R = await trialRun(db, P, { pipes: 45 });
+  await hold(db, P, R);
+  assert.equal(await tpost(db, P, 'Statter', 45), 'kept');
+  assert.deepEqual((await stats(db, { name: 'Statter' })).trial[0], { id: 'squeeze', best: 30, place: 2, maxPipes: 30 }, 'others see the stored best');
+  assert.deepEqual((await stats(db, { pid: P })).trial[0], { id: 'squeeze', best: 45, place: 1, maxPipes: 45 }, 'their own device sees its held best');
+  assert.deepEqual((await stats(db, { name: 'Ann' })).trial, [{ id: 'squeeze', best: 40, place: 1, maxPipes: 40 }], 'a trial-only player is found by their trial name');
+  const none = id('TsNone');
+  await asAnon(db, 'select public.submit_score($1, $2, 5, false, 1)', [none, 'NoTrials']);
+  assert.deepEqual((await stats(db, { pid: none })).trial, [], 'never flown: an empty list');
+});
+
+test('anon may call submit_trial_score, trial_board and trial_bests, and nothing else of the trials; a signed-in device none of them', async () => {
+  const db = await freshDb();
+  const can = async (role, sig) => (await db.query(`select has_function_privilege($1, $2, 'execute') as r`, [role, sig])).rows[0].r;
+  for (const sig of ['public.submit_trial_score(text, text, text, int, int)', 'public.trial_board(text, text, int, int)', 'public.trial_bests(text)']) {
+    assert.equal(await can('anon', sig), true, sig);
+    assert.equal(await can('authenticated', sig), false, sig);
+  }
+  for (const sig of ['public.trial_catalog()', 'public.trials_from()', 'public.trial_rows(text, text, int)',
+    'public.post_must_hold(text, boolean, int, int, date, text, int)', 'public.post_run(text, boolean, int, int, date, text, int)']) {
+    assert.equal(await can('anon', sig), false, sig);
+    assert.equal(await can('authenticated', sig), false, sig);
+  }
+});

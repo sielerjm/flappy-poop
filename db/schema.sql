@@ -25,7 +25,8 @@
 --   * call daily_board(...)        the 🌞 board for a day (names and scores, never ids); a page from p_offset (plan 28)
 --   * call submit_counters(...)    add a batch of runs to the player's lifetime counters (2026-11-11)
 --   * call claim_achievements(...) record achievements the game says the player earned (2026-11-11)
---   * call player_stats(...)       any player's public profile, by id or board name (never ids); day streaks too (plan 34)
+--   * call player_stats(...)       any player's public profile, by id or board name (never ids); day streaks too (plan 34);
+--                                  💪 trial bests and places (plan 33)
 --   * call board_tags(...)         the 🔧 / 🎖️ / 🆕 tags of the names a board shows (2026-11-12)
 --   * call share_education(...)    put the player on the 📚 education board, by their own choice (2026-11-13); by invitation (plan 28)
 --   * call submit_education_grades(...) add a batch of graded education runs to a sharing player's row
@@ -52,6 +53,9 @@
 --                                  drops them from its save: their own id only, scores and levels only
 --   * call submit_trial_score(...) a 💪 trial best (plan 33, from 1 Jan 2027: 'not_open' before): kept per player,
 --                                  trial and rev, larger only; its run row first (require_run)
+--   * call trial_board(...)        a 💪 trial's board on its current rev: names and pipes, never ids; the top 10 and the
+--                                  caller's own place by default, a page from p_offset
+--   * call trial_bests(...)        the player's own 💪 bests, every trial and rev: their own id only, numbers only
 -- Online play (plan 39). A device entering online play signs in anonymously (Supabase Auth: no email,
 -- nothing sent at sign-in), so its requests run as `authenticated`, which may call these and nothing
 -- else (anon may call none of them; a session token sent to an anon function is refused):
@@ -136,7 +140,8 @@
 -- submit_daily_score / daily_board / submit_counters / claim_achievements /
 -- player_stats / board_tags / share_education / submit_education_grades / rename_education /
 -- unshare_education / education_board / enrol_research / submit_research_events / delete_research /
--- submit_runs / score_board / schema_version / play_days / own_retractions / submit_trial_score;
+-- submit_runs / score_board / schema_version / play_days / own_retractions / submit_trial_score /
+-- trial_board / trial_bests;
 -- an old client keeps working (same submit_score signature).
 --
 -- Maintenance (SQL editor):
@@ -247,6 +252,16 @@
 --     online_races and online_history from git (plan 39, 2.7) and run this file; then
 --     drop function public.online_shown_name(text);
 --     drop table public.friendships, public.blocks, public.friend_asks, public.online_trust.
+--   undo 💪 Trials (plan 33), in this order: first drop function public.submit_trial_score(text, text, text, int, int),
+--     public.trial_board(text, text, int, int), public.trial_bests(text), public.trial_rows(text, text, int),
+--     public.post_must_hold(text, boolean, int, int, date, text, int),
+--     public.post_run(text, boolean, int, int, date, text, int) (so the old file's five-argument pair is not made beside
+--     them); delete from public.held_scores where board = 'trial'; delete from public.run_log where mode = 'trial';
+--     then restore this file from git (0.39.2, 42394a0) and run it; then drop function public.trial_catalog(),
+--     public.trials_from(); drop table public.trial_scores;
+--     alter table public.run_log drop constraint run_log_trial_check, drop column trial, drop column trial_rev;
+--     alter table public.held_scores drop constraint held_scores_trial_check, drop column trial, drop column trial_rev,
+--       drop constraint held_scores_board_check, add constraint held_scores_board_check check (board in ('scores', 'daily')).
 --   race scores off the 🏆 board (plan 61, 1 Dec 2026): no race score raises a 🏆 row (post_is_race). The
 --     one-off repair of the rows a race had already raised is db/plan61-repair.sql (its own file, with its
 --     own undo block). The retracted race bests, owner only: select * from public.score_retractions;
@@ -3306,6 +3321,11 @@ revoke all on public.research_summary, public.research_by_card, public.research_
 --                { single, daily }, each { now, best } in days (day_streak). Daily: UTC course days.
 --                Single: local days in the player's time zone (player_meta.tz, from play_days; UTC
 --                before their device has sent one), best never below player_meta.single_best.
+--   trial        plan 33: [{ id, best, place, maxPipes }] for each 💪 trial (trial_catalog order) the
+--                player has flown on any rev: best and place on its current rev (null before they
+--                fly it), ranked as trial_board; maxPipes, their most on any rev (another player's ✓
+--                count). By name, as anyone sees the board; by id, as the player does (their held
+--                best too, trial_rows).
 create or replace function public.player_stats(p_player_id text default null, p_name text default null)
 returns jsonb
 language plpgsql
@@ -3325,6 +3345,8 @@ declare
   v_tz text;
   v_single jsonb;
   v_streak_daily jsonb;
+  v_trial jsonb;
+  v_own boolean := p_player_id ~ '^[A-Za-z0-9_-]{22}$';
 begin
   if p_player_id ~ '^[A-Za-z0-9_-]{22}$' then
     v_id := public.resolve_player(p_player_id);
@@ -3342,6 +3364,7 @@ begin
     (select s.name from public.scores s where s.player_id = v_id order by s.updated_at desc limit 1),
     (select t.name from public.tournament_stats t where t.player_id = v_id),
     (select d.name from public.daily_scores d where d.player_id = v_id order by d.submitted_at desc limit 1),
+    (select x.name from public.trial_scores x where x.player_id = v_id order by x.updated_at desc limit 1),
     (select e.name from public.education_public e where e.player_id = v_id));
   v_c := coalesce((select pc.counters from public.player_counters pc where pc.player_id = v_id), '{}'::jsonb);
   v_games := coalesce((v_c->>'games')::bigint, 0);
@@ -3395,6 +3418,30 @@ begin
                 coalesce((select m.single_best from public.player_meta m where m.player_id = v_id), 0))));
   v_streak_daily := public.day_streak(public.streak_days(v_id, 'daily', 'UTC'), (now() at time zone 'utc')::date);
 
+  -- 💪 Trials (plan 33).
+  select coalesce(jsonb_agg(jsonb_build_object('id', c.id, 'best', b.pipes, 'place', b.place, 'maxPipes', m.most)
+                            order by c.ord), '[]'::jsonb)
+  into v_trial
+  from public.trial_catalog() with ordinality as c(id, rev, ord)
+  cross join lateral (
+    select max(y.pipes)::int as most
+    from (
+      select x.pipes from public.trial_scores x where x.player_id = v_id and x.trial = c.id
+      union all
+      select coalesce(h.pipes, h.score) from public.held_scores h
+      where v_own and h.player_id = v_id and h.board = 'trial' and h.trial = c.id and h.released_at is null
+    ) y
+  ) m
+  left join lateral (
+    select r.pipes, r.place
+    from (
+      select t.pid, t.pipes, row_number() over (order by t.pipes desc, t.at asc, t.pid asc)::int as place
+      from public.trial_rows(case when v_own then v_id end, c.id, c.rev) t
+    ) r
+    where r.pid = v_id
+  ) b on true
+  where m.most is not null;
+
   return jsonb_build_object(
     'found', true,
     'name', v_name,
@@ -3421,7 +3468,8 @@ begin
                     'runs', e.runs,
                     'badges', e.badges)
                   from public.education_public e where e.player_id = v_id),
-    'streaks', jsonb_build_object('single', v_single, 'daily', v_streak_daily));
+    'streaks', jsonb_build_object('single', v_single, 'daily', v_streak_daily),
+    'trial', v_trial);
 end;
 $$;
 
@@ -4269,6 +4317,102 @@ begin
 end;
 $$;
 
+-- trial_rows: one 💪 trial board (trial and rev) as p_caller sees it: everyone's visible rows (a hidden player's left
+-- out, plan 30) and the caller's own at their own best, the higher of their stored row and their best unreleased
+-- held post, hidden or not (as own_best does for 🏆; a held run's row is shown to its player alone). p_caller null:
+-- the visible rows alone. trial_board and player_stats rank it the same way: most pipes, then the earlier post.
+-- Internal.
+create or replace function public.trial_rows(p_caller text, p_trial text, p_rev int)
+returns table (pid text, name text, pipes int, at timestamptz)
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select x.player_id, x.name, x.pipes, x.posted_at
+  from public.trial_scores x
+  where x.trial = p_trial and x.rev = p_rev and x.player_id is distinct from p_caller
+    and not public.player_hidden(x.player_id)
+  union all
+  select o.pid, o.name, o.pipes, o.at
+  from (
+    select distinct on (y.pid) y.pid, y.name, y.pipes, y.at
+    from (
+      select x.player_id as pid, x.name, x.pipes, x.posted_at as at, 0 as pri from public.trial_scores x
+      where x.player_id = p_caller and x.trial = p_trial and x.rev = p_rev
+      union all
+      select h.player_id, h.name, coalesce(h.pipes, h.score), h.posted_at, 1 from public.held_scores h
+      where h.player_id = p_caller and h.board = 'trial' and h.trial = p_trial and h.trial_rev = p_rev
+        and h.released_at is null
+    ) y
+    order by y.pid, y.pipes desc, y.pri asc
+  ) o;
+$$;
+revoke execute on function public.trial_rows(text, text, int) from public, anon, authenticated;
+
+-- trial_board: trial p_trial's board on its current rev (trial_catalog; empty for a trial it does not have): p_limit
+-- places from p_offset + 1 (1 to 100; the top 10 by default, as the Trials overlay shows), most pipes first, the
+-- earlier post first on a tie, each named by the player's 🏆 name when they have one (as daily_board). With
+-- p_player_id, that player's row is flagged `me` and appended with its true rank when it is not on the page, at their
+-- own best (trial_rows: their held best too, and their row when hidden). `total` is how many the board holds as the
+-- caller sees it. Names and numbers, never ids. p_offset keeps a later push's pages free of a signature change.
+create or replace function public.trial_board(p_player_id text default null, p_trial text default null, p_limit int default 10, p_offset int default 0)
+returns table (rank int, name text, pipes int, me boolean, total int)
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  with caller as (
+    select public.resolve_player(p_player_id) as cid where p_player_id ~ '^[A-Za-z0-9_-]{22}$'
+  ), page as (
+    select least(greatest(coalesce(p_offset, 0), 0), 1000000) as lo,
+           least(greatest(coalesce(p_offset, 0), 0), 1000000) + least(greatest(coalesce(p_limit, 10), 1), 100) as hi
+  ), cur as (
+    select c.id, c.rev from public.trial_catalog() c where c.id = p_trial
+  ), ranked as (
+    select t.pid,
+           coalesce((select s.name from public.scores s where s.player_id = t.pid order by s.updated_at desc limit 1), t.name) as pname,
+           t.pipes as ppipes,
+           row_number() over (order by t.pipes desc, t.at asc, t.pid asc)::int as prank,
+           (count(*) over ())::int as ptotal
+    from cur, public.trial_rows((select cid from caller), cur.id, cur.rev) t
+  )
+  select r.prank, r.pname, r.ppipes, coalesce(r.pid = (select cid from caller), false), r.ptotal
+  from ranked r
+  where (r.prank > (select lo from page) and r.prank <= (select hi from page)) or r.pid = (select cid from caller)
+  order by r.prank;
+$$;
+
+-- trial_bests: the player's own 💪 bests, every trial and rev they have a row or an unreleased held post on, each the
+-- higher of the two (their own view, as own_best), so a device pulls its bests and its ✓ (a best at the trial's goal
+-- on any rev) at sync. By the player's own secret id (resolved), never by name; null for a malformed id.
+-- [{ id, rev, best }] by id, then rev.
+create or replace function public.trial_bests(p_player_id text)
+returns jsonb
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select case
+    when p_player_id is null or p_player_id !~ '^[A-Za-z0-9_-]{22}$' then null
+    else coalesce((
+      select jsonb_agg(jsonb_build_object('id', b.trial, 'rev', b.rev, 'best', b.best) order by b.trial, b.rev)
+      from (
+        select y.trial, y.rev, max(y.pipes)::int as best
+        from (
+          select x.trial, x.rev, x.pipes from public.trial_scores x
+          where x.player_id = public.resolve_player(p_player_id)
+          union all
+          select h.trial, h.trial_rev, coalesce(h.pipes, h.score) from public.held_scores h
+          where h.player_id = public.resolve_player(p_player_id) and h.board = 'trial' and h.released_at is null
+        ) y
+        group by y.trial, y.rev
+      ) b), '[]'::jsonb)
+  end;
+$$;
+
 
 -- score_board: the 🏆 top list for the player with this id (their own rows at their own best,
 -- plan 30), or for nobody (null: the visible rows, as the table read gives them). Names, never ids.
@@ -4351,6 +4495,10 @@ revoke execute on function public.advent_board(text, int, int, int) from public,
 grant  execute on function public.advent_board(text, int, int, int) to anon;
 revoke execute on function public.submit_trial_score(text, text, text, int, int) from public, authenticated;
 grant  execute on function public.submit_trial_score(text, text, text, int, int) to anon;
+revoke execute on function public.trial_board(text, text, int, int) from public, authenticated;
+grant  execute on function public.trial_board(text, text, int, int) to anon;
+revoke execute on function public.trial_bests(text) from public, authenticated;
+grant  execute on function public.trial_bests(text) to anon;
 
 -- ===========================================================================
 -- Online play (plan 39): a race by code between two devices, over Supabase Realtime.
@@ -6844,7 +6992,7 @@ returns text
 language sql
 immutable
 as $$
-  select '963b30c702d70adb'::text; -- schema stamp
+  select '28f771f12f64908a'::text; -- schema stamp
 $$;
 revoke execute on function public.schema_version() from public, authenticated;
 grant  execute on function public.schema_version() to anon;

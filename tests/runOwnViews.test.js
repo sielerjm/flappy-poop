@@ -4,7 +4,7 @@
 // shape held or not. Run in PGlite as the game's anon role.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { freshDb, asAnon, id } from './support/postgrest.js';
+import { freshDb, asAnon, id, pinServerDay } from './support/postgrest.js';
 import { TUNING } from '../src/config.js';
 import { levelEnd } from '../src/logic.js';
 
@@ -115,4 +115,33 @@ test('anon may call score_board; the helpers behind it are internal', async () =
   for (const sql of ["select * from public.own_best('a')", "select * from public.board_rows('a')"]) {
     await assert.rejects(asAnon(db, sql), /permission denied/, sql);
   }
+});
+
+test("a held 💪 trial best (plan 33) on its player's own views: trial_board's me row, trial_bests and player_stats by id; everyone else sees the stored best", async () => {
+  const db = await freshDb();
+  await pinServerDay(db, '2027-01-05');
+  const [A, H] = [id('VtA'), id('VtH')];
+  const fly = async (pid, pipes) => {
+    seq += 1;
+    const end = Date.now() - 1000;
+    const len = 5000 + 1300 * pipes;
+    const r = { run_id: id(`Vt${seq}`), session: 'sessionAB12', mode: 'trial', trial: 'squeeze', trial_rev: 1, score: pipes, level: TUNING.trials.level, started_at: end - len, ended_at: end, length_ms: len, version: '0.40.0', data: { pipes } };
+    await asAnon(db, 'select public.submit_runs($1, $2::bigint, $3::jsonb)', [pid, Date.now(), JSON.stringify([r])]);
+    await db.query("update public.run_log set received_at = received_at - interval '6 seconds' where player_id = $1", [pid]);
+    return r.run_id;
+  };
+  const tpost = (pid, name, pipes) => asAnon(db, "select public.submit_trial_score($1, $2, 'squeeze', 1, $3) as r", [pid, name, pipes]).then((r) => r.rows[0].r);
+  const tb = (pid) => asAnon(db, "select name, pipes, me from public.trial_board($1, 'squeeze')", [pid]).then((r) => r.rows.map((x) => `${x.name} ${x.pipes}${x.me ? ' me' : ''}`));
+  await fly(A, 40);
+  assert.equal(await tpost(A, 'Ann', 40), 'ok');
+  await fly(H, 10);
+  assert.equal(await tpost(H, 'Holdy', 10), 'ok');
+  await db.query("update public.trial_scores set posted_at = posted_at - interval '6 seconds' where player_id = $1", [H]);
+  await hold(db, H, await fly(H, 50));
+  assert.equal(await tpost(H, 'Holdy', 50), 'kept', 'held: answered as a post that raised nothing');
+  assert.deepEqual(await tb(A), ['Ann 40 me', 'Holdy 10'], 'others see the stored best');
+  assert.deepEqual(await tb(H), ['Holdy 50 me', 'Ann 40'], 'the held player sees their held best, once, at its rank');
+  assert.deepEqual((await asAnon(db, 'select public.trial_bests($1) as r', [H])).rows[0].r, [{ id: 'squeeze', rev: 1, best: 50 }]);
+  assert.deepEqual((await stats(db, { pid: H })).trial, [{ id: 'squeeze', best: 50, place: 1, maxPipes: 50 }]);
+  assert.deepEqual((await stats(db, { name: 'Holdy' })).trial, [{ id: 'squeeze', best: 10, place: 2, maxPipes: 10 }]);
 });

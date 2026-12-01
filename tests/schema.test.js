@@ -699,6 +699,7 @@ test('player_stats: single-player averages and the board level, daily podiums ra
     tags: [],
     education: null,
     streaks: { single: { now: 0, best: 0 }, daily: { now: 0, best: 0 } },
+    trial: [], // plan 33: no 💪 trial flown
   });
 });
 
@@ -1833,6 +1834,7 @@ async function liveView(db) {
     const p = (await call('select public.player_stats($1, $2) as r', [pid, name]))[0].r;
     delete p.education;
     delete p.streaks; // plan 34, 34.14's new answer (tests/playDays.test.js); everything else answers as before
+    delete p.trial; // plan 33's new answer (tests/trialSchema.test.js)
     return p;
   };
   return {
