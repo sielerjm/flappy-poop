@@ -1,0 +1,122 @@
+// 💪 Trials on the server (plan 33, Stage 3): db/schema.sql's trial_scores, the run row's trial fields,
+// submit_trial_score, the hold, the board and the profile, in PGlite as the game's anon role. A trial
+// board keys on (trial, rev); the best is kept per player; a post needs its run first (require_run);
+// the server opens on TUNING.trials.from (utc_today(), which a test redefines: pinServerDay).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { PGlite } from '@electric-sql/pglite';
+import { freshDb, asAnon, id, SCHEMA, SUPABASE_PREAMBLE, pinServerDay } from './support/postgrest.js';
+import { TUNING as T } from '../src/config.js';
+import { TRIALS } from '../src/trials.js';
+
+const FIXTURE = readFileSync(new URL('./fixtures/schema-applied.sql', import.meta.url), 'utf8');
+const OPEN_DAY = '2027-01-05'; // a day the Trials are open (TUNING.trials.from is 2027-01-01)
+const LEVEL = T.trials.level;
+
+/** A database with the schema applied twice, its clock on `day`. */
+async function dbOn(day = OPEN_DAY) {
+  const db = await freshDb();
+  await pinServerDay(db, day);
+  return db;
+}
+
+const constraints = (db, table) =>
+  db.query("select conname, pg_get_constraintdef(c.oid) as def from pg_constraint c join pg_class t on t.oid = c.conrelid where t.relname = $1 and c.contype = 'c' order by conname", [table])
+    .then((r) => Object.fromEntries(r.rows.map((x) => [x.conname, x.def])));
+
+/** One run_log row written by the owner (no run_row_problem: 3.1 is the table's shape). */
+const logRow = (db, pid, runId, over = {}) => {
+  const r = { mode: 'trial', trial: 'squeeze', trial_rev: 1, score: 30, level: LEVEL, ...over };
+  return db.query(
+    "insert into public.run_log (player_id, run_id, session, mode, day, score, level, version, trial, trial_rev) values ($1, $2, 'sessionAB12', $3, $4::date, $5, $6, '0.40.0', $7, $8)",
+    [pid, runId, r.mode, r.day ?? null, r.score, r.level, r.trial, r.trial_rev],
+  );
+};
+const heldRow = (db, pid, over = {}) => {
+  const r = { board: 'trial', trial: 'squeeze', trial_rev: 1, score: 30, level: LEVEL, pipes: 30, ...over };
+  return db.query(
+    'insert into public.held_scores (player_id, board, day, name, score, level, pipes, trial, trial_rev) values ($1, $2, $3::date, $4, $5, $6, $7, $8, $9)',
+    [pid, r.board, r.day ?? null, 'Held', r.score, r.level, r.pipes, r.trial, r.trial_rev],
+  );
+};
+
+// --- 3.1: the table, the catalog, the widened run_log and held_scores --------------------------------
+
+test('trial_catalog() lists exactly the TRIALS ids and revs, in order; anon cannot call it', async () => {
+  const db = await freshDb();
+  const rows = (await db.query('select id, rev from public.trial_catalog()')).rows;
+  assert.deepEqual(rows, TRIALS.map((t) => ({ id: t.id, rev: t.rev })));
+  assert.equal(rows.length, 7, 'push 1: tiers 1 and 2');
+  await assert.rejects(asAnon(db, 'select * from public.trial_catalog()'), /permission denied/);
+});
+
+test('trial_scores: no role reads or writes it; one row per player, trial and rev; the board index; the checks', async () => {
+  const db = await freshDb();
+  for (const sql of ['select * from public.trial_scores', "insert into public.trial_scores (player_id, trial, rev, name, pipes) values ('a', 'squeeze', 1, 'x', 1)",
+    'update public.trial_scores set pipes = 1', 'delete from public.trial_scores']) {
+    await assert.rejects(asAnon(db, sql), /permission denied/, sql);
+  }
+  const P = id('TsP');
+  const ins = (over = {}) => {
+    const r = { pid: P, trial: 'squeeze', rev: 1, name: 'Trier', pipes: 12, ...over };
+    return db.query('insert into public.trial_scores (player_id, trial, rev, name, pipes) values ($1, $2, $3, $4, $5)', [r.pid, r.trial, r.rev, r.name, r.pipes]);
+  };
+  await ins();
+  await ins({ rev: 2 });
+  await ins({ trial: 'tailgate' });
+  await assert.rejects(ins(), /duplicate key/, 'one row per (player, trial, rev)');
+  await assert.rejects(ins({ trial: 'fast_food', pipes: 10001 }), /check/, 'pipes at most 10000');
+  await assert.rejects(ins({ trial: 'fast_food', pipes: -1 }), /check/);
+  await assert.rejects(ins({ trial: 'fast_food', rev: 0 }), /check/);
+  await assert.rejects(ins({ trial: 'fast_food', name: '' }), /check/);
+  await assert.rejects(ins({ pid: 'short', trial: 'fast_food' }), /check/);
+  const idx = (await db.query("select indexdef from pg_indexes where tablename = 'trial_scores'")).rows.map((r) => r.indexdef).join('\n');
+  assert.match(idx, /trial_scores_board ON public\.trial_scores USING btree \(trial, rev, pipes DESC, posted_at\)/);
+  assert.match(idx, /trial_scores_name_key/, 'name_blocked and player_by_name look names up');
+  assert.equal((await db.query("select relrowsecurity from pg_class where relname = 'trial_scores'")).rows[0].relrowsecurity, true);
+});
+
+test('run_log takes mode trial, with its trial and rev, and only then; held_scores takes board trial the same way', async () => {
+  const db = await freshDb();
+  const P = id('TrP');
+  await logRow(db, P, id('TrR1'));
+  await assert.rejects(logRow(db, P, id('TrR2'), { trial: null }), /check/, 'a trial row names its trial');
+  await assert.rejects(logRow(db, P, id('TrR3'), { trial_rev: null }), /check/, 'and its rev');
+  await assert.rejects(logRow(db, P, id('TrR4'), { mode: 'single' }), /check/, 'a single row names no trial');
+  await assert.rejects(logRow(db, P, id('TrR5'), { mode: 'daily', day: '2027-01-05' }), /check/, 'nor a Daily row');
+  await logRow(db, P, id('TrR6'), { mode: 'single', trial: null, trial_rev: null, score: 5, level: 1 });
+  await assert.rejects(logRow(db, P, id('TrR7'), { mode: 'challenge' }), /check/, 'no other mode');
+  await heldRow(db, P);
+  await assert.rejects(heldRow(db, P, { trial: null }), /check/);
+  await assert.rejects(heldRow(db, P, { board: 'scores' }), /check/, 'a 🏆 hold names no trial');
+  await heldRow(db, P, { board: 'scores', trial: null, trial_rev: null });
+  await assert.rejects(heldRow(db, P, { board: 'medals', trial: null, trial_rev: null }), /check/);
+});
+
+test('the upgrade: over the live schema (tests/fixtures/schema-applied.sql), the alter lines widen run_log and held_scores, whose checks sit inside create table if not exists', async () => {
+  const db = new PGlite();
+  await db.exec(SUPABASE_PREAMBLE);
+  await db.exec(FIXTURE);
+  const P = id('TuP');
+  await db.query("insert into public.run_log (player_id, run_id, session, mode, score, level, version) values ($1, $2, 'sessionAB12', 'single', 5, 1, '0.39.2')", [P, id('TuOld')]);
+  await db.query("insert into public.held_scores (player_id, board, name, score, level) values ($1, 'scores', 'Old', 5, 1)", [P]);
+  await db.exec(SCHEMA);
+  await db.exec(SCHEMA);
+  const held = await constraints(db, 'held_scores');
+  assert.match(held.held_scores_board_check, /'trial'/, 'the board check takes trial on a live table too');
+  assert.ok(held.held_scores_trial_check, 'the trial check is added on a live table');
+  const runs = await constraints(db, 'run_log');
+  assert.match(runs.run_log_mode_check, /'trial'/);
+  assert.ok(runs.run_log_trial_check);
+  await logRow(db, P, id('TuR1'));
+  await heldRow(db, P);
+  await assert.rejects(logRow(db, P, id('TuR2'), { trial: null }), /check/);
+  await assert.rejects(heldRow(db, P, { trial: null }), /check/);
+  assert.equal((await db.query('select count(*)::int as n from public.run_log where player_id = $1', [P])).rows[0].n, 2, 'the old row stays');
+});
+
+test("the privacy header names trial_scores among the tables no role may touch", () => {
+  const header = SCHEMA.slice(0, SCHEMA.indexOf('-- One player across devices'));
+  assert.match(header.replace(/\n--\s*/g, ' '), /nothing at all on [^.]*\btrial_scores\b/);
+});

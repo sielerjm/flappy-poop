@@ -105,7 +105,7 @@
 -- or research_responses (nor the research_* views), run_log, run_rejects, held_scores,
 -- score_steps, score_retractions, board_settings, online_profiles, online_players, online_pairings, rooms,
 -- join_attempts, online_secret, matches, online_settings, online_trust, friendships, blocks,
--- friend_asks, online_beats or advent_pieces (authenticated has nothing on any table either). Profiles are public
+-- friend_asks, online_beats, advent_pieces or trial_scores (authenticated has nothing on any table either). Profiles are public
 -- (2026-11-11): player_stats returns anyone's stats, counters, achievements and biggest rival, by
 -- the name a board shows; and, only for a player who shares them, their education grade (2026-11-13).
 --
@@ -159,6 +159,9 @@
 --   remove a player's medals: delete from public.tournament_stats where name = 'somebody';
 --   wipe the 🌞 Daily Dump boards: truncate public.daily_scores;
 --   remove a daily cheat: delete from public.daily_scores where name = 'somebody' and day = '2026-11-10';
+--   wipe the 💪 trial boards (plan 33; every rev): truncate public.trial_scores;
+--   remove one trial best: delete from public.trial_scores where name = 'somebody' and trial = 'squeeze';
+--     (holding its run is gentler: hold_run takes the row off the board and keeps it in held_scores)
 --   head-to-head, e.g. wins per pair (the rows stay owner-only; a profile shows
 --   only each player's biggest rival, by name):
 --     select player_a, player_b, winner_id, count(*) from public.tournament_matchups
@@ -503,7 +506,8 @@ grant select (name, score, toilet, level, updated_at) on public.scores to anon;
 -- makes them; never a test run or an education run). The device sends them in submit_runs before its
 -- score posts. A race (plan 39, 2.4b; mode 'race') is kept for review and backs no 🏆 post (plan 61): an
 -- online race's run the server writes from the agreed numbers (online_count_race; session 'online-race',
--- version 'server'), or an older client's split-screen half. Owner-only: no role may read or write the tables, and no
+-- version 'server'), or an older client's split-screen half. A 💪 trial run (plan 33; mode 'trial') names its trial
+-- and rev (trial, trial_rev; a row of any other mode names neither) and backs its trial post. Owner-only: no role may read or write the tables, and no
 -- profile or board shows them. A row is kept 90 days (received_at), except a held row and a hidden
 -- player's rows. Times: started_at and ended_at are the device's clock; clock_offset_ms is the
 -- server's clock minus the device's, measured when the batch was sent; received_at is the server's.
@@ -511,8 +515,10 @@ create table if not exists public.run_log (
   player_id       text not null check (player_id ~ '^[A-Za-z0-9_-]{22}$'), -- resolved (resolve_player)
   run_id          text not null check (run_id ~ '^[A-Za-z0-9_-]{22}$'),    -- made by the device
   session         text not null check (session ~ '^[A-Za-z0-9_-]{8,22}$'), -- one page load
-  mode            text not null check (mode in ('single', 'daily', 'race')),
+  mode            text not null check (mode in ('single', 'daily', 'race', 'trial')),
   day             date,                                                    -- the Daily's day
+  trial           text,                                                    -- a trial run's trial (trial_catalog), plan 33
+  trial_rev       int,                                                     -- and its rev
   stub            boolean not null default false,                          -- a Daily cut off by a reload
   score           int  not null check (score between 0 and 10000),
   level           int  not null check (level between 1 and 7),
@@ -533,9 +539,16 @@ create table if not exists public.run_log (
   check (not stub or mode = 'daily')
 );
 create index if not exists run_log_received on public.run_log (player_id, received_at);
--- A table from before plan 39 (2.4b) takes single and daily only.
+-- A table from before plan 39 (2.4b) takes single and daily only; one from before plan 33 has no trial.
 alter table public.run_log drop constraint if exists run_log_mode_check;
-alter table public.run_log add constraint run_log_mode_check check (mode in ('single', 'daily', 'race'));
+alter table public.run_log add constraint run_log_mode_check check (mode in ('single', 'daily', 'race', 'trial'));
+-- Plan 33 on a live table (create table if not exists leaves it as it was): a trial run names its trial and rev,
+-- and a row of any other mode names neither.
+alter table public.run_log add column if not exists trial text;
+alter table public.run_log add column if not exists trial_rev int;
+alter table public.run_log drop constraint if exists run_log_trial_check;
+alter table public.run_log add constraint run_log_trial_check
+  check ((mode = 'trial') = (trial is not null) and (trial is null) = (trial_rev is null));
 create index if not exists run_log_started on public.run_log (player_id, started_at);
 alter table public.run_log enable row level security;
 revoke all on public.run_log from public, anon, authenticated;
@@ -554,9 +567,11 @@ revoke all on public.run_rejects from public, anon, authenticated;
 create table if not exists public.held_scores (
   id          bigserial primary key,
   player_id   text not null,
-  board       text not null check (board in ('scores', 'daily')),
+  board       text not null check (board in ('scores', 'daily', 'trial')),
   toilet      boolean not null default false,
   day         date,
+  trial       text,                                  -- a 💪 trial post's trial and rev (plan 33)
+  trial_rev   int,
   name        text not null,
   score       int  not null,
   level       int  not null,
@@ -566,6 +581,16 @@ create table if not exists public.held_scores (
   released_at timestamptz,
   check ((board = 'daily') = (day is not null))
 );
+-- Plan 33 on a live table: the board check above is inline in create table if not exists, which leaves a live
+-- table as it was, so it is dropped and made again here (a hold on a trial post would otherwise fail on live), with
+-- the trial columns and their check (a trial post names its trial and rev; a 🏆 or 🌞 post names neither).
+alter table public.held_scores add column if not exists trial text;
+alter table public.held_scores add column if not exists trial_rev int;
+alter table public.held_scores drop constraint if exists held_scores_board_check;
+alter table public.held_scores add constraint held_scores_board_check check (board in ('scores', 'daily', 'trial'));
+alter table public.held_scores drop constraint if exists held_scores_trial_check;
+alter table public.held_scores add constraint held_scores_trial_check
+  check ((board = 'trial') = (trial is not null) and (trial is null) = (trial_rev is null));
 create index if not exists held_scores_player on public.held_scores (player_id, board);
 alter table public.held_scores enable row level security;
 revoke all on public.held_scores from public, anon, authenticated;
@@ -984,6 +1009,40 @@ as $$
               else (3 + public.fnv1a32(to_char(p_day, 'YYYY-MM-DD') || ':level') % 5)::int end;
 $$;
 revoke execute on function public.daily_level(date) from public, anon, authenticated;
+
+-- 💪 Trials (plan 33, from 1 Jan 2027): hand-built endless courses, the same for every player and attempt, scored by
+-- pipes passed. One row per (resolved) player, trial and rev: the player's best on that rev, kept larger
+-- (submit_trial_score). A retune after launch bumps a trial's rev, which starts its board afresh. posted_at is when
+-- this best was posted (the board's tie-break: the earlier post first); updated_at the row's last write. No hidden
+-- column: the boards leave a hidden player out with player_hidden(), as daily_board does. Readable by no role (ids
+-- are secrets): the board is trial_board(), a player's own rows trial_bests(), anyone's profile player_stats().
+create table if not exists public.trial_scores (
+  player_id  text not null check (player_id ~ '^[A-Za-z0-9_-]{22}$'),
+  trial      text not null check (trial ~ '^[a-z_]{1,24}$'),        -- trial_catalog() id
+  rev        int  not null check (rev between 1 and 1000),
+  name       text not null check (name ~ '^[^[:cntrl:]]{1,16}$'),
+  pipes      int  not null check (pipes between 0 and 10000),       -- the run's pipes passed
+  posted_at  timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  primary key (player_id, trial, rev)
+);
+create index if not exists trial_scores_board on public.trial_scores (trial, rev, pipes desc, posted_at asc);
+create index if not exists trial_scores_name_key on public.trial_scores (public.name_key(name)); -- name_blocked, player_by_name
+alter table public.trial_scores enable row level security;
+revoke all on public.trial_scores from public, anon, authenticated;
+
+-- The game's trials and their current revs: TRIALS in src/trials.js (TUNING.trials.list), in its order
+-- (tests/trialSchema.test.js keeps the two the same). A run row, a post and a board take only these ids; a rev bump
+-- here and in TUNING together starts that trial's board afresh. Push 2 adds trials 8 to 10. Internal.
+create or replace function public.trial_catalog()
+returns table (id text, rev int)
+language sql
+immutable
+as $$
+  values ('high_low', 1), ('fast_food', 1), ('squeeze', 1), ('rush_hour', 1),
+         ('tailgate', 1), ('peristalsis', 1), ('heavy_load', 1);
+$$;
+revoke execute on function public.trial_catalog() from public, anon, authenticated;
 
 -- Added 2026-11-11 (player profiles, plan 08). Lifetime counters: one flat jsonb
 -- object of whole numbers per (resolved) player, summed batch by batch
@@ -6587,7 +6646,7 @@ returns text
 language sql
 immutable
 as $$
-  select 'b59896c479f40a05'::text; -- schema stamp
+  select '2ac8c698a8d5cf46'::text; -- schema stamp
 $$;
 revoke execute on function public.schema_version() from public, authenticated;
 grant  execute on function public.schema_version() to anon;
