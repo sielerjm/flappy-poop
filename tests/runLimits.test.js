@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { freshDb, asAnon, id } from './support/postgrest.js';
 import { TUNING as T } from '../src/config.js';
 import { levelEnd, withLevelPipes, levelSpeed, pipeSpacing } from '../src/logic.js';
+import { TRIALS } from '../src/trials.js';
 
 const LAST = T.levels.lastLevel;
 const LEVELS = Array.from({ length: LAST }, (_, i) => i + 1);
@@ -163,4 +164,55 @@ test('with require_run on, the post behind a row past a limit is held, and a row
   await sendAs([row({ score: 70, level: 3, pipes: levelEnd(2, T) + 5 })]);
   await post(70, 3);
   assert.deepEqual(await onBoard(), [70]);
+});
+
+// 💪 Trials (plan 33, 3.2): a trial row sits on TUNING.trials.level, scores its pipes, and keeps a pace floor per trial
+// (trial_pair_ms), set with margin under each trial's fastest pair so a tuning retune inside it moves nothing.
+/** ms each trial's fastest pair takes at today's numbers: its spacing over the speed it is flown at, over the ramps' whole climb. */
+const TRIAL_PACES = Object.fromEntries(TRIALS.map((tr) => {
+  let min = Infinity;
+  for (let k = 1; k <= 2000; k += 1) min = Math.min(min, (1000 * tr.spacing(k)) / tr.speed(k));
+  return [tr.id, min];
+}));
+function trialRow({ trial = 'fast_food', pipes = 40, score = pipes, level = T.trials.level, lengthMs, data } = {}) {
+  seq += 1;
+  const end = Date.now() - 1000;
+  const len = lengthMs ?? 600000;
+  return {
+    run_id: id(`L${seq}`), session: 'sessionAB12', mode: 'trial', trial, trial_rev: 1, score, level, toilet: false, won: false,
+    started_at: end - len, ended_at: end, length_ms: len, paused_ms: 0, version: '0.40.0', data: data ?? { pipes, flaps: 3 * pipes },
+  };
+}
+
+test("run_limits()' trial floors: the trials' level, and for each trial a pair_ms at most half its fastest pair (a retune past it is a schema step, not a tuning edit)", async () => {
+  const db = await freshDb();
+  const lim = (await db.query('select public.run_limits() as l')).rows[0].l;
+  assert.equal(lim.trial_level, T.trials.level);
+  assert.deepEqual(Object.keys(lim.trial_pair_ms).sort(), TRIALS.map((tr) => tr.id).sort(), 'one floor per trial');
+  for (const tr of TRIALS) {
+    const ms = lim.trial_pair_ms[tr.id];
+    assert.ok(Number.isInteger(ms) && ms > 0, tr.id);
+    assert.ok(2 * ms <= TRIAL_PACES[tr.id], `${tr.id}: pair_ms ${ms} is at most half its fastest pair (${TRIAL_PACES[tr.id].toFixed(1)} ms)`);
+  }
+});
+
+test("a trial row keeps to the trials' level, a score equal to its pipes, and its trial's pace", async () => {
+  const db = await freshDb();
+  const { trial_pair_ms: floor } = (await db.query('select public.run_limits() as l')).rows[0].l;
+  const ok = TRIALS.map((tr) => trialRow({ trial: tr.id, pipes: 40, lengthMs: floor[tr.id] * 40 }));
+  ok.push(trialRow({ pipes: 0, lengthMs: 3000 }));
+  const a = await send(db, ok);
+  assert.deepEqual(a.stored, ok.map(() => true), 'every trial at its own floor, and a 0-pipe run');
+  const b = await send(db, [
+    trialRow({ trial: 'tailgate', pipes: 40, lengthMs: floor.tailgate * 40 - 1 }),
+    trialRow({ trial: 'squeeze', pipes: 40, lengthMs: floor.squeeze * 40 - 1 }),
+  ]);
+  assert.deepEqual(b.stored, [false, false]);
+  assert.deepEqual(b.reasons, { pace: 2 });
+  const c = await send(db, [trialRow({ level: T.trials.level + 1 }), trialRow({ level: 1 })]);
+  assert.deepEqual(c.reasons, { course: 2 }, 'a trial never leaves its level');
+  const d = await send(db, [trialRow({ pipes: 40, score: 41 }), trialRow({ pipes: 40, score: 39 })]);
+  assert.deepEqual(d.reasons, { points: 2 }, 'a trial scores its pipes, no more and no less');
+  const e = await send(db, [trialRow({ data: { flaps: 9 } }), trialRow({ data: { pipes: 12.5 } }), trialRow({ data: { pipes: true } })]);
+  assert.deepEqual(e.reasons, { pipes: 3 });
 });

@@ -9,6 +9,7 @@ import { PGlite } from '@electric-sql/pglite';
 import { freshDb, asAnon, id, SCHEMA, SUPABASE_PREAMBLE, pinServerDay } from './support/postgrest.js';
 import { TUNING as T } from '../src/config.js';
 import { TRIALS } from '../src/trials.js';
+import { levelEnd } from '../src/logic.js';
 
 const FIXTURE = readFileSync(new URL('./fixtures/schema-applied.sql', import.meta.url), 'utf8');
 const OPEN_DAY = '2027-01-05'; // a day the Trials are open (TUNING.trials.from is 2027-01-01)
@@ -119,4 +120,136 @@ test('the upgrade: over the live schema (tests/fixtures/schema-applied.sql), the
 test("the privacy header names trial_scores among the tables no role may touch", () => {
   const header = SCHEMA.slice(0, SCHEMA.indexOf('-- One player across devices'));
   assert.match(header.replace(/\n--\s*/g, ' '), /nothing at all on [^.]*\btrial_scores\b/);
+});
+
+// --- 3.2: the run row's contract: trial and trial_rev beside mode; post_must_hold / post_run ----------------
+
+let runSeq = 0;
+/** A trial run row as the game sends it (src/runStats.js; plan 33, 4.2): score = its pipes, level TUNING.trials.level. */
+function trialRow(over = {}) {
+  runSeq += 1;
+  const pipes = over.pipes ?? over.score ?? 30;
+  const lengthMs = over.length_ms ?? 5000 + 1300 * pipes;
+  const end = Date.now() - 1000;
+  const r = {
+    run_id: id(`TR${runSeq}`), session: 'sessionAB12', mode: 'trial', trial: 'squeeze', trial_rev: 1,
+    score: pipes, level: LEVEL, toilet: false, won: false, started_at: end - lengthMs, ended_at: end, length_ms: lengthMs,
+    paused_ms: 0, version: '0.40.0', data: { pipes, flaps: 3 * pipes }, ...over,
+  };
+  delete r.pipes;
+  for (const k of Object.keys(r)) if (r[k] === undefined) delete r[k];
+  return r;
+}
+/** Sends `rows` for `pid` through submit_runs (anon), then clears the 5 s pacing; the run ids stored and the reasons counted. */
+async function sendRuns(db, pid, rows) {
+  await db.query('delete from public.run_rejects');
+  await asAnon(db, 'select public.submit_runs($1, $2::bigint, $3::jsonb)', [pid, Date.now(), JSON.stringify(rows)]);
+  await db.query("update public.run_log set received_at = received_at - interval '6 seconds' where player_id = $1", [pid]);
+  const stored = (await db.query('select run_id from public.run_log where player_id = $1', [pid])).rows.map((r) => r.run_id);
+  const reasons = (await db.query('select reason, n from public.run_rejects order by reason')).rows;
+  return { stored: rows.map((r) => stored.includes(r.run_id)), reasons: Object.fromEntries(reasons.map((r) => [r.reason, r.n])) };
+}
+/** One trial run stored for `pid`; its run id. */
+const trialRun = async (db, pid, over = {}) => {
+  const r = trialRow(over);
+  const { stored } = await sendRuns(db, pid, [r]);
+  assert.deepEqual(stored, [true], 'the trial run is stored');
+  return r.run_id;
+};
+const singleRun = async (db, pid, score, level) => {
+  const r = trialRow({ mode: 'single', trial: undefined, trial_rev: undefined, score, level, data: { pipes: score } });
+  r.data.pipes = Math.max(levelEnd(level - 1, T), Math.min(score, levelEnd(level, T))); // inside the level's pairs (run_limits)
+  const { stored } = await sendRuns(db, pid, [r]);
+  assert.deepEqual(stored, [true], 'the single run is stored');
+  return r.run_id;
+};
+const mustHold = (db, pid, score, trial = null, rev = null, day = null, level = LEVEL) =>
+  db.query('select public.post_must_hold($1, false, $2, $3, $4::date, $5, $6) as r', [pid, score, level, day, trial, rev]).then((r) => r.rows[0].r);
+const runBehind = (db, pid, score, trial = null, rev = null, day = null, level = LEVEL) =>
+  db.query('select public.post_run($1, false, $2, $3, $4::date, $5, $6) as r', [pid, score, level, day, trial, rev]).then((r) => r.rows[0].r);
+const requireRun = (db, on) => db.query('select public.admin_set_require_run($1)', [on]);
+
+test('a trial run row names a trial the game has and a rev it has had, beside mode, and submit_runs stores both; a row of any other mode names neither', async () => {
+  const db = await freshDb();
+  const P = id('TcP');
+  const good = trialRow({ trial: 'rush_hour' });
+  assert.deepEqual((await sendRuns(db, P, [good])).stored, [true]);
+  const stored = (await db.query('select mode, trial, trial_rev, score, level from public.run_log where run_id = $1', [good.run_id])).rows[0];
+  assert.deepEqual(stored, { mode: 'trial', trial: 'rush_hour', trial_rev: 1, score: 30, level: LEVEL });
+  const bad = [
+    trialRow({ trial: undefined }),
+    trialRow({ trial_rev: undefined }),
+    trialRow({ trial: 'gauntlet' }), // push 2's, not in the catalog yet
+    trialRow({ trial: 'SQUEEZE' }),
+    trialRow({ trial_rev: 0 }),
+    trialRow({ trial_rev: 2 }), // a rev the trial has not had
+    trialRow({ trial_rev: '1' }),
+    trialRow({ trial: 7 }),
+    trialRow({ mode: 'single', score: 20, level: 2, data: { pipes: 20 } }), // a single row naming a trial
+    trialRow({ mode: 'daily', day: '2027-01-05', trial: undefined, score: 20, level: 4 }), // a Daily naming a rev
+  ];
+  const Q = id('TcQ');
+  const res = await sendRuns(db, Q, bad);
+  assert.deepEqual(res.stored, bad.map(() => false));
+  assert.deepEqual(res.reasons, { trial: bad.length });
+});
+
+test("a trial row's score runs to 10000 (a single row's to 1000), and only as its pipes", async () => {
+  const db = await freshDb();
+  const res = await sendRuns(db, id('TkP'), [trialRow({ pipes: 1500 }), trialRow({ pipes: 10000 })]);
+  assert.deepEqual(res.stored, [true, true]);
+  const over = await sendRuns(db, id('TkQ'), [trialRow({ pipes: 10001 })]);
+  assert.deepEqual(over.stored, [false]);
+});
+
+test('post_must_hold and post_run are one function each, and match a trial post to an unheld run of its trial, rev and pipes; never to a single or Daily run, nor a trial run to a 🏆 or 🌞 post', async () => {
+  const db = await freshDb();
+  for (const fn of ['post_must_hold', 'post_run']) {
+    const sigs = (await db.query("select pg_get_function_identity_arguments(p.oid) as a from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = $1", [fn])).rows.map((r) => r.a);
+    assert.deepEqual(sigs, ['p_id text, p_toilet boolean, p_score integer, p_level integer, p_day date, p_trial text, p_rev integer'], `${fn}: one signature (PostgREST), the trial arguments last`);
+  }
+  const P = id('TmP');
+  const T = await trialRun(db, P, { pipes: 30 });
+  const S = await singleRun(db, P, 30, 3);
+  assert.equal(await runBehind(db, P, 30, 'squeeze', 1), T, 'the trial run backs its trial post');
+  assert.equal(await runBehind(db, P, 30), S, 'the 🏆 post is backed by the single run, as before');
+  assert.equal(await runBehind(db, P, 30, 'tailgate', 1), null, 'another trial');
+  assert.equal(await runBehind(db, P, 30, 'squeeze', 2), null, 'another rev');
+  assert.equal(await runBehind(db, P, 31, 'squeeze', 1), null, 'other pipes');
+  assert.equal(await mustHold(db, P, 30, 'squeeze', 1), false);
+  assert.equal(await mustHold(db, P, 30, 'tailgate', 1), false, 'no run and require_run off: as a 🏆 post');
+  await requireRun(db, true);
+  assert.equal(await mustHold(db, P, 30, 'tailgate', 1), true, 'no run and require_run on: held');
+  assert.equal(await mustHold(db, P, 30, 'squeeze', 1), false, 'its run backs it');
+  await db.query('select public.hold_run($1, $2)', [P, T]);
+  assert.equal(await mustHold(db, P, 30, 'squeeze', 1), true, 'its only run is held');
+  assert.equal(await runBehind(db, P, 30, 'squeeze', 1), null);
+  const Q = id('TmQ'); // only a trial run of 30 pipes at level 3
+  await trialRun(db, Q, { pipes: 30 });
+  assert.equal(await runBehind(db, Q, 30), null, 'a trial run backs no 🏆 post');
+  assert.equal(await mustHold(db, Q, 30), true, 'so a 🏆 raise of the same numbers is held (require_run on)');
+  assert.equal(await runBehind(db, Q, 30, null, null, '2027-01-05'), null, 'nor a 🌞 post');
+  assert.equal(await mustHold(db, Q, 30, null, null, '2027-01-05'), true);
+});
+
+test("a counted online race replacing a device's row under its run id clears a trial's fields, so the race still counts", async () => {
+  const db = await freshDb();
+  const [h, g] = [id('TxH'), id('TxG')];
+  const report = JSON.stringify([
+    { score: 150, deaths: 1, levelWins: 0, finalFirst: true },
+    { score: 120, deaths: 2, levelWins: 0, finalFirst: false },
+  ]);
+  const mid = (await db.query(
+    `insert into public.matches (room_code, round, seed, started_at, host_player, guest_player, status, host_report, guest_report,
+                                 winner_seat, decided_by, counted, finished_at)
+     values ('100001', 1, 1, now() - interval '400 seconds', $1, $2, 'agreed', $3::jsonb, $3::jsonb, 'host', 'score', true, now())
+     returning id`,
+    [h, g, report],
+  )).rows[0].id;
+  const raceId = `match${String(mid).padStart(16, '0')}h`; // online_count_race's run id for the host's seat
+  await trialRun(db, h, { run_id: raceId, pipes: 12 });
+  await db.query('select public.online_count_race($1)', [mid]);
+  const r = (await db.query('select mode, trial, trial_rev, score, version from public.run_log where player_id = $1 and run_id = $2', [h, raceId])).rows[0];
+  assert.deepEqual(r, { mode: 'race', trial: null, trial_rev: null, score: 150, version: 'server' });
+  assert.equal((await db.query('select count(*)::int as n from public.tournament_stats')).rows[0].n, 2, 'the race counted for both');
 });

@@ -3487,12 +3487,15 @@ as $$
 $$;
 revoke execute on function public.run_data_keys() from public, anon, authenticated;
 
--- A single or race run row's hard limits, the game's own numbers (tests/runLimits.test.js computes each
+-- A single, race or trial run row's hard limits, the game's own numbers (tests/runLimits.test.js computes each
 -- from TUNING). single_ends / race_ends: the pairs passed by the end of each level (levels.pipes;
 -- tournament.levelPipes for a race). per_pair: a pair and the fiber after it, both at the postbiotic
 -- multiplier; per_buy: a fiber from the shop or a box at the multiplier (and one more found); level_bonus:
 -- a race's points for the first over a line; pair_ms: half the fastest a pair can pass (a super fart).
--- Internal.
+-- 💪 Trials (plan 33): trial_level, the level a trial run sits on for good (TUNING.trials.level);
+-- trial_pair_ms, per trial, about 40% of its fastest pair (spacing over speed, no farts in a trial) at the
+-- numbers of 1 Dec 2026, so a tuning retune up to a quarter faster keeps twice the floor under its pace;
+-- a retune past that turns tests/runLimits.test.js red: a schema step, never a tuning edit. Internal.
 create or replace function public.run_limits()
 returns jsonb
 language sql
@@ -3504,7 +3507,11 @@ as $$
     'per_pair', 8,
     'per_buy', 6,
     'level_bonus', 25,
-    'pair_ms', 100
+    'pair_ms', 100,
+    'trial_level', 3,
+    'trial_pair_ms', jsonb_build_object(
+      'high_low', 500, 'fast_food', 440, 'squeeze', 500, 'rush_hour', 440,
+      'tailgate', 360, 'peristalsis', 500, 'heavy_load', 500)
   );
 $$;
 revoke execute on function public.run_limits() from public, anon, authenticated;
@@ -3512,7 +3519,10 @@ revoke execute on function public.run_limits() from public, anon, authenticated;
 -- Why a run row cannot be stored, or null when it can. p_sent is the device's clock when the batch
 -- was sent (epoch ms). A single or race row also keeps to run_limits(): its pairs a whole number inside
 -- the level it ended on (it flew every pair of the levels before), its score at most what those pairs and
--- its shop buys carry (+ a race's line bonuses), and its length at least pair_ms a pair. Internal.
+-- its shop buys carry (+ a race's line bonuses), and its length at least pair_ms a pair. A trial row (plan
+-- 33) names its trial and rev (trial_catalog) beside mode, sits on trial_level, scores exactly its pairs
+-- (up to 10000), and is at least its trial's trial_pair_ms a pair long. Every mode has its own branch: a
+-- trial row never falls into another mode's rule. Internal.
 create or replace function public.run_row_problem(e jsonb, p_sent bigint)
 returns text
 language plpgsql
@@ -3539,8 +3549,8 @@ begin
     return 'size';
   end if;
   if exists (select 1 from jsonb_object_keys(e) k
-             where k <> all(array['run_id', 'session', 'mode', 'day', 'stub', 'score', 'level', 'toilet', 'won',
-                                  'started_at', 'ended_at', 'length_ms', 'paused_ms', 'version', 'data'])) then
+             where k <> all(array['run_id', 'session', 'mode', 'day', 'trial', 'trial_rev', 'stub', 'score', 'level',
+                                  'toilet', 'won', 'started_at', 'ended_at', 'length_ms', 'paused_ms', 'version', 'data'])) then
     return 'key';
   end if;
   if coalesce(e ->> 'run_id', '') !~ '^[A-Za-z0-9_-]{22}$' or coalesce(e ->> 'session', '') !~ '^[A-Za-z0-9_-]{8,22}$' then
@@ -3550,7 +3560,7 @@ begin
     return 'version';
   end if;
   v_mode := e ->> 'mode';
-  if v_mode is null or v_mode not in ('single', 'daily', 'race') then
+  if v_mode is null or v_mode not in ('single', 'daily', 'race', 'trial') then
     return 'mode';
   end if;
   if (v_mode = 'daily') <> (coalesce(e ->> 'day', '') ~ '^\d{4}-\d{2}-\d{2}$') then
@@ -3558,6 +3568,19 @@ begin
   end if;
   if v_mode = 'daily' then
     perform (e ->> 'day')::date; -- a real date (the guard below answers 'invalid' otherwise)
+  end if;
+  -- A trial row (plan 33) names a trial the game has and a rev it has had, as row fields beside mode; a row of
+  -- any other mode names neither.
+  if (v_mode = 'trial') <> (e ? 'trial' or e ? 'trial_rev') then
+    return 'trial';
+  end if;
+  if v_mode = 'trial' then
+    if jsonb_typeof(e -> 'trial') is distinct from 'string' or jsonb_typeof(e -> 'trial_rev') is distinct from 'number'
+       or (e ->> 'trial_rev') !~ '^\d{1,4}$'
+       or not exists (select 1 from public.trial_catalog() c
+                      where c.id = e ->> 'trial' and (e ->> 'trial_rev')::int between 1 and c.rev) then
+      return 'trial';
+    end if;
   end if;
   if e ? 'stub' and jsonb_typeof(e -> 'stub') <> 'boolean' then
     return 'stub';
@@ -3568,7 +3591,7 @@ begin
   if jsonb_typeof(e -> 'score') is distinct from 'number' or (e ->> 'score') !~ '^\d{1,5}$' then
     return 'score';
   end if;
-  if (e ->> 'score')::int > (case when v_mode = 'daily' then 10000 else 1000 end) then
+  if (e ->> 'score')::int > (case when v_mode in ('daily', 'trial') then 10000 when v_mode in ('single', 'race') then 1000 end) then
     return 'score';
   end if;
   if jsonb_typeof(e -> 'level') is distinct from 'number' or (e ->> 'level') !~ '^[1-7]$' then
@@ -3652,6 +3675,23 @@ begin
     if (e ->> 'length_ms')::bigint < (v_lim ->> 'pair_ms')::bigint * v_pipes then
       return 'pace';
     end if;
+  elsif v_mode = 'trial' then
+    -- Endless on one level, scored by pairs passed (plan 33): no level ends, no shop, no points but the pairs.
+    v_lim := public.run_limits();
+    if jsonb_typeof(e -> 'data' -> 'pipes') is distinct from 'number' or (e -> 'data' ->> 'pipes') !~ '^\d{1,5}$' then
+      return 'pipes';
+    end if;
+    v_pipes := (e -> 'data' ->> 'pipes')::int;
+    if (e ->> 'level')::int <> (v_lim ->> 'trial_level')::int then
+      return 'course';
+    end if;
+    if (e ->> 'score')::int <> v_pipes then
+      return 'points';
+    end if;
+    if (v_lim -> 'trial_pair_ms' -> (e ->> 'trial')) is null
+       or (e ->> 'length_ms')::bigint < (v_lim -> 'trial_pair_ms' ->> (e ->> 'trial'))::bigint * v_pipes then
+      return 'pace';
+    end if;
   end if;
   return null;
 exception when others then
@@ -3701,10 +3741,11 @@ begin
       on conflict (day, reason, version) do update set n = public.run_rejects.n + 1;
       continue;
     end if;
-    insert into public.run_log (player_id, run_id, session, mode, day, stub, score, level, toilet, won,
+    insert into public.run_log (player_id, run_id, session, mode, day, trial, trial_rev, stub, score, level, toilet, won,
                                 started_at, ended_at, length_ms, paused_ms, clock_offset_ms, version, data)
     values (
-      v_id, e ->> 'run_id', e ->> 'session', e ->> 'mode', (e ->> 'day')::date, coalesce((e ->> 'stub')::boolean, false),
+      v_id, e ->> 'run_id', e ->> 'session', e ->> 'mode', (e ->> 'day')::date, e ->> 'trial', (e ->> 'trial_rev')::int,
+      coalesce((e ->> 'stub')::boolean, false),
       (e ->> 'score')::int, (e ->> 'level')::int, coalesce((e ->> 'toilet')::boolean, false), coalesce((e ->> 'won')::boolean, false),
       case when e ? 'started_at' then to_timestamp((e ->> 'started_at')::bigint / 1000.0) end,
       case when e ? 'ended_at' then to_timestamp((e ->> 'ended_at')::bigint / 1000.0) end,
@@ -3924,9 +3965,14 @@ as $$
 $$;
 
 -- Whether a post of this content must be held: its only matching runs are held, or it has none
--- and require_run is on. p_day null: a 🏆 post, matched to single runs only (plan 61: a race run
--- backs no 🏆 post); else a Daily post (score and day only). Internal.
-create or replace function public.post_must_hold(p_id text, p_toilet boolean, p_score int, p_level int, p_day date)
+-- and require_run is on. p_trial set: a 💪 trial post (plan 33), matched to trial runs of that trial
+-- and rev with p_score pairs; else p_day null: a 🏆 post, matched to single runs only (plan 61: a race
+-- run backs no 🏆 post); else a Daily post (score and day only). Each kind matches its own mode only.
+-- The trial arguments came last (plan 33), so the old five-argument calls answer as before; the old
+-- signature is dropped first, so PostgREST and the callers find one function. Internal.
+drop function if exists public.post_must_hold(text, boolean, int, int, date);
+create or replace function public.post_must_hold(p_id text, p_toilet boolean, p_score int, p_level int, p_day date,
+                                                 p_trial text default null, p_rev int default null)
 returns boolean
 language sql
 stable
@@ -3936,8 +3982,10 @@ as $$
   with m as (
     select r.held from public.run_log r
     where r.player_id = p_id and r.score = p_score
-      and case when p_day is null then r.mode = 'single' and r.toilet = coalesce(p_toilet, false) and r.level = p_level
-               else r.mode = 'daily' and r.day = p_day end
+      and case when p_trial is not null then r.mode = 'trial' and r.trial = p_trial and r.trial_rev = p_rev
+               when p_day is null then r.mode = 'single' and r.toilet = coalesce(p_toilet, false) and r.level = p_level
+               when p_day is not null then r.mode = 'daily' and r.day = p_day
+               else false end
   )
   select case
     when exists (select 1 from m where not m.held) then false
@@ -3945,11 +3993,14 @@ as $$
     else coalesce((select b.require_run from public.board_settings b where b.id), false)
   end;
 $$;
-revoke execute on function public.post_must_hold(text, boolean, int, int, date) from public, anon, authenticated;
+revoke execute on function public.post_must_hold(text, boolean, int, int, date, text, int) from public, anon, authenticated;
 
--- The latest unheld run behind a post of this content, or null (a 🏆 post: a single run, plan 61).
--- Internal.
-create or replace function public.post_run(p_id text, p_toilet boolean, p_score int, p_level int, p_day date)
+-- The latest unheld run behind a post of this content, or null (a 🏆 post: a single run, plan 61; a 💪
+-- trial post: a run of its trial and rev, plan 33; the kinds as post_must_hold matches them, one
+-- signature, the old one dropped first). Internal.
+drop function if exists public.post_run(text, boolean, int, int, date);
+create or replace function public.post_run(p_id text, p_toilet boolean, p_score int, p_level int, p_day date,
+                                           p_trial text default null, p_rev int default null)
 returns text
 language sql
 stable
@@ -3958,11 +4009,13 @@ set search_path = public
 as $$
   select r.run_id from public.run_log r
   where r.player_id = p_id and r.score = p_score and not r.held
-    and case when p_day is null then r.mode = 'single' and r.toilet = coalesce(p_toilet, false) and r.level = p_level
-             else r.mode = 'daily' and r.day = p_day end
+    and case when p_trial is not null then r.mode = 'trial' and r.trial = p_trial and r.trial_rev = p_rev
+             when p_day is null then r.mode = 'single' and r.toilet = coalesce(p_toilet, false) and r.level = p_level
+             when p_day is not null then r.mode = 'daily' and r.day = p_day
+             else false end
   order by r.received_at desc limit 1;
 $$;
-revoke execute on function public.post_run(text, boolean, int, int, date) from public, anon, authenticated;
+revoke execute on function public.post_run(text, boolean, int, int, date, text, int) from public, anon, authenticated;
 
 -- hold_run (owner only): hold one of a player's stored runs. If the board already shows the best that
 -- run set (and no other unheld run of the same content backs it), that best moves to held_scores and
@@ -5716,7 +5769,8 @@ begin
             m.finished_at, least(greatest(floor(extract(epoch from (m.finished_at - m.started_at)) * 1000), 0), 86400000)::int,
             null, 0, 'server', '{}'::jsonb)
     on conflict (player_id, run_id) do update -- a row a device wrote first under this id is replaced
-      set session = excluded.session, mode = excluded.mode, day = null, stub = false, score = excluded.score,
+      set session = excluded.session, mode = excluded.mode, day = null, trial = null, trial_rev = null, stub = false,
+          score = excluded.score,
           level = excluded.level, toilet = false, won = excluded.won, started_at = excluded.started_at,
           ended_at = excluded.ended_at, length_ms = excluded.length_ms, paused_ms = null, clock_offset_ms = 0,
           version = excluded.version, data = excluded.data, received_at = now(), held = false, held_at = null
@@ -6646,7 +6700,7 @@ returns text
 language sql
 immutable
 as $$
-  select '2ac8c698a8d5cf46'::text; -- schema stamp
+  select 'f62e3a990c27e8a4'::text; -- schema stamp
 $$;
 revoke execute on function public.schema_version() from public, authenticated;
 grant  execute on function public.schema_version() to anon;
