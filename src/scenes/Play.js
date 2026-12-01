@@ -4656,11 +4656,15 @@ export class Play extends Phaser.Scene {
     this.applyScroll();
   }
 
-  /** A trial's pair spawning now (pipesSpawned `n`, plan 33): its gap height (Squeeze, Heavy Load shrink theirs). */
+  /**
+   * A trial's pair spawning now (pipesSpawned `n`, plan 33): its gap height (Squeeze, Heavy Load shrink theirs) and the
+   * spacing to the pair after it, which the spawn cadence waits next (Tailgate bunches; Fast Food and Rush Hour space
+   * theirs for the speed). The moving pairs come from the course's trial hook; gravity and flap ride the diff as set.
+   */
   applyTrialPair(n) {
     const trial = trialById(this.trial.id);
     const k = n - this.trial.startPipes;
-    this.diff = { ...this.diff, gapHeight: trial.gap(k) };
+    this.diff = { ...this.diff, gapHeight: trial.gap(k), spacing: trial.spacing(k) };
   }
 
   /**

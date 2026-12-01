@@ -328,3 +328,74 @@ test('a pair spawned after a speed change scrolls at the new speed (spawnPipePai
   assert.deepEqual(speeds, [-315, -315]);
   assert.ok(got.length >= 2);
 });
+
+// 1.5, rule families B: spacing (trial 5, and the speed-spaced 2 and 4), moving pairs (6), gravity and flap (7).
+
+test('spacing from the scene: after pair k spawns, the cadence waits the trial\'s spacing(k) (Tailgate bunches; Rush Hour widens as it speeds up)', () => {
+  for (const id of ['tailgate', 'rush_hour', 'fast_food', 'squeeze']) {
+    const tr = trialById(id);
+    const { s } = trialSpawner(id, { pairs: 0 });
+    const seen = [];
+    for (let k = 1; k <= 120; k += 1) {
+      s.spawnPipePair();
+      seen.push(s.diff.spacing);
+      assert.equal(s.diff.spacing, tr.spacing(k), `${id} pair ${k}`);
+    }
+    if (id === 'tailgate') assert.deepEqual([seen[0], seen[4], seen[5], seen[119]], [412, 412, 400, tr.spacing(120)]);
+  }
+  const src = readFileSync(new URL('../src/scenes/Play.js', import.meta.url), 'utf8');
+  assert.match(src, /const spacing = this\.diff\.spacing;\n      if \(this\.spawnHeldByFart\(\)\)/, 'the spawn cadence reads the diff each frame');
+});
+
+/** A pipe sprite that keeps what Play sets on it. */
+function keepingPipe(log) {
+  const data = {};
+  const p = {
+    data, frame: { width: 128, height: 1280 }, body: { setSize() {} },
+    setOrigin() { return p; }, setFlipY() { return p; }, setDisplaySize() { return p; }, setVelocityX() { return p; },
+    setTexture(key) { log.push(key); return p; },
+    setData(k, v) { if (typeof k === 'object') Object.assign(data, k); else data[k] = v; return p; },
+    getData(k) { return data[k]; },
+  };
+  return p;
+}
+
+test('moving pairs from the scene: every Peristalsis pair moves by its pair\'s swing and sweep, on the moving texture; no other trial\'s does', () => {
+  const tr = trialById('peristalsis');
+  const textures = [];
+  const tops = [];
+  const { s } = trialSpawner('peristalsis', { pairs: 0 });
+  s.pipes = { create: () => { const p = keepingPipe(textures); tops.push(p); return p; } };
+  for (let k = 1; k <= 40; k += 1) s.spawnPipePair();
+  const moving = tops.filter((p) => p.data.move);
+  assert.equal(moving.length, 40, 'one top pipe a pair carries the motion');
+  for (const [i, p] of moving.entries()) {
+    const k = i + 1;
+    assert.equal(p.data.move.periodMs, tr.move(k, 640, { minY: 0, maxY: 2000 }, () => 0).periodMs, `pair ${k}'s sweep`);
+    assert.ok(p.data.move.amp > 0 && p.data.gapH === tr.gap(k));
+  }
+  assert.equal(textures.filter((t) => t === 'pipe-moving').length, 80, 'both pipes of every pair');
+  for (const id of ['high_low', 'tailgate', 'heavy_load']) {
+    const still = trialSpawner(id, { pairs: 0 }).s;
+    const kept = [];
+    still.pipes = { create: () => { const p = keepingPipe([]); kept.push(p); return p; } };
+    for (let k = 1; k <= 40; k += 1) still.spawnPipePair();
+    assert.equal(kept.filter((p) => p.data.move).length, 0, `${id}: still pairs`);
+  }
+});
+
+test('gravity and flap from the scene: Heavy Load falls at 1.3× and flaps at 1.15×, resume flaps too, and pairs keep the multipliers', () => {
+  const { s, seen } = starter({ trialId: 'heavy_load' });
+  s.start();
+  assert.equal(seen.gravity, T.gravity * 1.3);
+  Object.assign(s, { fieldW: 720, nextGapY: null, centreNextGap: false, superQStill: null, pipes: { create: () => absorb() }, items: absorb(), beans: absorb(), scrollSpeed: () => 325, skin: { twins: {}, fartFrames: [], snowCap: null, files: {} }, textures: { exists: () => false } });
+  for (let k = 0; k < 15; k += 1) s.spawnPipePair();
+  assert.deepEqual([s.diff.gravityMul, s.diff.flapMul], [1.3, 1.15], 'still heavy after fifteen pairs');
+  const vys = [];
+  Object.assign(s, { state: 'playing', time: { now: 1000 }, flapLockedUntil: 0, runStatsOn: false, poop: { setVelocityY: (v) => vys.push(v) } });
+  s.doFlap({ internal: true });
+  assert.ok(Math.abs(vys[0] - T.flapVelocity * 1.15) < 1e-9, 'the flap');
+  const plain = starter({ trialId: 'tailgate' });
+  plain.s.start();
+  assert.equal(plain.seen.gravity, T.gravity, 'every other trial: normal gravity');
+});
