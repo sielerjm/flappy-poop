@@ -202,3 +202,11 @@ test('db/schema.sql never drops run_log (it holds the history the boards are che
   assert.doesNotMatch(SCHEMA, /drop\s+table[^;]*\brun_log\b/i);
   assert.doesNotMatch(SCHEMA, /truncate[^;]*\brun_log\b/i);
 });
+
+test('hold_run and release_run keep their signatures and answers (moderation calls them by these; plan 33 widened their bodies only)', async () => {
+  const db = await freshDb();
+  for (const fn of ['hold_run', 'release_run']) {
+    const sigs = (await db.query("select pg_get_function_identity_arguments(p.oid) as a, pg_get_function_result(p.oid) as t from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = $1", [fn])).rows;
+    assert.deepEqual(sigs, [{ a: 'p_player_id text, p_run_id text', t: 'boolean' }], fn);
+  }
+});

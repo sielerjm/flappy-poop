@@ -451,7 +451,8 @@ revoke execute on function public.resolve_player(text) from public, anon, authen
 -- (education_public, below) is held the same way, unless this player holds it
 -- there or on the score board (plan 24, AUD-022). plpgsql, so the 📚 table may be
 -- made further down this file. A player's online name (online_profiles, plan 39) counts as a board
--- name both ways: theirs to keep, and held for everyone else.
+-- name both ways: theirs to keep, and held for everyone else. A 💪 trial name (trial_scores, plan 33)
+-- counts as a 🌞 name does: theirs to keep, and another player's when they have no score row.
 create or replace function public.name_blocked(p_key text, p_id text)
 returns boolean
 language plpgsql
@@ -471,7 +472,8 @@ begin
      or exists (select 1 from public.daily_scores d where public.name_key(d.name) = p_key and d.player_id = p_id)
      or exists (select 1 from public.tournament_stats t where public.name_key(t.name) = p_key and t.player_id = p_id)
      or exists (select 1 from public.education_public e where public.name_key(e.name) = p_key and e.player_id = p_id)
-     or exists (select 1 from public.online_profiles o where public.name_key(o.name) = p_key and o.player_id = p_id) then
+     or exists (select 1 from public.online_profiles o where public.name_key(o.name) = p_key and o.player_id = p_id)
+     or exists (select 1 from public.trial_scores x where public.name_key(x.name) = p_key and x.player_id = p_id) then
     return false;
   end if;
   -- Otherwise the name is another player's when they show under it on the 📚 board (plan 24,
@@ -481,6 +483,9 @@ begin
       or exists (select 1 from public.daily_scores d
                   where public.name_key(d.name) = p_key and d.player_id <> p_id
                     and not exists (select 1 from public.scores s where s.player_id = d.player_id))
+      or exists (select 1 from public.trial_scores x -- plan 33: a 💪 trial name, as a 🌞 one
+                  where public.name_key(x.name) = p_key and x.player_id <> p_id
+                    and not exists (select 1 from public.scores s where s.player_id = x.player_id))
       or (p_key <> 'player' and exists (select 1 from public.tournament_stats t
                   where public.name_key(t.name) = p_key and t.player_id <> p_id
                     and not exists (select 1 from public.scores s where s.player_id = t.player_id)))
@@ -1330,9 +1335,10 @@ $$;
 revoke execute on function public.add_server_counter(text, text, int) from public, anon, authenticated;
 
 -- The player a board name belongs to, as the boards pick a display name: the
--- latest score-board name first; then a tournament, daily or 📚 education board
--- name, for a player with no score-board rows. Null when nobody shows under that
--- name. Internal.
+-- latest score-board name first; then a tournament, daily, 💪 trial (plan 33) or
+-- 📚 education board name, for a player with no score-board rows. Null when nobody
+-- shows under that name. admin_flag_player, admin_unflag_player, admin_runs and
+-- player_stats by name find a player through it. Internal.
 create or replace function public.player_by_name(p_name text)
 returns text
 language sql
@@ -1352,6 +1358,10 @@ as $$
       where public.name_key(d.name) = public.name_key(p_name)
         and not exists (select 1 from public.scores s where s.player_id = d.player_id)
       order by d.submitted_at desc limit 1),
+    (select x.player_id from public.trial_scores x
+      where public.name_key(x.name) = public.name_key(p_name)
+        and not exists (select 1 from public.scores s where s.player_id = x.player_id)
+      order by x.updated_at desc limit 1),
     (select e.player_id from public.education_public e
       where public.name_key(e.name) = public.name_key(p_name)
         and not exists (select 1 from public.scores s where s.player_id = e.player_id)
@@ -1367,6 +1377,8 @@ revoke execute on function public.player_by_name(text) from public, anon, authen
 -- stats fold too (medals and events summed, best race score kept, the kept
 -- player's stats name), and matchups and receipts are re-pointed. Daily Dump
 -- rows move to the kept id; on a day both played, the kept player's row stays.
+-- 💪 trial rows (plan 33) move to the kept id; on a trial and rev both flew, the
+-- larger best stays (with its post time and name); held trial posts follow.
 -- Lifetime counters merge (merge_counters) and achievements join, each keeping
 -- its earlier date; player_meta keeps the earlier join and either's dev flag.
 -- The 📚 education row: when only the merged player shares, the row moves to the
@@ -1437,6 +1449,13 @@ begin
     set score = excluded.score, level = excluded.level, pipes = excluded.pipes, submitted_at = excluded.submitted_at
     where public.advent_season(excluded.day) and excluded.score > public.daily_scores.score;
   delete from public.daily_scores where player_id = v_merge;
+  insert into public.trial_scores (player_id, trial, rev, name, pipes, posted_at, updated_at) -- plan 33
+  select v_keep, x.trial, x.rev, x.name, x.pipes, x.posted_at, x.updated_at
+  from public.trial_scores x where x.player_id = v_merge
+  on conflict (player_id, trial, rev) do update
+    set name = excluded.name, pipes = excluded.pipes, posted_at = excluded.posted_at, updated_at = excluded.updated_at
+    where excluded.pipes > public.trial_scores.pipes;
+  delete from public.trial_scores where player_id = v_merge;
   -- Advent pieces (plan 17): every piece of both, at the earlier day each was found, with that row's Quality score
   -- (plan 54, Stage 3); found on the same day, the kept player's score, else the merged one's (the day and time stay).
   insert into public.advent_pieces (player_id, season, piece, day, submitted_at, quality, quality_run, quality_pipes)
@@ -2648,6 +2667,7 @@ as $$
            (select s.name from public.scores s where s.player_id = m.player_id order by s.updated_at desc limit 1),
            (select t.name from public.tournament_stats t where t.player_id = m.player_id),
            (select d.name from public.daily_scores d where d.player_id = m.player_id order by d.submitted_at desc limit 1),
+           (select x.name from public.trial_scores x where x.player_id = m.player_id order by x.updated_at desc limit 1),
            (select e.name from public.education_public e where e.player_id = m.player_id)),
          m.hidden_at, m.hidden_note
   from public.player_meta m
@@ -4035,7 +4055,9 @@ revoke execute on function public.post_run(text, boolean, int, int, date, text, 
 -- the row goes back to the best before it (score_steps), or leaves the board when there was none; a
 -- Daily row moves to held_scores. Nothing is deleted. True when the run was found and not yet held.
 -- Plan 61: a race run can still be held, for review, and moves no row; the best before skips a step
--- a race run backed (one from before plan 61), as it skips a held run's.
+-- a race run backed (one from before plan 61), as it skips a held run's. A 💪 trial run (plan 33) moves
+-- its trial row to held_scores as a Daily's does (no steps: the player has no row on that trial until
+-- they fly again). Each mode has its own branch; the signature stays (moderation calls it by these arguments).
 create or replace function public.hold_run(p_player_id text, p_run_id text)
 returns boolean
 language plpgsql
@@ -4048,6 +4070,7 @@ declare
   cur public.scores%rowtype;
   prev record;
   d public.daily_scores%rowtype;
+  tr public.trial_scores%rowtype;
 begin
   perform pg_advisory_xact_lock(hashtext('runs:' || v_id));
   update public.run_log x set held = true, held_at = now()
@@ -4083,6 +4106,15 @@ begin
       values (v_id, 'daily', d.day, d.name, d.score, d.level, d.pipes, r.run_id, d.submitted_at);
       delete from public.daily_scores where player_id = v_id and day = r.day;
     end if;
+  elsif r.mode = 'trial' then
+    perform pg_advisory_xact_lock(hashtext('trial:' || v_id));
+    select * into tr from public.trial_scores x where x.player_id = v_id and x.trial = r.trial and x.rev = r.trial_rev;
+    if found and tr.pipes = r.score
+       and public.post_run(v_id, false, r.score, r.level, null, r.trial, r.trial_rev) is null then
+      insert into public.held_scores (player_id, board, trial, trial_rev, name, score, level, pipes, run_id, posted_at)
+      values (v_id, 'trial', tr.trial, tr.rev, tr.name, tr.pipes, r.level, tr.pipes, r.run_id, tr.posted_at);
+      delete from public.trial_scores where player_id = v_id and trial = r.trial and rev = r.trial_rev;
+    end if;
   end if;
   return true;
 end;
@@ -4091,8 +4123,9 @@ revoke execute on function public.hold_run(text, text) from public, anon, authen
 
 -- release_run (owner only): undo hold_run. The run counts again, and every held best of that
 -- player with the run's content goes onto the board through the normal rules (the higher score
--- wins; a Daily day keeps the first, a December day the higher, plan 17). True when the run was found and held.
--- Plan 61: a race run counts again for review only and puts nothing on the 🏆 board.
+-- wins; a Daily day keeps the first, a December day the higher, plan 17; a 💪 trial the higher, plan 33).
+-- True when the run was found and held. Plan 61: a race run counts again for review only and puts nothing
+-- on the 🏆 board. Each board has its own branch; the signature stays (moderation calls it by these arguments).
 create or replace function public.release_run(p_player_id text, p_run_id text)
 returns boolean
 language plpgsql
@@ -4115,6 +4148,7 @@ begin
            where hs.player_id = v_id and hs.released_at is null and hs.score = r.score
              and case when r.mode = 'single' then hs.board = 'scores' and hs.toilet = r.toilet and hs.level = r.level
                       when r.mode = 'daily' then hs.board = 'daily' and hs.day = r.day
+                      when r.mode = 'trial' then hs.board = 'trial' and hs.trial = r.trial and hs.trial_rev = r.trial_rev
                       else false end loop
     if h.board = 'scores' then
       perform pg_advisory_xact_lock(hashtext('board:scores'));
@@ -4126,12 +4160,21 @@ begin
             level      = case when excluded.score > public.scores.score then excluded.level else public.scores.level end,
             updated_at = case when excluded.score > public.scores.score then excluded.updated_at else public.scores.updated_at end;
       insert into public.score_steps (player_id, toilet, score, level, run_id, at) values (v_id, h.toilet, h.score, h.level, r.run_id, h.posted_at);
-    else
+    elsif h.board = 'daily' then
       insert into public.daily_scores (player_id, day, name, score, level, pipes, submitted_at)
       values (v_id, h.day, h.name, h.score, h.level, coalesce(h.pipes, 0), h.posted_at)
       on conflict (player_id, day) do update -- December keeps the higher (plan 17); else the first post stays
         set score = excluded.score, level = excluded.level, pipes = excluded.pipes, submitted_at = excluded.submitted_at
         where public.advent_season(excluded.day) and excluded.score > public.daily_scores.score;
+    elsif h.board = 'trial' then -- plan 33: the higher best stays, under the name the player shows now
+      perform pg_advisory_xact_lock(hashtext('trial:' || v_id));
+      insert into public.trial_scores (player_id, trial, rev, name, pipes, posted_at, updated_at)
+      values (v_id, h.trial, h.trial_rev,
+              coalesce((select x.name from public.trial_scores x where x.player_id = v_id order by x.updated_at desc limit 1), h.name),
+              coalesce(h.pipes, h.score), h.posted_at, now())
+      on conflict (player_id, trial, rev) do update
+        set pipes = excluded.pipes, posted_at = excluded.posted_at, updated_at = now()
+        where excluded.pipes > public.trial_scores.pipes;
     end if;
     update public.held_scores set released_at = now() where id = h.id;
   end loop;
@@ -6801,7 +6844,7 @@ returns text
 language sql
 immutable
 as $$
-  select 'd32bbf1b44acb4c6'::text; -- schema stamp
+  select '963b30c702d70adb'::text; -- schema stamp
 $$;
 revoke execute on function public.schema_version() from public, authenticated;
 grant  execute on function public.schema_version() to anon;

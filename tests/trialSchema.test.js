@@ -374,3 +374,137 @@ test("a trial post follows the name claim: a name another player holds is 'name 
   assert.equal(await flyAndPost(db, B, 'Bumble', 11), 'ok');
   assert.deepEqual([await trow(db, B), await trow(db, B, 'tailgate')], [{ name: 'Bumble', pipes: 11 }, { name: 'Bumble', pipes: 8 }]);
 });
+
+// --- 3.4: holding a trial run, the fold, the name claim, a trial-only player found by name ---------------------
+
+const hold = (db, pid, runId) => db.query('select public.hold_run($1, $2) as r', [pid, runId]).then((r) => r.rows[0].r);
+const release = (db, pid, runId) => db.query('select public.release_run($1, $2) as r', [pid, runId]).then((r) => r.rows[0].r);
+const flag = (db, name) => db.query('select public.admin_flag_player($1, null) as n', [name]).then((r) => r.rows[0].n);
+const unflag = (db, name) => db.query('select public.admin_unflag_player($1) as n', [name]).then((r) => r.rows[0].n);
+/** A trial run and its post; the run id. */
+const flown = async (db, pid, name, pipes, trial = 'squeeze') => {
+  const R = await trialRun(db, pid, { pipes, trial });
+  await tpost(db, pid, name, pipes, trial);
+  return R;
+};
+
+test('holding a trial run whose best the board shows moves its row to held_scores (no step back: the player has no row on that trial until they fly again); release puts it back', async () => {
+  const db = await dbOn();
+  const P = id('ThP');
+  const R30 = await flown(db, P, 'Holder', 30);
+  await tunpace(db, P);
+  const R44 = await flown(db, P, 'Holder', 44);
+  assert.deepEqual(await trow(db, P), { name: 'Holder', pipes: 44 });
+  assert.equal(await hold(db, P, R44), true);
+  assert.equal(await hold(db, P, R44), false, 'already held');
+  assert.equal(await trow(db, P), null, 'the row leaves the board, as a held Daily row does');
+  assert.deepEqual((await theld(db, P)).map((h) => [h.trial, h.trial_rev, h.score, h.pipes, h.level, h.name, h.run_id]), [['squeeze', 1, 44, 44, LEVEL, 'Holder', R44]]);
+  assert.equal(await hold(db, P, R30), true, 'a run whose best the board does not show is held');
+  assert.equal((await theld(db, P)).length, 1, 'and moves nothing');
+  assert.equal(await release(db, P, R44), true);
+  assert.deepEqual(await trow(db, P), { name: 'Holder', pipes: 44 });
+  assert.notEqual((await theld(db, P))[0].released_at, null, 'nothing is lost: the held row is marked released');
+  assert.equal(await release(db, P, R44), false, 'already released');
+});
+
+test('a held trial run with another unheld run of the same pipes leaves the row; holding a trial run moves no 🏆 or 🌞 row of the same numbers', async () => {
+  const db = await dbOn();
+  const P = id('TiP');
+  const A = await trialRun(db, P, { pipes: 35 });
+  await trialRun(db, P, { pipes: 35 });
+  assert.equal(await tpost(db, P, 'Twice', 35), 'ok');
+  await singleRun(db, P, 35, 3);
+  await asAnon(db, 'select public.submit_score($1, $2, 35, false, 3)', [P, 'Twice']);
+  assert.equal(await hold(db, P, A), true);
+  assert.deepEqual(await trow(db, P), { name: 'Twice', pipes: 35 }, 'another run backs it');
+  assert.deepEqual(await theld(db, P), []);
+  assert.deepEqual((await db.query('select score, level from public.scores where player_id = $1', [P])).rows, [{ score: 35, level: 3 }], 'the 🏆 row stays');
+  assert.equal((await db.query("select count(*)::int as n from public.held_scores where player_id = $1 and board <> 'trial'", [P])).rows[0].n, 0);
+});
+
+test('release keeps the larger best: a best flown since a hold stays; a post held at its run is released onto the board', async () => {
+  const db = await dbOn();
+  const P = id('TlP');
+  const R44 = await flown(db, P, 'Larger', 44);
+  await hold(db, P, R44);
+  await tunpace(db, P);
+  await flown(db, P, 'Larger', 50);
+  assert.equal(await release(db, P, R44), true);
+  assert.deepEqual(await trow(db, P), { name: 'Larger', pipes: 50 }, 'the 50 flown since stays');
+  await tunpace(db, P);
+  const R60 = await trialRun(db, P, { pipes: 60 });
+  await hold(db, P, R60);
+  assert.equal(await tpost(db, P, 'Larger', 60), 'kept', 'its only run is held');
+  assert.deepEqual(await trow(db, P), { name: 'Larger', pipes: 50 });
+  assert.equal(await release(db, P, R60), true);
+  assert.deepEqual(await trow(db, P), { name: 'Larger', pipes: 60 });
+});
+
+test('a fold keeps the larger best per trial and rev (with its name), moves the merged rows and carries held trial posts', async () => {
+  const db = await dbOn();
+  const [K, M] = [id('TfK'), id('TfM')];
+  await flown(db, K, 'Keep', 20);
+  await tunpace(db, K);
+  await flown(db, K, 'Keep', 9, 'tailgate');
+  await flown(db, M, 'Merge', 35);
+  await tunpace(db, M);
+  await flown(db, M, 'Merge', 7, 'tailgate');
+  await tunpace(db, M);
+  await flown(db, M, 'Merge', 4, 'heavy_load');
+  await tunpace(db, M);
+  const RH = await trialRun(db, M, { pipes: 50 });
+  await hold(db, M, RH);
+  assert.equal(await tpost(db, M, 'Merge', 50), 'kept');
+  await asAnon(db, 'select public.merge_players($1, $2)', [K, M]);
+  assert.deepEqual(await trow(db, K), { name: 'Merge', pipes: 35 }, 'the larger best, with its name');
+  assert.deepEqual(await trow(db, K, 'tailgate'), { name: 'Keep', pipes: 9 }, "the kept player's larger best stays");
+  assert.deepEqual(await trow(db, K, 'heavy_load'), { name: 'Merge', pipes: 4 }, 'a trial only the merged player flew moves');
+  assert.equal((await db.query('select count(*)::int as n from public.trial_scores where player_id = $1', [M])).rows[0].n, 0);
+  assert.deepEqual((await theld(db, K)).map((h) => h.pipes), [50], 'the held post follows');
+  assert.equal(await release(db, K, RH), true, 'and its run');
+  assert.equal((await trow(db, K)).pipes, 50);
+});
+
+test("a trial name is its player's on every board (name_blocked): another player's 🏆 or trial post under it is 'name taken'; a rename frees it", async () => {
+  const db = await dbOn();
+  const [P, O] = [id('TcP'), id('TcO')];
+  await flown(db, P, 'Trialist', 12);
+  await assert.rejects(asAnon(db, 'select public.submit_score($1, $2, 5, false, 1)', [O, 'TRIALIST']), /name taken/, 'not on 🏆');
+  await trialRun(db, O, { pipes: 5 });
+  await assert.rejects(tpost(db, O, 'trialist', 5), /name taken/, 'nor on a trial');
+  assert.equal((await asAnon(db, 'select public.name_available($1, $2) as r', ['Trialist', O])).rows[0].r, false);
+  assert.equal((await asAnon(db, 'select public.name_available($1, $2) as r', ['Trialist', P])).rows[0].r, true, 'its holder keeps it');
+  await tunpace(db, P);
+  await flown(db, P, 'Renamed', 13);
+  assert.equal((await asAnon(db, 'select public.name_available($1, $2) as r', ['Trialist', O])).rows[0].r, true, 'a rename frees the old name');
+});
+
+test('the owner finds a player who has only flown trials by their trial name: flag hides them (admin_flagged names them), admin_runs lists their runs, unflag shows them', async () => {
+  const db = await dbOn();
+  const P = id('TgP');
+  await flown(db, P, 'OnlyTrials', 22);
+  assert.equal(await flag(db, 'onlytrials'), 1, 'found');
+  assert.equal((await db.query('select public.player_hidden($1) as h', [P])).rows[0].h, true);
+  assert.deepEqual((await db.query('select name from public.admin_flagged()')).rows.map((r) => r.name), ['OnlyTrials']);
+  assert.equal((await db.query('select count(*)::int as n from public.admin_runs($1)', ['OnlyTrials'])).rows[0].n, 1);
+  assert.equal(await unflag(db, 'OnlyTrials'), 1);
+  assert.equal((await db.query('select public.player_hidden($1) as h', [P])).rows[0].h, false);
+});
+
+test('the upgrade, on: over the live schema, a trial run is stored, posted, held and released', async () => {
+  const db = new PGlite();
+  await db.exec(SUPABASE_PREAMBLE);
+  await db.exec(FIXTURE);
+  await db.exec(SCHEMA);
+  await db.exec(SCHEMA);
+  await pinServerDay(db, OPEN_DAY);
+  await requireRun(db, true);
+  const P = id('TuQ');
+  const R = await flown(db, P, 'Upgraded', 27);
+  assert.deepEqual(await trow(db, P), { name: 'Upgraded', pipes: 27 });
+  assert.equal(await hold(db, P, R), true);
+  assert.equal(await trow(db, P), null);
+  assert.deepEqual((await theld(db, P)).map((h) => [h.trial, h.pipes, h.run_id]), [['squeeze', 27, R]]);
+  assert.equal(await release(db, P, R), true);
+  assert.deepEqual(await trow(db, P), { name: 'Upgraded', pipes: 27 });
+});
