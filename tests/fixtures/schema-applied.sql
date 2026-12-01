@@ -48,6 +48,8 @@
 --   * call advent_quality_share(...) how many on-day scores of a piece are as rare as the player's own, of how many
 --                                  (plan 54, Q14 b, Q17 b): two counts, nothing per player
 --   * call advent_board(...)       the 🧩 board for a season: names and piece counts, never ids; a page from p_offset
+--   * call own_retractions(...)    the race bests the board took off the player's 🏆 rows (plan 61), so their device
+--                                  drops them from its save: their own id only, scores and levels only
 -- Online play (plan 39). A device entering online play signs in anonymously (Supabase Auth: no email,
 -- nothing sent at sign-in), so its requests run as `authenticated`, which may call these and nothing
 -- else (anon may call none of them; a session token sent to an anon function is refused):
@@ -71,7 +73,7 @@
 --                                      asking; it answers only about the caller
 --   * online finish_match(...)         report a race's end: both seats' numbers, checked against the race
 --                                      the server minted (2.4a); agreed when both devices report the same;
---                                      a counted race goes on the 🏅 and 🏆 boards (2.4b)
+--                                      a counted race goes on the 🏅 board (2.4b; since plan 61 not on 🏆)
 --   * online online_history()          the player's online rival and recent races, for a trusted device
 --   * online friend_list()             the player's friends, asks both ways and blocks (3.1), each named by
 --                                      a peer handle (never an id), for a trusted device
@@ -101,7 +103,7 @@
 -- tournament_matchups), daily_scores, player_counters, achievement_defs,
 -- player_achievements, player_meta, education_settings, education_public, research_participants
 -- or research_responses (nor the research_* views), run_log, run_rejects, held_scores,
--- score_steps, board_settings, online_profiles, online_players, online_pairings, rooms,
+-- score_steps, score_retractions, board_settings, online_profiles, online_players, online_pairings, rooms,
 -- join_attempts, online_secret, matches, online_settings, online_trust, friendships, blocks,
 -- friend_asks, online_beats or advent_pieces (authenticated has nothing on any table either). Profiles are public
 -- (2026-11-11): player_stats returns anyone's stats, counters, achievements and biggest rival, by
@@ -132,7 +134,7 @@
 -- submit_daily_score / daily_board / submit_counters / claim_achievements /
 -- player_stats / board_tags / share_education / submit_education_grades / rename_education /
 -- unshare_education / education_board / enrol_research / submit_research_events / delete_research /
--- submit_runs / score_board / schema_version / play_days;
+-- submit_runs / score_board / schema_version / play_days / own_retractions;
 -- an old client keeps working (same submit_score signature).
 --
 -- Maintenance (SQL editor):
@@ -240,6 +242,14 @@
 --     online_races and online_history from git (plan 39, 2.7) and run this file; then
 --     drop function public.online_shown_name(text);
 --     drop table public.friendships, public.blocks, public.friend_asks, public.online_trust.
+--   race scores off the 🏆 board (plan 61, 1 Dec 2026): no race score raises a 🏆 row (post_is_race). The
+--     one-off repair of the rows a race had already raised is db/plan61-repair.sql (its own file, with its
+--     own undo block). The retracted race bests, owner only: select * from public.score_retractions;
+--   undo race scores off 🏆 (plan 61): run db/plan61-repair.sql's undo block first if the repair ran; then
+--     restore board_post, post_must_hold, post_run, hold_run, release_run, online_count_race and
+--     fold_player from git (0.39.1, 16f678c) and run this file; then drop function
+--     public.own_retractions(text), public.post_is_race(text, boolean, int, int);
+--     drop table public.score_retractions.
 --   undo the boards' races (plan 39, 2.4b), before online races' undo: restore finish_match, submit_score,
 --     submit_tournament, run_row_problem, post_must_hold, post_run, hold_run and release_run from git
 --     (2.4a) and run this file; then drop function public.online_count_race(bigint),
@@ -491,9 +501,9 @@ grant select (name, score, toilet, level, updated_at) on public.scores to anon;
 -- below use. What they are for is said where submit_runs and hold_run are defined, further down.
 -- Run summaries (plan 30): one row per finished single-player or Daily run, as numbers (src/runStats.js
 -- makes them; never a test run or an education run). The device sends them in submit_runs before its
--- score posts. A race (plan 39, 2.4b; mode 'race') is a 🏆 run like a single one: a split-screen half
--- the device sends, or an online race's run the server writes from the agreed numbers
--- (online_count_race; session 'online-race', version 'server'). Owner-only: no role may read or write the tables, and no
+-- score posts. A race (plan 39, 2.4b; mode 'race') is kept for review and backs no 🏆 post (plan 61): an
+-- online race's run the server writes from the agreed numbers (online_count_race; session 'online-race',
+-- version 'server'), or an older client's split-screen half. Owner-only: no role may read or write the tables, and no
 -- profile or board shows them. A row is kept 90 days (received_at), except a held row and a hidden
 -- player's rows. Times: started_at and ended_at are the device's clock; clock_offset_ms is the
 -- server's clock minus the device's, measured when the batch was sent; received_at is the server's.
@@ -579,6 +589,22 @@ insert into public.score_steps (player_id, toilet, score, level, run_id, at)
 select s.player_id, s.toilet, s.score, s.level, null, s.updated_at from public.scores s
 where not exists (select 1 from public.score_steps);
 
+-- Race bests taken off the 🏆 board (plan 61): db/plan61-repair.sql writes one row for each race score
+-- it took off a player's row, and for each held race post it set aside. A 🏆 post equal to one, with no
+-- unheld single run behind it, raises nothing (post_is_race), so a stale device or a save code cannot
+-- bring it back after its run left run_log; own_retractions lets the player's own devices drop it from
+-- their saves. fold_player moves a merged id's rows to the kept id. Owner-only.
+create table if not exists public.score_retractions (
+  player_id text not null,
+  toilet    boolean not null default false,
+  score     int  not null,
+  level     int  not null,
+  at        timestamptz not null default now(),
+  primary key (player_id, toilet, score, level)
+);
+alter table public.score_retractions enable row level security;
+revoke all on public.score_retractions from public, anon, authenticated;
+
 -- Board switches (one row). require_run: a raise with no run behind it is held too.
 create table if not exists public.board_settings (
   id          boolean primary key default true check (id),
@@ -632,8 +658,8 @@ $$;
 revoke execute on function public.board_rows(text) from public, anon, authenticated;
 
 -- One 🏆 post once its input is checked, its name free and its pace kept: the board's rules for a
--- raise (plan 30's holds and steps, the 👑 counter) and the name on every row of the player.
--- submit_score's own post, and a counted online race's (online_count_race, plan 39, 2.4b). Internal.
+-- raise (plan 30's holds and steps, plan 61's race scores, the 👑 counter) and the name on every row
+-- of the player. submit_score's post (since plan 61 a counted online race posts nothing). Internal.
 create or replace function public.board_post(v_id text, p_name text, p_score int, p_toilet boolean, p_level int)
 returns void
 language plpgsql
@@ -656,10 +682,21 @@ begin
   -- kept in held_scores and the post goes on as one that raised nothing.
   select * into v_current from public.scores where player_id = v_id and toilet = coalesce(p_toilet, false);
   v_raise := v_current.player_id is null or p_score > v_current.score;
-  if v_raise and public.post_must_hold(v_id, coalesce(p_toilet, false), p_score, p_level, null) then
+  -- A race score (plan 61: a race respawns a racer after a crash, so its score is no singleplayer
+  -- run) raises nothing, whatever require_run says: no hold (own_best would show a held best to its
+  -- owner), no step; the post goes on as one that raised nothing. An old client still posts races.
+  if v_raise and public.post_is_race(v_id, coalesce(p_toilet, false), p_score, p_level) then
+    v_raise := false;
+    if v_current.player_id is null then
+      update public.scores set name = p_name where player_id = v_id and name <> p_name;
+      return;
+    end if;
+    v_score := v_current.score;
+    v_level := v_current.level;
+  elsif v_raise and public.post_must_hold(v_id, coalesce(p_toilet, false), p_score, p_level, null) then
     insert into public.held_scores (player_id, board, toilet, name, score, level, run_id)
     values (v_id, 'scores', coalesce(p_toilet, false), p_name, p_score, p_level,
-            (select r.run_id from public.run_log r where r.player_id = v_id and r.mode in ('single', 'race') and r.held
+            (select r.run_id from public.run_log r where r.player_id = v_id and r.mode = 'single' and r.held
                and r.toilet = coalesce(p_toilet, false) and r.score = p_score and r.level = p_level
              order by r.received_at desc limit 1));
     v_raise := false;
@@ -1397,6 +1434,10 @@ begin
   update public.run_log set player_id = v_keep where player_id = v_merge; -- plan 30
   update public.held_scores set player_id = v_keep where player_id = v_merge;
   update public.score_steps set player_id = v_keep where player_id = v_merge;
+  insert into public.score_retractions (player_id, toilet, score, level, at) -- plan 61
+  select v_keep, x.toilet, x.score, x.level, x.at from public.score_retractions x where x.player_id = v_merge
+  on conflict do nothing;
+  delete from public.score_retractions where player_id = v_merge;
   -- Online play (plan 39): the merged player's devices follow. Trust (M1): a merge needs only the two
   -- ids, so trust goes to a side with a device trusted and seen in the last 7 days. When only one side
   -- has one, the other side's devices drop to pending (they pair with a code), as a link does for
@@ -3779,8 +3820,53 @@ as $$
 $$;
 revoke execute on function public.admin_set_require_run(boolean) from public, anon, authenticated;
 
+-- Whether a 🏆 post of this content is a race score (plan 61), which board_post never lets raise a
+-- row: no unheld single run backs it, and a race run of the player does (held or not, at any level:
+-- a split-screen race posts at the level its half reached, an online one at 7), or it equals one of
+-- the player's score_retractions rows (a race best taken off the board; its run may have left
+-- run_log after 90 days). A single run of the same content is a real run and raises. Internal.
+create or replace function public.post_is_race(p_id text, p_toilet boolean, p_score int, p_level int)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select not exists (select 1 from public.run_log r
+                     where r.player_id = p_id and r.mode = 'single' and not r.held
+                       and r.toilet = coalesce(p_toilet, false) and r.score = p_score and r.level = p_level)
+     and (exists (select 1 from public.run_log r
+                  where r.player_id = p_id and r.mode = 'race'
+                    and r.toilet = coalesce(p_toilet, false) and r.score = p_score and r.level = p_level)
+          or exists (select 1 from public.score_retractions x
+                     where x.player_id = p_id and x.toilet = coalesce(p_toilet, false)
+                       and x.score = p_score and x.level = p_level));
+$$;
+revoke execute on function public.post_is_race(text, boolean, int, int) from public, anon, authenticated;
+
+-- own_retractions (plan 61): the race bests the board took off this player's 🏆 rows
+-- (score_retractions), so their own devices drop them from their saves (a device's best came from the
+-- board, Play.pullBoardBests). By the player's own secret id (resolved), never by name; null for a
+-- malformed id. [{ score, level, toilet }], highest first.
+create or replace function public.own_retractions(p_player_id text)
+returns jsonb
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select case
+    when p_player_id is null or p_player_id !~ '^[A-Za-z0-9_-]{22}$' then null
+    else coalesce((select jsonb_agg(jsonb_build_object('score', x.score, 'level', x.level, 'toilet', x.toilet)
+                                    order by x.score desc, x.level desc, x.toilet)
+                   from public.score_retractions x where x.player_id = public.resolve_player(p_player_id)),
+                  '[]'::jsonb)
+  end;
+$$;
+
 -- Whether a post of this content must be held: its only matching runs are held, or it has none
--- and require_run is on. p_day null: a 🏆 post; else a Daily post (score and day only). Internal.
+-- and require_run is on. p_day null: a 🏆 post, matched to single runs only (plan 61: a race run
+-- backs no 🏆 post); else a Daily post (score and day only). Internal.
 create or replace function public.post_must_hold(p_id text, p_toilet boolean, p_score int, p_level int, p_day date)
 returns boolean
 language sql
@@ -3791,7 +3877,7 @@ as $$
   with m as (
     select r.held from public.run_log r
     where r.player_id = p_id and r.score = p_score
-      and case when p_day is null then r.mode in ('single', 'race') and r.toilet = coalesce(p_toilet, false) and r.level = p_level
+      and case when p_day is null then r.mode = 'single' and r.toilet = coalesce(p_toilet, false) and r.level = p_level
                else r.mode = 'daily' and r.day = p_day end
   )
   select case
@@ -3802,7 +3888,8 @@ as $$
 $$;
 revoke execute on function public.post_must_hold(text, boolean, int, int, date) from public, anon, authenticated;
 
--- The latest unheld run behind a post of this content, or null. Internal.
+-- The latest unheld run behind a post of this content, or null (a 🏆 post: a single run, plan 61).
+-- Internal.
 create or replace function public.post_run(p_id text, p_toilet boolean, p_score int, p_level int, p_day date)
 returns text
 language sql
@@ -3812,7 +3899,7 @@ set search_path = public
 as $$
   select r.run_id from public.run_log r
   where r.player_id = p_id and r.score = p_score and not r.held
-    and case when p_day is null then r.mode in ('single', 'race') and r.toilet = coalesce(p_toilet, false) and r.level = p_level
+    and case when p_day is null then r.mode = 'single' and r.toilet = coalesce(p_toilet, false) and r.level = p_level
              else r.mode = 'daily' and r.day = p_day end
   order by r.received_at desc limit 1;
 $$;
@@ -3822,6 +3909,8 @@ revoke execute on function public.post_run(text, boolean, int, int, date) from p
 -- run set (and no other unheld run of the same content backs it), that best moves to held_scores and
 -- the row goes back to the best before it (score_steps), or leaves the board when there was none; a
 -- Daily row moves to held_scores. Nothing is deleted. True when the run was found and not yet held.
+-- Plan 61: a race run can still be held, for review, and moves no row; the best before skips a step
+-- a race run backed (one from before plan 61), as it skips a held run's.
 create or replace function public.hold_run(p_player_id text, p_run_id text)
 returns boolean
 language plpgsql
@@ -3842,7 +3931,7 @@ begin
   if not found then
     return false;
   end if;
-  if r.mode in ('single', 'race') then
+  if r.mode = 'single' then
     perform pg_advisory_xact_lock(hashtext('board:scores'));
     select * into cur from public.scores s where s.player_id = v_id and s.toilet = r.toilet;
     if found and cur.score = r.score and cur.level = r.level
@@ -3851,7 +3940,8 @@ begin
       values (v_id, 'scores', r.toilet, cur.name, cur.score, cur.level, r.run_id, cur.updated_at);
       select st.score, st.level, st.at into prev from public.score_steps st
       where st.player_id = v_id and st.toilet = r.toilet and st.score < cur.score
-        and (st.run_id is null or not exists (select 1 from public.run_log y where y.player_id = v_id and y.run_id = st.run_id and y.held))
+        and (st.run_id is null or not exists (select 1 from public.run_log y where y.player_id = v_id and y.run_id = st.run_id
+                                                and (y.held or y.mode = 'race')))
       order by st.score desc, st.at desc limit 1;
       if found then
         update public.scores set score = prev.score, level = prev.level, updated_at = prev.at
@@ -3860,7 +3950,7 @@ begin
         delete from public.scores where player_id = v_id and toilet = r.toilet;
       end if;
     end if;
-  else
+  elsif r.mode = 'daily' then
     perform pg_advisory_xact_lock(hashtext('board:daily:' || r.day::text));
     select * into d from public.daily_scores ds where ds.player_id = v_id and ds.day = r.day;
     if found and d.score = r.score and public.post_run(v_id, false, r.score, r.level, r.day) is null then
@@ -3877,6 +3967,7 @@ revoke execute on function public.hold_run(text, text) from public, anon, authen
 -- release_run (owner only): undo hold_run. The run counts again, and every held best of that
 -- player with the run's content goes onto the board through the normal rules (the higher score
 -- wins; a Daily day keeps the first, a December day the higher, plan 17). True when the run was found and held.
+-- Plan 61: a race run counts again for review only and puts nothing on the 🏆 board.
 create or replace function public.release_run(p_player_id text, p_run_id text)
 returns boolean
 language plpgsql
@@ -3897,8 +3988,9 @@ begin
   end if;
   for h in select * from public.held_scores hs
            where hs.player_id = v_id and hs.released_at is null and hs.score = r.score
-             and case when r.mode in ('single', 'race') then hs.board = 'scores' and hs.toilet = r.toilet and hs.level = r.level
-                      else hs.board = 'daily' and hs.day = r.day end loop
+             and case when r.mode = 'single' then hs.board = 'scores' and hs.toilet = r.toilet and hs.level = r.level
+                      when r.mode = 'daily' then hs.board = 'daily' and hs.day = r.day
+                      else false end loop
     if h.board = 'scores' then
       perform pg_advisory_xact_lock(hashtext('board:scores'));
       insert into public.scores (player_id, name, score, toilet, level, updated_at, hidden)
@@ -3989,6 +4081,8 @@ revoke execute on function public.submit_runs(text, bigint, jsonb) from public, 
 grant  execute on function public.submit_runs(text, bigint, jsonb) to anon;
 revoke execute on function public.play_days(text, text) from public, authenticated;
 grant  execute on function public.play_days(text, text) to anon;
+revoke execute on function public.own_retractions(text) from public, authenticated;
+grant  execute on function public.own_retractions(text) to anon;
 revoke execute on function public.score_board(text, int, int) from public, authenticated;
 grant  execute on function public.score_board(text, int, int) to anon;
 revoke execute on function public.submit_advent_piece(text, jsonb) from public, authenticated;
@@ -5365,8 +5459,8 @@ $$;
 -- invent one). Once both seats have reported, equal reports agree (the winner in raceOutcome's
 -- order: score, deaths, level wins, the final line, else a draw) and different ones dispute. An
 -- agreed race counts unless one player sat on both seats, the pair has c_pair_day counted races in
--- 24 hours, or either player has c_player_day; a counted race goes on the 🏅 and 🏆 boards
--- (online_count_race, 2.4b). A waiting device's report is taken like a paired one's (3.7, item 61:
+-- 24 hours, or either player has c_player_day; a counted race goes on the 🏅 board
+-- (online_count_race, 2.4b; since plan 61 not on 🏆). A waiting device's report is taken like a paired one's (3.7, item 61:
 -- pairing guards only what a stolen id would show of other people); each seat's trust is kept with
 -- its report (host_trusted, guest_trusted), and only a race with both paired makes two players
 -- eligible to be friends. Returns { ok: true, status, counted }. Raises 'not signed in', 'not
@@ -5510,17 +5604,15 @@ begin
 end;
 $$;
 
--- A counted online race on the boards (plan 39, 2.4b), once: for each racer, in player id order (as
+-- A counted online race on the 🏅 board (plan 39, 2.4b), once: for each racer, in player id order (as
 -- submit_tournament locks its rows), the 🏅 row (gold to the winner and silver to the loser, Michael's
--- call of 21 Nov; neither on a draw; an event and the best race score) and the 🏆 post of their race
--- score at the race's last level through the board's own rules (board_post: the higher score stays,
--- the 👑 counter, plan 30's holds), backed by a race run the server writes from the agreed numbers, so
--- hold_run and require_run treat it as a single run (a row a device wrote first under that run id is
--- replaced). No tournament receipt and no matchup: online pairings stay off the public rival line.
--- The name: the board's, else the one shown online (a claim, so free on the board); with neither the
--- 🏅 row says 'Player' and nothing is posted to 🏆, and a name another player holds there all the same
--- skips the post, never the race. Rows first, posts last: the posts take 'board:scores', and no name
--- lock is taken while the players' are held (2.4r). Internal: finish_match.
+-- call of 21 Nov; neither on a draw; an event and the best race score) and a race run the server
+-- writes from the agreed numbers at the race's last level, kept for review (hold_run can hold it; a
+-- row a device wrote first under that run id is replaced). Nothing goes to 🏆 (plan 61, Michael's
+-- call of 1 Dec, reversing plan 39's 42(c)): a race respawns a racer after a crash, so its score is
+-- no singleplayer run; board_post refuses a post that race run explains. No tournament receipt and no
+-- matchup: online pairings stay off the public rival line. The 🏅 name: the board's, else the one
+-- shown online, else 'Player'. Internal: finish_match.
 create or replace function public.online_count_race(p_id bigint)
 returns void
 language plpgsql
@@ -5532,53 +5624,44 @@ declare
   c_race_level constant int := 7;      -- a race ends on the last level (TUNING.levels.lastLevel)
   m public.matches;
   r record;
-  v_pass int;
 begin
   select * into m from public.matches x where x.id = p_id and x.counted;
   if m.id is null then
     return;
   end if;
-  -- Two passes over the racers, in player id order (as submit_tournament locks its rows): the rows
-  -- first (🏅 and the race's run), then the posts ('board:scores').
-  for v_pass in 1 .. 2 loop
-    for r in
-      select x.seat, x.pid, (m.host_report -> x.i ->> 'score')::int as score, coalesce(m.winner_seat = x.seat, false) as won,
-             coalesce((select sc.name from public.scores sc where sc.player_id = x.pid order by sc.updated_at desc limit 1),
-                      (select p.name from public.online_profiles p where p.player_id = x.pid)) as name,
-             'match' || lpad(m.id::text, 16, '0') || left(x.seat, 1) as run_id
-        from (values ('host', public.resolve_player(m.host_player), 0),
-                     ('guest', public.resolve_player(m.guest_player), 1)) x(seat, pid, i)
-       order by x.pid
-    loop
-      if v_pass = 1 then
-        perform public.touch_player(r.pid);
-        insert into public.tournament_stats (player_id, name, best_score, gold, silver, bronze, events, updated_at)
-        values (r.pid, coalesce(r.name, 'Player'), r.score,
-                case when r.won then 1 else 0 end,
-                case when m.winner_seat is not null and not r.won then 1 else 0 end,
-                0, 1, now())
-        on conflict (player_id) do update
-          set name       = excluded.name,
-              best_score = greatest(public.tournament_stats.best_score, excluded.best_score),
-              gold       = public.tournament_stats.gold + excluded.gold,
-              silver     = public.tournament_stats.silver + excluded.silver,
-              events     = public.tournament_stats.events + 1,
-              updated_at = now();
-        insert into public.run_log (player_id, run_id, session, mode, day, stub, score, level, toilet, won, started_at,
-                                    ended_at, length_ms, paused_ms, clock_offset_ms, version, data)
-        values (r.pid, r.run_id, 'online-race', 'race', null, false, r.score, c_race_level, false, r.won, m.started_at,
-                m.finished_at, least(greatest(floor(extract(epoch from (m.finished_at - m.started_at)) * 1000), 0), 86400000)::int,
-                null, 0, 'server', '{}'::jsonb)
-        on conflict (player_id, run_id) do update -- a row a device wrote first under this id is replaced
-          set session = excluded.session, mode = excluded.mode, day = null, stub = false, score = excluded.score,
-              level = excluded.level, toilet = false, won = excluded.won, started_at = excluded.started_at,
-              ended_at = excluded.ended_at, length_ms = excluded.length_ms, paused_ms = null, clock_offset_ms = 0,
-              version = excluded.version, data = excluded.data, received_at = now(), held = false, held_at = null
-          where public.run_log.version <> 'server';
-      elsif r.name is not null and not public.name_blocked(public.name_key(r.name), r.pid) then
-        perform public.board_post(r.pid, r.name, r.score, false, c_race_level);
-      end if;
-    end loop;
+  for r in
+    select x.seat, x.pid, (m.host_report -> x.i ->> 'score')::int as score, coalesce(m.winner_seat = x.seat, false) as won,
+           coalesce((select sc.name from public.scores sc where sc.player_id = x.pid order by sc.updated_at desc limit 1),
+                    (select p.name from public.online_profiles p where p.player_id = x.pid)) as name,
+           'match' || lpad(m.id::text, 16, '0') || left(x.seat, 1) as run_id
+      from (values ('host', public.resolve_player(m.host_player), 0),
+                   ('guest', public.resolve_player(m.guest_player), 1)) x(seat, pid, i)
+     order by x.pid
+  loop
+    perform public.touch_player(r.pid);
+    insert into public.tournament_stats (player_id, name, best_score, gold, silver, bronze, events, updated_at)
+    values (r.pid, coalesce(r.name, 'Player'), r.score,
+            case when r.won then 1 else 0 end,
+            case when m.winner_seat is not null and not r.won then 1 else 0 end,
+            0, 1, now())
+    on conflict (player_id) do update
+      set name       = excluded.name,
+          best_score = greatest(public.tournament_stats.best_score, excluded.best_score),
+          gold       = public.tournament_stats.gold + excluded.gold,
+          silver     = public.tournament_stats.silver + excluded.silver,
+          events     = public.tournament_stats.events + 1,
+          updated_at = now();
+    insert into public.run_log (player_id, run_id, session, mode, day, stub, score, level, toilet, won, started_at,
+                                ended_at, length_ms, paused_ms, clock_offset_ms, version, data)
+    values (r.pid, r.run_id, 'online-race', 'race', null, false, r.score, c_race_level, false, r.won, m.started_at,
+            m.finished_at, least(greatest(floor(extract(epoch from (m.finished_at - m.started_at)) * 1000), 0), 86400000)::int,
+            null, 0, 'server', '{}'::jsonb)
+    on conflict (player_id, run_id) do update -- a row a device wrote first under this id is replaced
+      set session = excluded.session, mode = excluded.mode, day = null, stub = false, score = excluded.score,
+          level = excluded.level, toilet = false, won = excluded.won, started_at = excluded.started_at,
+          ended_at = excluded.ended_at, length_ms = excluded.length_ms, paused_ms = null, clock_offset_ms = 0,
+          version = excluded.version, data = excluded.data, received_at = now(), held = false, held_at = null
+      where public.run_log.version <> 'server';
   end loop;
 end;
 $$;
@@ -6504,7 +6587,7 @@ returns text
 language sql
 immutable
 as $$
-  select '9581a4cbd0c7934f'::text; -- schema stamp
+  select 'b59896c479f40a05'::text; -- schema stamp
 $$;
 revoke execute on function public.schema_version() from public, authenticated;
 grant  execute on function public.schema_version() to anon;

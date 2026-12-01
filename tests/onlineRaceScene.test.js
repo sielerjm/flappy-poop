@@ -1492,7 +1492,7 @@ test("2.5 the results panel's saved line follows the report: saving, then saved 
   assert.equal(saved.text, "Saving: waiting for Jolly's game…");
   s.reporter = { state: () => ({ phase: 'done', status: 'agreed', counted: true }) };
   s.refreshResult();
-  assert.equal(saved.text, 'Saved to the 🏅 and 🏆 boards');
+  assert.equal(saved.text, 'Saved to the 🏅 board'); // plan 61: a race counts on 🏅 only
   assert.equal(saved.color, '#7ee08a');
   const left = reportScene();
   left.s.onAbandoned('guest');

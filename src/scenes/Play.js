@@ -154,7 +154,7 @@ import {
   stormScrollMul,
 } from '../logic.js';
 import { t, pauseBannerText, levelBannerText, levelLabel, initialLocale, isLocale, profileButtonText, countText, versusName, countLines } from '../i18n.js';
-import { loadLocal, saveLocal, ensureId, recordScore, mergeBoardBests, newId, TOILET_EMOJI } from '../save.js';
+import { loadLocal, saveLocal, ensureId, recordScore, mergeBoardBests, dropRetracted, newId, TOILET_EMOJI } from '../save.js';
 import { createRunStats, stubRow } from '../runStats.js';
 import { VERSION as APP_VERSION } from '../logic.js';
 import { browserStorage, pageStorage, createJsonStore } from '../store.js';
@@ -173,7 +173,7 @@ import { perfMark, perfSteps, perfRunStart } from '../ui/perfMeter.js';
 import { createFinishTexture } from '../ui/finish.js';
 import { createLightTexture } from '../ui/pipeShade.js';
 import { createLevelBar } from '../ui/levelBar.js';
-import { enrolResearch, submitResearchEvents, deleteResearch, createEduShareStore, shareEducation, renameEducation, unshareEducation, submitEducationGrades, fetchEducationBoard, createSubmitStore, createMergeStore, createRenameStore, createTournamentQueue, createRacePostQueue, createDailyStore, createDailyQueue, createTrialStore, createAdventStore, createAdventQueue, clearAdventStores, submitAdventPiece, fetchAdventProgress, adventQualityToFill, fillAdventQuality, waitsForDailyRun, createRunQueue, submitRuns, waitsForRun, submitDailyScore, fetchDailyBoard, submitPlans, submitScore, submitTournament, checkNameAvailable, mergePlayers, fetchPlayerName, fetchBoardName, fetchRank, nameAction, createCareerStore, createStreakStore, fetchPlayDays, submitCounters, claimAchievements, fetchPlayerStats } from '../leaderboard.js';
+import { enrolResearch, submitResearchEvents, deleteResearch, createEduShareStore, shareEducation, renameEducation, unshareEducation, submitEducationGrades, fetchEducationBoard, createSubmitStore, createMergeStore, createRenameStore, createTournamentQueue, clearRacePosts, createDailyStore, createDailyQueue, createTrialStore, createAdventStore, createAdventQueue, clearAdventStores, submitAdventPiece, fetchAdventProgress, adventQualityToFill, fillAdventQuality, waitsForDailyRun, createRunQueue, submitRuns, waitsForRun, submitDailyScore, fetchDailyBoard, submitPlans, submitScore, submitTournament, checkNameAvailable, mergePlayers, fetchPlayerName, fetchRetractions, fetchRank, nameAction, createCareerStore, createStreakStore, fetchPlayDays, submitCounters, claimAchievements, fetchPlayerStats } from '../leaderboard.js';
 import { createButton } from '../ui/button.js';
 import { createToggle } from '../ui/toggle.js';
 import { createCoinText } from '../ui/coinText.js';
@@ -326,7 +326,7 @@ export class Play extends Phaser.Scene {
     this.submitStore = createSubmitStore(); // last confirmed leaderboard submit
     this.mergeStore = createMergeStore(); // account merges (a pasted user code) the board has not confirmed yet
     this.tournamentQueue = createTournamentQueue(); // finished tournaments (🏅) the board has not confirmed yet
-    this.racePostQueue = createRacePostQueue(); // split-screen race scores (🏆, plan 39 2.5) the board has not confirmed yet
+    clearRacePosts(); // an older client's split-screen race scores for 🏆 (plan 39 2.5): dropped unsent, races count on 🏅 only (plan 61)
     this.dailyStore = createDailyStore(); // this device's Daily Dump (🌞) attempt: claimed at the start, final at the crash
     this.trialStore = createTrialStore(); // this device's 💪 Trials (plan 33): best per trial and rev, ✓ per trial, each per player
     this.trialPlaces = this.trialPlaces ?? null; // { id: place } on each trial's board, for the overlay and profile (filled from 4.3; kept across restarts)
@@ -372,6 +372,7 @@ export class Play extends Phaser.Scene {
     this.renameStore = createRenameStore(); // a rename typed on this device, until a post carries it to the board
     this.boardNameTaken = false; // the last sync was refused because another player holds this username
     this.boardBestsFor = null; // the id whose board scores this page already pulled (pullBoardBests)
+    this.retractionsFor = null; // the id whose retracted race bests this page already dropped (dropRetractions, plan 61)
     // Levels: pipe pairs passed decide the level; speed is per level, gap is fixed.
     this.level = 1;
     this.pipesPassed = 0;
@@ -850,8 +851,9 @@ export class Play extends Phaser.Scene {
     // Input: any pointer (touch/mouse) on this scene's strip of the canvas, or the keys. Tray
     // taps go through trayHit. In a match the pointer is localised to the half (localPointer);
     // the keyboard is read by the left half alone and routed to the half whose key group
-    // pressed (onVersusKey), so one key never flaps twice. Each press counts in the summary of
-    // the half it belongs to (plan 39, 2.8).
+    // pressed (onVersusKey), so one key never flaps twice. Each press goes to the summary of the
+    // half it belongs to (plan 39, 2.8); since plan 61 a match half keeps none (runSummaryMode), so
+    // there it counts nothing.
     this.input.on('pointerdown', (pointer) => this.onPointerDown(pointer));
     this.input.on('pointerup', (pointer) => this.onPointerUp(pointer));
     const keys = !this.match || this.player === 1 ? this.input.keyboard : null;
@@ -1216,9 +1218,8 @@ export class Play extends Phaser.Scene {
     this.prefillPipes();
     this.daily = null;
     if (daily) this.claimDailyAttempt(daily, begin.pipes);
-    // This run's summary (plan 30): single-player and Daily runs, and a split-screen race's half
-    // (plan 39, 2.8); never a test run, an education run (its popup promises its data stays here)
-    // or an online race's half (runSummaryMode).
+    // This run's summary (plan 30): single-player and Daily runs; never a test run, an education run
+    // (its popup promises its data stays here) or a race's half (runSummaryMode).
     const summary = this.runSummaryMode(daily);
     this.runStatsOn = summary !== null;
     if (this.runStatsOn) this.statCall('begin', {
@@ -1226,7 +1227,7 @@ export class Play extends Phaser.Scene {
       session: this.runSession(),
       mode: summary,
       day: daily?.day ?? null,
-      toilet: summary === 'race' ? false : this.toilet, // a race posts to the board off the toilet (racePosts, 2.5)
+      toilet: this.toilet,
       level: this.level,
       version: APP_VERSION,
       now: this.statNow(),
@@ -1238,16 +1239,15 @@ export class Play extends Phaser.Scene {
   }
 
   /**
-   * The summary this run keeps (plan 30): 'single', 'daily', or 'race' for a split-screen race's half
-   * (plan 39, 2.8: closed onto its slot at the finish line and queued only with its racer's 🏆 post,
-   * under that racer's id; Play.queueRacePosts); null for a test run, an education run, or an online
-   * race's half (the server writes that race's rows from finish_match).
+   * The summary this run keeps (plan 30): 'single' or 'daily'; null for a test run, an education run,
+   * or a race's half. A split-screen half kept one (mode 'race', plan 39 2.8) only to back its racer's
+   * 🏆 post; since plan 61 a race score posts nothing to 🏆, so it keeps none. An online race's rows
+   * are the server's (finish_match).
    */
   runSummaryMode(daily = null) {
-    if (this.runIsTest || this.runIsEducation) return null;
+    if (this.runIsTest || this.runIsEducation || this.match) return null;
     if (this.runIsTrial) return null; // a trial keeps its own summary from plan 33, 4.2 (the run row the server asks for first)
-    if (!this.match) return daily ? 'daily' : 'single';
-    return this.match.hostKey ? null : 'race'; // a match naming no host is split screen's (matchHostKey)
+    return daily ? 'daily' : 'single';
   }
 
   /** A random value for this page load (never stored): which run summaries came from one page. */
@@ -1287,12 +1287,12 @@ export class Play extends Phaser.Scene {
     return lip === null ? null : lip - this.poop.y;
   }
 
-  /** Is a queued run the one behind a best this device has not posted yet (a 🏆 plan, a queued 🌞 score, or a queued race post naming it)? The queue keeps it. */
+  /** Is a queued run the one behind a best this device has not posted yet (a 🏆 plan or a queued 🌞 score)? The queue keeps it. An older client's queued race run (plan 39, 2.8) backs nothing now (plan 61) and goes with the next send. */
   runBehindUnposted(q) {
     const r = q?.row;
     if (!r) return false;
     if (r.mode === 'daily') return (this.dailyQueue?.load?.() ?? []).some((e) => e.playerId === q.playerId && e.day === r.day && e.score === r.score);
-    if (r.mode === 'race') return (this.racePostQueue?.load?.() ?? []).some((e) => e.runId === r.run_id);
+    if (r.mode === 'race') return false;
     const id = this.save?.id ?? null;
     return q.playerId === id && submitPlans(this.save, this.submitStore?.load?.() ?? {}).some((p) => Boolean(p.toilet) === Boolean(r.toilet) && p.score === r.score && p.level === r.level);
   }
@@ -1365,34 +1365,6 @@ export class Play extends Phaser.Scene {
       return this.runStats.end({ now: this.statNow(), wall: Date.now(), score: this.score, level: this.level, won: Boolean(this.won) }) ?? null;
     } catch {
       return null; // the summary never stops a run
-    }
-  }
-
-  /**
-   * A split-screen race's 🏆 posts (plan 39, 2.5; racePosts, from tournamentPanel's onRace): each
-   * racer's half summary first (2.8: mode 'race', under that racer's id, so the run behind the post is
-   * stored before it), then the post, which names its run (`runId`). A sync follows when anything was
-   * queued. True when a post was queued.
-   */
-  queueRacePosts(posts) {
-    const q = this.racePostQueue;
-    if (!q) return false;
-    let added = false;
-    for (const { run, ...post } of Array.isArray(posts) ? posts : []) {
-      const runId = run && this.queueRaceRun(post.playerId, run) ? run.run_id : null;
-      added = Boolean(q.add({ ...post, ...(runId ? { runId } : {}), id: newId() })) || added;
-    }
-    if (added) Promise.resolve(this.syncLeaderboard?.()).catch(() => {});
-    return added;
-  }
-
-  /** One race half's summary (2.8) into the run queue under its racer's id, kept there while its post waits (runBehindUnposted). True when queued. */
-  queueRaceRun(playerId, row) {
-    if (typeof playerId !== 'string' || !playerId || row?.mode !== 'race' || !this.runQueue) return false;
-    try {
-      return Boolean(this.runQueue.add({ playerId, row }, { pinned: (q) => this.runBehindUnposted(q) }));
-    } catch {
-      return false;
     }
   }
 
@@ -2427,6 +2399,7 @@ export class Play extends Phaser.Scene {
     this.best.clear();
     this.boardNameTaken = false;
     this.boardBestsFor = null;
+    this.retractionsFor = null;
     this.registry?.remove?.('playDaysFor'); // the same code loaded again on this page asks for its days again (34.14)
   }
 
@@ -2460,13 +2433,7 @@ export class Play extends Phaser.Scene {
     );
     // Finished tournaments next: they carry their own host id, so they post even without a username here.
     const tournaments = merges
-      .then(() => this.tournamentQueue.drain((payload, hostId) => submitTournament(payload, hostId)))
-      // A race post's run (2.8) is stored before it, as every post's is (plan 30): the runs go here while
-      // a race post waits (one batch per player: a second within submit_runs' pace would be refused), else
-      // once, below, as before.
-      .then(() => ((this.racePostQueue?.load?.() ?? []).length ? this.drainRuns() : null))
-      // Split-screen race scores (plan 39, 2.5) carry their own ids too, and post under the board's current name (postRace).
-      .then(() => this.racePostQueue?.drain((e) => this.postRace(e)));
+      .then(() => this.tournamentQueue.drain((payload, hostId) => submitTournament(payload, hostId)));
     // A pilot tester's answer events (plan 21) need no username either: joining made the id.
     const research = tournaments.then(() => this.drainResearch());
     // Daily Dump scores carry their own id too; a device with no username sends them under the
@@ -2483,6 +2450,7 @@ export class Play extends Phaser.Scene {
       .then((board) => {
         if (this.save?.id === id && nameAction({ local: this.save.name, board, pending: this.renameStore.load(), id }) === 'adopt') this.adoptBoardName(board);
       })
+      .then(() => this.dropRetractions(id)) // race bests the board retracted leave first (plan 61), so the pull files none
       .then(() => this.pullBoardBests(id))
       .then(() => this.creditCareer()) // bests from other devices earn their score and level badges here
       .then(() => this.drainRuns()) // run summaries first, so the run behind each post below is stored (plan 30)
@@ -2515,28 +2483,6 @@ export class Play extends Phaser.Scene {
         ),
       )
       .catch(() => {});
-  }
-
-  /**
-   * One split-screen race's 🏆 post (plan 39, 2.5) → 'ok' | 'rejected' | 'keep' for the race post
-   * queue. It goes under the board's current name for that player (2.7, AUD-106): submit_score renames
-   * every row of the player to the name it is given, so the lobby row's name (a pasted code's, or the
-   * save's when the roster was made) would revert a rename, and the player's own device would then
-   * adopt the old name. The entry's name, or this device's for its own player, only for a player with
-   * no rows yet; nothing posts while the board cannot say ('keep'). A post the server will never take
-   * (a name another player holds, a bad entry) is dropped, so it never holds up the ones behind it;
-   * offline or rate limited waits for the next sync. Residual: a rename landing between the read and
-   * the post. A post whose run (2.8, `runId`) is still queued waits like a 🏆 post (postWaits).
-   */
-  async postRace(e) {
-    const queued = Boolean(e.runId) && !this.runsUnsent?.has(e.playerId) && (this.runQueue?.load?.() ?? []).some((q) => q.row?.run_id === e.runId);
-    if (this.postWaits(`r:${e.id}`, queued)) return 'keep'; // its run goes first (plan 30)
-    const board = await fetchBoardName(e.playerId);
-    if (board === null) return 'keep';
-    const name = board || (e.playerId === this.save?.id && this.save?.name) || e.name;
-    const res = await submitScore({ playerId: e.playerId, name, score: e.score, toilet: false, level: e.level });
-    if (res.ok) return 'ok';
-    return res.reason === 'nameTaken' || res.reason === 'refused' ? 'rejected' : 'keep';
   }
 
   /**
@@ -2646,6 +2592,42 @@ export class Play extends Phaser.Scene {
       .catch(() => {});
   }
 
+  /** The race bests the board retracted for this player (fetchRetractions), or null. A method so tests and the smoke can stub it. */
+  fetchRetractions(id) {
+    return fetchRetractions(id);
+  }
+
+  /**
+   * Race scores off the 🏆 board (plan 61, D3 a): from 0.28.0 to 0.39.1 a race score could become the
+   * player's 🏆 row, and pullBoardBests filed it here as their best and as the last confirmed submit.
+   * The race bests the board took back (own_retractions) leave this device's top list (a retraction's
+   * score, level and 🚽), and a last confirmed submit of that kind holding that score is forgotten, so
+   * submitPlans posts the real best below it. Once per page load and id, and again after a Load
+   * (forgetBoardCache): a stale save or a pasted code can bring one back. Runs before pullBoardBests.
+   * Offline, or another player by the time it answers: nothing changes and the next sync asks again.
+   * Never rejects.
+   */
+  dropRetractions(id) {
+    if (!this.save?.name || this.retractionsFor === id) return Promise.resolve();
+    return this.fetchRetractions(id)
+      .then((list) => {
+        if (!Array.isArray(list) || this.save?.id !== id) return;
+        this.retractionsFor = id;
+        if (!list.length) return;
+        const next = dropRetracted(this.save, list);
+        if (next.top.length !== this.save.top.length) {
+          this.setSaveState(saveLocal(next));
+          showBoardScores();
+        }
+        const slots = this.submitStore.load();
+        for (const toilet of [false, true]) {
+          const slot = slots[toilet ? 'on' : 'off'];
+          if (slot && slot.playerId === id && list.some((r) => r.toilet === toilet && r.score === slot.score)) this.submitStore.forget(toilet);
+        }
+      })
+      .catch(() => {});
+  }
+
   /** The board's name for this player's id, or null (none, or the board cannot say). A method so the smoke can stub it. */
   fetchPlayerName(id) {
     return fetchPlayerName(id);
@@ -2680,6 +2662,7 @@ export class Play extends Phaser.Scene {
    */
   forgetBoardCache() {
     this.boardBestsFor = null;
+    this.retractionsFor = null;
     this.careerStore.clearBase(); // the device may now be another player: their totals come with the next sync
     this.streakStore?.clear?.();
     this.registry?.remove?.('playDaysFor');
@@ -6295,14 +6278,11 @@ export class Play extends Phaser.Scene {
     for (const bean of this.beans.getChildren()) bean.setVelocityX(0);
     this.setPauseBanner(false);
     // A match records nothing either: the Versus scene hears the end (the result panel follows
-    // once both halves have reported). A split-screen half's summary goes on its slot first (plan 39,
-    // 2.8): the race can end inside onRunEnded, and the race's 🏆 posts queue it (queueRacePosts).
+    // once both halves have reported).
     if (this.match) {
       this.publishSlot();
       const slot = this.match.slots[this.player - 1];
       slot.ended = true;
-      const run = this.endRunSummary();
-      if (run) slot.run = run;
       if (report) this.versusHost()?.onRunEnded?.(this.player, { score: this.score, level: this.level, pipesPassed: this.pipesPassed, won: this.won });
       return;
     }

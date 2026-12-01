@@ -1135,8 +1135,8 @@ export function rewindOnHeard({ msg, round, rewound, top, since, ended }) {
 
 // ---------------------------------------------------------------------------
 // The race's report (2.5): finish_match from both devices once the race is over (db/schema.sql,
-// 2.4a). Equal reports agree and a counted race goes on the 🏅 and 🏆 boards on the server; the
-// device posts nothing else for an online race (a match half records no run, D7 as amended).
+// 2.4a). Equal reports agree and a counted race goes on the 🏅 board on the server (since plan 61 not
+// on 🏆); the device posts nothing else for an online race (a match half records no run, D7 as amended).
 
 const STAT_MAX = 999999999; // finish_match keeps a stat of 1-9 digits
 

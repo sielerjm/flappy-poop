@@ -1189,13 +1189,13 @@ test('housekeeping: a race nobody reported is abandoned 6 hours after its GO; an
 });
 
 // ---------------------------------------------------------------------------
-// 2.4b: a counted online race on the 🏅 and 🏆 boards.
+// 2.4b: a counted online race on the 🏅 board (and, until plan 61, on 🏆).
 
 const tstats = (db, player) => db.query('select * from public.tournament_stats where player_id = $1', [player]).then((r) => r.rows[0] ?? null);
 const boardRows = (db, player) => db.query('select name, score, toilet, level, hidden from public.scores where player_id = $1 order by toilet', [player]).then((r) => r.rows);
 const raceRuns = (db) => db.query("select player_id, run_id, session, mode, score, level, toilet, won, length_ms, version from public.run_log where mode = 'race' order by run_id").then((r) => r.rows);
 
-test('a race\'s 🏆 row is at the last level a race flies', () => {
+test('a race\'s run is at the last level a race flies', () => {
   assert.equal(constant('c_race_level'), T.levels.lastLevel);
 });
 
@@ -1220,38 +1220,41 @@ test('a counted online race on 🏅: gold to the winner, silver to the loser, an
   assert.deepEqual(board.map((x) => [x.name, x.gold, x.silver, x.events]), [['Wh', 1, 0, 2], ['Wg', 0, 1, 2]]);
 });
 
-test('a counted online race posts each racer\'s score to 🏆 as a normal run: the board\'s rules, the last level, backed by a race run that plan 30 can hold', async () => {
+test('a counted online race writes each racer a race run at the last level, kept for review, and posts nothing to 🏆 (plan 61)', async () => {
   const db = await freshDb();
   const r = await racing(db, 'Bh', 'Bg');
-  await anonCall(db, 'select public.submit_score($1, $2, $3, false, 4)', [r.guest.player, 'Bg', 300]);
+  await anonCall(db, 'select public.submit_score($1, $2, $3, false, 4)', [r.guest.player, 'Bg', 100]);
   await db.query("update public.scores set updated_at = now() - interval '6 seconds'");
   await both(db, r, 1, [slot(150), slot(120)]);
   const level = constant('c_race_level');
-  assert.deepEqual(await boardRows(db, r.host.player), [{ name: 'Bh', score: 150, toilet: false, level, hidden: false }]);
-  assert.deepEqual(await boardRows(db, r.guest.player), [{ name: 'Bg', score: 300, toilet: false, level: 4, hidden: false }], 'a lower race score leaves the best');
+  assert.deepEqual(await boardRows(db, r.host.player), [], 'no 🏆 row for a race score');
+  assert.deepEqual(await boardRows(db, r.guest.player), [{ name: 'Bg', score: 100, toilet: false, level: 4, hidden: false }], 'a higher race score leaves the singleplayer best');
   const runs = await raceRuns(db);
   assert.deepEqual(runs.map((x) => [x.player_id, x.session, x.score, x.level, x.toilet, x.won, x.version]).sort(),
     [[r.host.player, 'online-race', 150, level, false, true, 'server'], [r.guest.player, 'online-race', 120, level, false, false, 'server']].sort());
   assert.ok(runs.every((x) => /^match\d{16}[hg]$/.test(x.run_id) && Math.abs(x.length_ms - 400000) < 5000), 'one run a racer, its length from GO');
-  await assert.rejects(anonCall(db, 'select public.submit_score($1, $2, $3)', [r.host.player, 'Bh', 160]), /rate limited/, 'the device\'s next post paces as after any post');
-  // Plan 30: holding the race's run takes the best it set off the board; releasing it puts it back.
-  const hostRun = runs.find((x) => x.player_id === r.host.player).run_id;
-  assert.equal((await db.query('select public.hold_run($1, $2) as r', [r.host.player, hostRun])).rows[0].r, true);
-  assert.deepEqual(await boardRows(db, r.host.player), [], 'the race set the only best');
-  assert.equal((await db.query('select public.release_run($1, $2) as r', [r.host.player, hostRun])).rows[0].r, true);
-  assert.deepEqual((await boardRows(db, r.host.player)).map((x) => x.score), [150]);
+  // An old client's post of the race score (plan 39 posted it) raises nothing.
+  await anonCall(db, 'select public.submit_score($1, $2, $3, false, $4)', [r.guest.player, 'Bg', 120, level]);
+  assert.deepEqual((await boardRows(db, r.guest.player)).map((x) => x.score), [100]);
+  // Plan 30 can still hold the race's run, for review; holding or releasing it moves no row.
+  const guestRun = runs.find((x) => x.player_id === r.guest.player).run_id;
+  assert.equal((await db.query('select public.hold_run($1, $2) as r', [r.guest.player, guestRun])).rows[0].r, true);
+  assert.deepEqual((await boardRows(db, r.guest.player)).map((x) => x.score), [100]);
+  assert.equal((await db.query('select public.release_run($1, $2) as r', [r.guest.player, guestRun])).rows[0].r, true);
+  assert.deepEqual((await boardRows(db, r.guest.player)).map((x) => x.score), [100]);
+  assert.equal((await db.query('select count(*)::int as n from public.held_scores')).rows[0].n, 0);
   // A resend of a report posts nothing again.
   await finish(db, r.guest, r.code, 1, [slot(150), slot(120)]);
   assert.equal((await raceRuns(db)).length, 2);
   assert.equal((await tstats(db, r.host.player)).events, 1);
 });
 
-test('with require_run on, a race\'s score is not held: the server wrote its run', async () => {
+test('with require_run on, a race posts nothing to 🏆 and holds nothing either', async () => {
   const db = await freshDb();
   await db.query('select public.admin_set_require_run(true)');
   const r = await racing(db, 'Rqh', 'Rqg');
   await both(db, r, 1, [slot(80), slot(70)]);
-  assert.deepEqual((await boardRows(db, r.host.player)).map((x) => x.score), [80]);
+  assert.deepEqual(await boardRows(db, r.host.player), []);
   assert.equal((await db.query('select count(*)::int as n from public.held_scores')).rows[0].n, 0);
 });
 
@@ -1276,14 +1279,14 @@ test('a race that does not count posts nothing: disputed, refused, past a cap, o
   assert.equal((await db.query('select count(*)::int as n from public.tournament_stats')).rows[0].n, 0);
 });
 
-test('a hidden racer\'s race posts as their own rows do: hidden from everyone else\'s boards', async () => {
+test('a hidden racer\'s race leaves their hidden 🏆 row as it was and stays off the 🏅 board others see', async () => {
   const db = await freshDb();
   const r = await racing(db, 'Hid', 'Seen');
   await anonCall(db, 'select public.submit_score($1, $2, $3)', [r.host.player, 'Hid', 5]);
   await db.query("select public.admin_flag_player('Hid')");
   await db.query("update public.scores set updated_at = now() - interval '6 seconds'");
   await both(db, r, 1, [slot(90), slot(30)]);
-  assert.deepEqual((await boardRows(db, r.host.player)).map((x) => [x.score, x.hidden]), [[90, true]]);
+  assert.deepEqual((await boardRows(db, r.host.player)).map((x) => [x.score, x.hidden]), [[5, true]], 'no race score on 🏆 (plan 61)');
   assert.deepEqual((await anonCall(db, 'select * from public.tournament_board()')).rows.map((x) => x.name), ['Seen']);
 });
 
@@ -1378,17 +1381,18 @@ test('a leave after one seat has reported keeps the race for the other seat\'s r
   assert.equal((await both(db, s, 1, [slot(3), slot(2)])).status, 'agreed', 'set_room_status abandoned too');
 });
 
-test('a racer with no board name and no online name gets the 🏅 row as Player but posts nothing to 🏆', async () => {
+test('a racer with no board name and no online name gets the 🏅 row as Player', async () => {
   const db = await freshDb();
   const r = await racing(db, 'Nn', 'Nm');
   await db.query('delete from public.online_profiles where player_id = $1', [r.host.player]); // the header's "free an online name"
   await both(db, r, 1, [slot(70), slot(20)]);
   assert.deepEqual(await boardRows(db, r.host.player), []);
   assert.equal((await tstats(db, r.host.player)).name, 'Player');
-  assert.deepEqual((await boardRows(db, r.guest.player)).map((x) => x.score), [20], 'the other racer posts');
+  assert.deepEqual(await boardRows(db, r.guest.player), [], 'no racer posts to 🏆 (plan 61)');
+  assert.equal((await tstats(db, r.guest.player)).name, 'Nm');
 });
 
-test('a device cannot write a race\'s run first to hold its post: the server\'s run replaces it', async () => {
+test('a device cannot write a race\'s run first: the server\'s run replaces it', async () => {
   const db = await freshDb();
   await db.query('select public.admin_set_require_run(true)');
   const r = await racing(db, 'Gu', 'Gv');
@@ -1404,7 +1408,7 @@ test('a device cannot write a race\'s run first to hold its post: the server\'s 
   await both(db, r, 1, [slot(70), slot(20)]);
   const run = (await db.query('select score, level, version from public.run_log where run_id = $1', [runId])).rows[0];
   assert.deepEqual(run, { score: 20, level: constant('c_race_level'), version: 'server' });
-  assert.deepEqual((await boardRows(db, r.guest.player)).map((x) => x.score), [20], 'posted, not held');
+  assert.deepEqual(await boardRows(db, r.guest.player), [], 'nothing on 🏆 (plan 61)');
   assert.equal((await db.query('select count(*)::int as n from public.held_scores')).rows[0].n, 0);
 });
 
@@ -1464,7 +1468,7 @@ async function racingWaiting(db, h, o, secs = 400) {
 }
 const seatTrust = (m) => [m.host_trusted, m.guest_trusted];
 
-test('a waiting device\'s race is saved like any other: agreed, counted, on 🏅 and 🏆 under its player', async () => {
+test('a waiting device\'s race is saved like any other: agreed, counted, on 🏅 under its player', async () => {
   const db = await freshDb();
   const r = await racingWaiting(db, 'Wh', 'Wo');
   assert.deepEqual(await finish(db, r.guest, r.code, 1, [slot(40), slot(70)]), { ok: true, status: 'playing', counted: false });
@@ -1473,7 +1477,7 @@ test('a waiting device\'s race is saved like any other: agreed, counted, on 🏅
   assert.deepEqual([m.status, m.winner_seat, m.counted], ['agreed', 'guest', true]);
   const t = await tstats(db, r.owner.player);
   assert.deepEqual([t.gold, t.silver, t.events, t.best_score], [1, 0, 1, 70], 'the waiting device\'s player has the 🏅 row');
-  assert.deepEqual((await boardRows(db, r.owner.player)).map((x) => [x.name, x.score]), [['Wo', 70]], 'and the 🏆 post');
+  assert.deepEqual(await boardRows(db, r.owner.player), [], 'and nothing on 🏆 (plan 61)');
   assert.deepEqual((await history(db, r.owner)).recent.map((x) => [x.name, x.mine, x.theirs]), [['Wh', 70, 40]], 'the player\'s paired device sees the race');
   assert.deepEqual((await history(db, r.owner)).rival, { name: 'Wh', meetings: 1, losses: 0 }, 'and counts it on the rival line');
   await assert.rejects(call(db, r.guest, 'online_history'), /not trusted/, 'the history stays for paired devices');

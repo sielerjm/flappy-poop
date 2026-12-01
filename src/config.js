@@ -792,8 +792,7 @@ export const LEADERBOARD = {
   renameKey: 'flappyPoop.rename', // localStorage key for a rename typed on this device, until a post carries it to the board (else the device adopts the board's name)
   tournamentsKey: 'flappyPoop.tournaments', // localStorage key for finished tournaments (🏅) the board has not confirmed yet (submit_tournament)
   tournamentQueueMax: 20, // finished tournaments kept for a later post; the oldest goes first when full
-  racePostsKey: 'flappyPoop.racePosts', // localStorage key for split-screen race scores (🏆, plan 39 2.5) the board has not confirmed yet (submit_score)
-  racePostQueueMax: 20, // race scores kept for a later post; the oldest goes first when full
+  racePostsKey: 'flappyPoop.racePosts', // an older client's queue of split-screen race scores for 🏆 (plan 39 2.5): cleared unsent on load (clearRacePosts; plan 61: races count on 🏅 only)
   santaKey: 'flappyPoop.santa', // localStorage key for the last 🎅 the home screen showed (plan 17), so a reload never repeats it
   santaChoiceKey: 'flappyPoop.santaChoice', // the 🎅 a player saved in the picker (plan 17, 1b.2e): this device's, kept by Clear user
   santaDotKey: 'flappyPoop.santaDot', // true once the picker has been opened: the red dot on the 🎅 is gone for good (1b.2e)

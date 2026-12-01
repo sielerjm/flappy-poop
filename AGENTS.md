@@ -240,8 +240,8 @@ resumes the match. The match ends once **both** have cleared the rectum (the fir
 "Made it out!" / "Waiting for P2…", `showEscapedBanner`; once the match is over the second finisher's half drops the waiting line, and `Versus.onRunEnded` redraws both halves, so both read only "Made it out!"; plan 35, 4.3, tests/versusEnd.test.js); the result panel names the higher score
 (`raceOutcome`, below) on a `versus.resultPanelW` (820 px) panel with each player's 🏁 level wins and 💀
 count, and offers Continue | Bracket (the Tournament paragraph). A race adds nothing to a best, the
-save-code score or the career, but it posts (plan 39, 2.5): a two-player tournament to 🏅 (the Tournament
-paragraph) and every split-screen race its linked racers' scores to 🏆 (`racePosts`, below). `Versus.rematch()` (same devices, new seed) has no button any more:
+save-code score or the career, but a tournament of two or more posts to 🏅 (the Tournament
+paragraph). A race score never reaches 🏆 (plan 61, below). `Versus.rematch()` (same devices, new seed) has no button any more:
 the smoke restarts a match through it.
 
 **Tournament** (🏅, `src/tournament.js`, `src/tournamentNames.js`, `ui/tournamentPanel.js`; 2026-11-09,
@@ -309,15 +309,7 @@ is queued once (`queueFinished`: `tournamentPayload(tour, newId())` with the hos
 `Play.tournamentQueue`, registry `posted` / `tournamentId`) and synced; an all-guest one is `posted: 'none'`.
 **Two players** (plan 39, 2.4b, 2.5): `submit_tournament` accepts 2 players, who race a lone final, gold and
 silver (a draw earns none); the client's `minPostPlayers` is 2, so they post like any other tournament
-(`posted: 'two'` and `tournamentSaveTwo` are gone). **Race scores to 🏆** (2.5, Michael's call 8): every
-split-screen race queues each linked racer's score with that racer's half's run summary behind it (2.8: `racePosts(tour, matchId, slots, runs)` in
-src/tournament.js gives each entry its `run`; `Versus.continueTournament` hands `runs` beside the slots; `Play.queueRacePosts` queues the run first under the racer's id, `queueRaceRun`, then the post naming it by `runId`; tests/raceRun.test.js; see Run summaries below; `tournamentPanel.queueRacePosts` from `onRace`; `createRacePostQueue` in
-src/leaderboard.js over `LEADERBOARD.racePostsKey` 'flappyPoop.racePosts'; `Play.racePostQueue` is
-drained in `syncLeaderboard` right after the tournament queue through `Play.postRace` (2.7, AUD-106): under
-the board's current name for that player, read just before the post (`fetchBoardName` in src/leaderboard.js:
-the name, '' for no rows, null when the board cannot say, and then the post waits); the entry's name, or this
-device's for its own player, only for a player with no rows. `submitScore`'s reason 'refused' (the server's
-"bad …") and 'nameTaken' drop the entry; offline or rate limited keep it. tests/racePostName.test.js). The versus result panel names it in `versusBoardLine`.
+(`posted: 'two'` and `tournamentSaveTwo` are gone). **Race scores stay off 🏆** (plan 61, 1 Dec 2026; it reversed plan 39's 42(c), which posted every split-screen racer's score to 🏆). A race respawns a racer after a crash, so its score is no singleplayer run: 🏅 keeps BEST RACE and a race queues no 🏆 post. `racePosts`, `createRacePostQueue`, `fetchBoardName` and `Play.queueRacePosts` / `queueRaceRun` / `postRace` / `racePostQueue` are gone. `clearRacePosts` (src/leaderboard.js:419) drops an older client's `LEADERBOARD.racePostsKey` queue unsent on every load (Play.js:329). The result panel's `versusBoardLine` says 🏅. tests/racePosts.test.js, tests/raceScoresOffBoard.test.js.
 **Online reports** (2.5): at `checkOver` both devices send the race to `finish_match`
 (`raceReport` in src/onlineRace.js: seat order host, guest, whole numbers, telemetry =
 `raceNetStats(net.stats(), netBase)` + `pause.stats()` under finish_match's 13 keys (2.7, AUD-110: each
@@ -330,14 +322,13 @@ results panel's line). `OnlineRace.startReport` / `refreshResult` drive it; a ra
 (abandoned) is never reported. The 🌐 window's **🏁 Recent races** (beside 📱 Devices; paired devices only,
 not on the Profile) comes from `onlineAccount.races()` (`online_history`, `historyRows`; the
 `onlineAccountViews` 'races' view; "yesterday" for one day ago). 'online closed' is `onlineClosed` in the
-lobby's `ERROR_KEYS`. tests/onlineReport.test.js, tests/racePosts.test.js.
+lobby's `ERROR_KEYS`. tests/onlineReport.test.js.
 **A counted online race** (`finish_match`, see the online schema) adds 🏅 gold / silver / event / best and
-a 🏆 post at the last level through `board_post` (`submit_score`'s post, now shared), backed by a
-server-made `run_log` row of mode `race`; no tournament receipt and no matchup, so online pairings stay
+no 🏆 post (plan 61: `online_count_race` posts nothing to 🏆), only the server-made `run_log` row of mode `race`; no tournament receipt and no matchup, so online pairings stay
 off the public rival line. The podium's line (`#tour-saved`,
 `savedText`) follows the queue's outcome. Guests travel as `{ id: null, name: null }`.
 `Play.syncLeaderboard` drains the queue after the merges and before the no-username return. Every queue
-(runs, Daily, career, 📚 board, pilot answers, tournaments, split-screen race scores) also goes again when the browser fires `online`
+(runs, Daily, career, 📚 board, pilot answers, tournaments) also goes again when the browser fires `online`
 and when the page is shown after a hide of `LEADERBOARD.resyncHiddenMs` (30 s) or longer, not only at boot
 and game over (plan 35, 1.4): `createResync` (`src/logic.js`) lets one `syncLeaderboard` run at a time,
 a trigger during a send joins it, and it never rejects. `Play.resyncOnline` and `resyncVisibility` wire it
@@ -604,9 +595,11 @@ or 🌞 post whose run is still queued after a paced send waits (`postWaits`, `w
 (void; a row it cannot store is counted in `run_rejects`), and the moderation calls below. **Mode
 `race`** (plan 39, 2.4b) joins `single` and `daily`: a device may send one, and the server writes one
 per racer of a counted online race (`online_count_race`, from the agreed numbers; it replaces a row a
-device wrote first under that run id). `post_must_hold`, `post_run`, `hold_run` and `release_run`
-treat `race` like `single`; `streak_days` still counts `single` only.
-**Race halves** (plan 39, 2.8): a split-screen race's half keeps a summary of mode `race` (`Play.runSummaryMode`; off the toilet), never an online race's half, a test run, an education run or a guest's half. `Play.endRun` closes it at the finish line (`endRunSummary`) onto its slot's `run`; `Play.queueRacePosts` queues each linked racer's run under that racer's id (`queueRaceRun`, kept in the run queue while its post waits: `runBehindUnposted`) and then the post naming it (`runId`, kept by `normalizeRacePost`). `syncLeaderboard` runs `drainRuns` once before the race post drain while any race post waits (`submit_runs` takes one batch per player per 5 s, so never twice); `postRace` waits for its run like a 🏆 post (`postWaits` 'r:<id>', up to `runWaitSyncs`). Each press counts in the half it belongs to: `onPointerDown` / `onPointerUp` (`localPointer`, the pointer's `downX`), `onFlapKey` / `onFlapKeyUp` (single player only), `versusInput` (a key group's flap key, a pad's A or RT), `onVersusKeyUp`, `onPadPress`.
+device wrote first under that run id). `post_is_race`, `post_must_hold`, `post_run`, `hold_run` and `release_run`
+match mode `single` only (plan 61): a race run never explains, holds or releases a 🏆 row, and `hold_run`'s fallback skips race-backed steps. `board_post` refuses a raise that a race run explains (held or not, any level) or that equals a `score_retractions` row, unless an unheld single run backs it: no hold, no step, whatever `require_run` says. `streak_days` still counts `single` only.
+**Race halves** (plan 61 removed plan 39's 2.8 summary): a split-screen race's half keeps no run summary. `Play.runSummaryMode` returns null for any match half, so no `race` run leaves a device; only the server writes mode `race` rows, for counted online races. Each press flaps the half it belongs to (and would count in its summary, were one kept): `onPointerDown` / `onPointerUp` (`localPointer`, the pointer's `downX`), `onFlapKey` / `onFlapKeyUp` (single player only), `versusInput` (a key group's flap key, a pad's A or RT), `onVersusKeyUp`, `onPadPress`.
+
+**Retractions** (plan 61): `score_retractions` (owner-only; `fold_player` moves it) holds the race bests `db/plan61-repair.sql` took off a player's 🏆 rows: every race-backed raise of each repaired player (a player raised by two races had both pulled onto their devices), and each held race post it set aside. The anon `own_retractions(p_player_id)` (jsonb) lists them. `Play.dropRetractions` (Play.js:2500; `fetchRetractions` in src/leaderboard.js:1102, `dropRetracted` in src/save.js:228, the submit store's forget) runs before `pullBoardBests`, once per page load and id and again after a Load (`forgetBoardCache`): a top entry with a retraction's score, level and 🚽 leaves, and a last confirmed submit of that kind holding that score is forgotten, so the real best below it posts. `board_post` refuses a post equal to a retraction unless an unheld single run backs it. tests/retractions.test.js.
 
 **Loading splash** (2026-11-12, v0.15.0, plan `.claude/plans/Archive/01-loading-screen.plan.md`): the page's front
 door on every load, phone and desktop. `index.html`'s `#splash` (cream, the bobbing `poop.png` inside a
@@ -1917,8 +1910,8 @@ src/
                             online.resume.beatMs 1000 and staleMs 5000.
                             tests/onlineRace.test.js, tests/onlinePause.test.js,
                             tests/onlineResume.test.js.
-  leaderboard.js            Shared leaderboard, NO Phaser/DOM (plan 54, Stage 4: fetchAdventShare over advent_quality_share; plan 39, 2.5 adds
-                            createRacePostQueue over LEADERBOARD.racePostsKey; plan 34 adds
+  leaderboard.js            Shared leaderboard, NO Phaser/DOM (plan 54, Stage 4: fetchAdventShare over advent_quality_share; plan 61 adds
+                            clearRacePosts (drops an old race-post queue) and fetchRetractions; plan 34 adds
                             createStreakStore and STREAK_KINDS: flappyPoop.streaks,
                             the Singleplayer and Daily Dump day streaks, never
                             sent; merge folds in fetchPlayDays' days, 34.13):
@@ -1936,8 +1929,7 @@ src/
                             null), mergePlayers, createMergeStore
                             (flappyPoop.merges: queued { keep, merge } pairs until
                             the server confirms), fetchPlayerName (the board's name
-                            or null), fetchBoardName (the name, '' for no rows, null when
-                            it cannot say: Play.postRace's read), createRenameStore (flappyPoop.rename: a rename
+                            or null), createRenameStore (flappyPoop.rename: a rename
                             typed here), nameAction ('adopt' / 'keep'). Tournaments:
                             submitTournament ('ok' / 'keep' / 'rejected': only the
                             server's own bracket refusal drops one), fetchTournamentBoard,
@@ -3319,6 +3311,13 @@ assets/                     Contract PNGs + README.md (the art contract).
   sfx/Advent_PieceAdd.mp3   (lazy, in season, plan 17) The Advent book's chimes as a piece flies in.
   sfx/Advent_PieceLock.mp3  (lazy, in season, plan 17) The lock click as it lands in its cell.
 
+db/plan61-repair.sql       One-off repair (plan 61), pasted after schema.sql, NOT part of it: takes
+                            race-made bests off 🏆 (each row back to the player's best singleplayer
+                            score, or off the board), retracts every race raise of a repaired player
+                            (score_retractions), moves held race posts and every player's race-backed
+                            score_steps rows out (so hold_run never falls back onto one, even after
+                            run_log's 90 days), keeping all of it in the private schema plan61.
+                            Undo: `select plan61.undo_repair();`. tests/plan61Repair.test.js.
 db/schema.sql               Supabase schema: scores table (player_id = save-code id,
                             name, score, toilet, updated_at), RLS + a column grant
                             that hides player_id; player_aliases (old id → the id it
@@ -3385,7 +3384,10 @@ db/schema.sql               Supabase schema: scores table (player_id = save-code
                             paced as one that raised nothing, and a best it already set
                             steps back (score_steps); board_settings.require_run holds
                             a raise with no run too; post_must_hold / post_run match a
-                            post to its run by content; own_best / board_rows give the
+                            post to its single run by content (plan 61: never a race
+                            run; board_post refuses a race-backed raise and a
+                            score_retractions match; own_retractions is the owner's
+                            read); own_best / board_rows give the
                             caller's own views their held bests (player_rank,
                             player_stats by id, daily_board's me, score_board). Mode
                             'race' (2.4b) is a run_log mode beside single / daily, treated
@@ -3475,8 +3477,8 @@ db/schema.sql               Supabase schema: scores table (player_id = save-code
                             after GO; an abandoned race with no report is deleted after
                             a day). counted = agreed, two
                             different players, at most 10 counted races per pair and 20 per
-                            player in 24 h; a counted race feeds the 🏅 / 🏆 boards
-                            (online_count_race, board_post) and run_log mode 'race'. Each
+                            player in 24 h; a counted race feeds the 🏅 board
+                            (online_count_race: 🏅 rows and run_log mode 'race', nothing to 🏆 since plan 61). Each
                             seat's numbers-only telemetry is kept (host_stats / guest_stats,
                             a key list, owner's eyes). online_history(): the owner's online
                             rival line and last races, paired devices only, no ids
@@ -3932,7 +3934,7 @@ tests/                      node --test (schema.test.js, schemaOnline.test.js, s
                             the undo line's restore list, no role reads the table
   runLog.test.js            submit_runs and run_log in PGlite as anon: owner-only, rejects
                             counted, a resend stored once, 5 s pacing, 90-day purge, the
-                            merge; plan 39: mode 'race' accepted and treated like single
+                            merge; plan 39: mode 'race' accepted; plan 61: post_run and hold_run match 'single' only
   onlineLiveCheck.test.js   tools/online_live_check.mjs: the target guard, the arguments,
                             how a channel answer is read and its 14 steps
   online.test.js            src/online.js: the protocol and its validation, stale and
@@ -3980,14 +3982,17 @@ tests/                      node --test (schema.test.js, schemaOnline.test.js, s
   onlineLobbyViews.test.js  src/ui/onlineLobbyViews.js: each screen and its strings
   onlineReport.test.js      src/onlineRace.js's raceReport, createRaceReporter, reportLine
                             (2.5); the onlineAccount races() / historyRows view
-  racePosts.test.js         tournament.js racePosts, leaderboard.js createRacePostQueue and
-                            the drain order after the tournament queue (2.5)
-  raceRun.test.js           a split-screen race's half summary (mode race), its run queued
-                            under the racer's id before its post, the early drainRuns, postRace's
-                            wait (plan 39, 2.8)
-  racePostName.test.js      Play.postRace end to end on PGlite: a race post never changes a
-                            player's board name (an old pasted code, a kept roster after a
-                            rename, require_run's held post) (2.7, AUD-106)
+  racePosts.test.js         Plan 61: a split-screen race queues no 🏆 post, the race-post
+                            queue and sender are gone, clearRacePosts drops an old queue
+  raceRun.test.js           Plan 61: a split-screen half keeps no run summary
+                            (Play.runSummaryMode null for any match half)
+  raceScoresOffBoard.test.js  Plan 61 in PGlite: no race score raises, makes or returns a 🏆
+                            row (post, hold, release, online race, stale device, any level,
+                            any require_run); a retraction row's score is refused too
+  plan61Repair.test.js      db/plan61-repair.sql in PGlite: the repair, the plan61 copies,
+                            undo_repair()
+  retractions.test.js       own_retractions, dropRetracted, Play.dropRetractions before
+                            pullBoardBests
   onlineEndedRejoin.test.js two real OnlineRace scenes on a 40 ms link: an ended side answers
                             a rewound peer that rejoined inside its dead socket's presence
                             linger; both seats, two sequences, plus two controls (2.7, AUD-107)
@@ -4557,7 +4562,7 @@ tools/
                             a result panel recording the race, Continue to the
                             podium and the 🏅 queue / post, Continue straight into
                             the next race, Abandon to the lobby, a 2-player Final
-                            with no 🥉 and nothing saved, an all-guest one; each 🏆 post is backed by its half's run, 2.8). The
+                            with no 🥉 and nothing saved, an all-guest one; plan 61: the races queue no 🏆 post and no race run). The
                             viewport is pinned to 720x1280 before load
                             (Emulation.setDeviceMetricsOverride) so the rest is
                             the phone field; tapAt maps through the live
@@ -4589,8 +4594,9 @@ tools/
                             and invite-link (a page loaded with ?invite= opens the
                             panel with the code, the address cleaned, the code filled again
                             when the panel reopens after a close), run-stats
-                            (plan 30; part 4, 2.8: a split-screen race through Chrome's own input,
-                            a race summary per half, each press in its own half's), streaks (plan 34: a day counted by a run and
+                            (plan 30; part 4: a split-screen race through Chrome's own input
+                            flaps each half from its own presses, and since plan 61 keeps no race
+                            summary), streaks (plan 34: a day counted by a run and
                             by a Daily, the 🌞 / 📚 numbers, the profile rows, Clear)
                             and education-superq (plan 34: the bubble between two
                             equal still pairs, its float, flown past, the hold, the
@@ -4623,7 +4629,8 @@ tools/
                             single player; 31 checks, the last three on the results panel's real Add as a
                             friend button (3.6).
                             Plan 39's online-reload: the guest's reload restarts the race at
-                            level 2's start; then a real page reload with a stand-in
+                            level 2's start; then a real page reload with a stand-in (plan 61:
+                            an old client's race-post queue planted before it is gone after it)
                             transport: the 🌐 window rejoins, the race is back rewound, both
                             Ready, one GO, level 2 from its first pair with the kept numbers,
                             the end, the record gone. 2.3b adds a relaunch (the tab id

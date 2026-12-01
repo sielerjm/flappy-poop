@@ -38,7 +38,7 @@ import { createOnlineLobby } from '../onlineLobby.js';
 import { parseCode } from '../online.js';
 import { ONLINE_HOST_KEY, raceStartPlan, resumePlan } from '../onlineRace.js';
 import { createMatch } from '../versus.js';
-import { createTournament, nextMatch, recordResult, matchPlayers, placings, claimFromCode, claimHost, tournamentPayload, postable, racePosts, seedSlots, canReseed, reseed, reshuffle } from '../tournament.js';
+import { createTournament, nextMatch, recordResult, matchPlayers, placings, claimFromCode, claimHost, tournamentPayload, postable, seedSlots, canReseed, reseed, reshuffle } from '../tournament.js';
 import { ensureId, newId } from '../save.js';
 import { rollGuestName } from '../tournamentNames.js';
 import { panelFrameCss } from './panelFrame.js';
@@ -581,7 +581,6 @@ function onRace(detail) {
   const play = game.scene.getScene('Play');
   let next = state;
   if (state.matchId) {
-    queueRacePosts(state, detail.slots, play, detail.runs);
     recordResult(state.tour, state.matchId, detail.outcome.winner, { by: detail.outcome.by, slots: detail.slots });
     next = { ...state, matchId: null };
     if (placings(state.tour) && !state.posted) next = { ...next, ...queueFinished(state.tour, play) };
@@ -592,15 +591,6 @@ function onRace(detail) {
     return;
   }
   openTournamentPanel({ game, locale: vs?.locale ?? 'en', play });
-}
-
-/**
- * Plan 39, 2.5 (item 42(c)): each racer of this race with a player id posts their race score to 🏆
- * (Play.racePostQueue → submit_score at the next sync, the board's own rules), with their half's run
- * queued first (2.8, Play.queueRacePosts); guests post nothing.
- */
-function queueRacePosts(state, slots, play, runs = null) {
-  play?.queueRacePosts?.(racePosts(state.tour, state.matchId, slots, runs));
 }
 
 /**

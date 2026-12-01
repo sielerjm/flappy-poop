@@ -1,22 +1,18 @@
-// A split-screen race's 🏆 post is backed by its run (plan 39, 2.8): each half of a split-screen race
-// keeps its summary (mode 'race'), closes it at the finish line onto its slot, and the race's posts
-// queue it under that racer's id just before the post, which names it; the sync sends the runs before
-// the race posts, and a post whose run is still queued waits like any other (plan 30). An online
-// race's half keeps none (the server writes that race's rows), nor does a guest's run leave the
-// device. Each press counts in the summary of the half it belongs to: the two halves share one
-// canvas, one keyboard and the pads. End to end, with the board's run switch on, a race post that
-// raises a best lands once its run is stored.
+// Race halves and run summaries. Plan 39, 2.8 gave each split-screen race half a summary (mode 'race')
+// to back its racer's 🏆 post; plan 61 (1 Dec 2026) took race scores off 🏆, so a match half keeps no
+// summary any more (runSummaryMode), its slot carries no run, Versus hands the tournament its slots
+// alone, and an older client's queued race run is sent as any run and backs nothing. An online race's
+// rows are the server's. runStats still reads a 'race' row, and each press is still routed to the half
+// it belongs to (the two halves share one canvas, one keyboard and the pads): those tests keep a
+// summary on by hand.
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { GAME_HEIGHT, LEADERBOARD, TUNING } from '../src/config.js';
 import { createRunStats } from '../src/runStats.js';
-import { createRunQueue, createRacePostQueue } from '../src/leaderboard.js';
+import { createRunQueue } from '../src/leaderboard.js';
 import { createMatch } from '../src/versus.js';
-import { createTournament, nextMatch, matchPlayers, racePosts, claimFromCode } from '../src/tournament.js';
-import { exportCode } from '../src/save.js';
-import { createRng, levelEnd, withLevelPipes } from '../src/logic.js';
+import { levelEnd, withLevelPipes } from '../src/logic.js';
 import { fakeStorage, playScene } from './support/scenes.js';
-import { freshDb, installPostgrest, id } from './support/postgrest.js';
 
 const timeoutMs = LEADERBOARD.timeoutMs;
 LEADERBOARD.timeoutMs = 2000;
@@ -87,10 +83,10 @@ test('runStats keeps a race mode (no day); daily stays daily and anything else i
   assert.equal(s.end({ now: 1, score: 1, level: 1 }).mode, 'single');
 });
 
-test('runSummaryMode: single player and the Daily as before; a split-screen half keeps a race summary; an online half, a test run and an education run keep none', () => {
+test('runSummaryMode: single player and the Daily as before; no race half keeps one (plan 61), nor a test or an education run', () => {
   assert.equal(playScene({ match: null }).runSummaryMode(null), 'single');
   assert.equal(playScene({ match: null }).runSummaryMode({ day: '2026-11-22' }), 'daily');
-  assert.equal(playScene({ match: createMatch(1) }).runSummaryMode(null), 'race');
+  assert.equal(playScene({ match: createMatch(1) }).runSummaryMode(null), null, 'a split-screen half: its score is a race\'s, for 🏅 only');
   assert.equal(playScene({ match: { ...createMatch(1), hostKey: 'OnlineRace' } }).runSummaryMode(null), null, 'the server writes an online race\'s rows');
   assert.equal(playScene({ match: createMatch(1), runIsTest: true }).runSummaryMode(null), null);
   assert.equal(playScene({ match: null, runIsTest: true }).runSummaryMode(null), null);
@@ -117,98 +113,48 @@ function finishing(scene, seen) {
     setMultiplierBadge() {},
     setProbioticPulse() {},
     setPauseBanner() {},
-    versusHost: () => ({ onRunEnded: (player) => seen.push({ player, run: scene.match.slots[player - 1].run ?? null }) }),
+    versusHost: () => ({ onRunEnded: (player, r) => seen.push({ player, score: r.score, run: scene.match.slots[player - 1].run ?? null }) }),
   });
 }
 
-test('endRun at a split-screen half\'s finish line puts its summary on its slot before the host hears the end: score, level and 🚽 as the slot (the race post) has them', () => {
+test('endRun at a split-screen half\'s finish line ends its slot and tells the host; the slot carries no run (plan 61)', () => {
   const { a, match } = halves();
+  a.runStatsOn = false; // as start() leaves a match half (runSummaryMode null)
   const seen = [];
   finishing(a, seen).endRun();
-  const run = match.slots[0].run;
-  assert.ok(run, 'the slot carries the run');
-  assert.deepEqual([run.mode, run.score, run.level, run.toilet, run.won], ['race', match.slots[0].score, match.slots[0].level, false, true]);
-  assert.equal(a.runStatsOn, false, 'the summary is closed');
-  assert.equal(seen.length, 1);
-  assert.equal(seen[0].run, run, 'on the slot before onRunEnded (the race can end inside it)');
-  const online = halves();
-  online.a.runStatsOn = false; // runSummaryMode null: an online half keeps no summary
-  finishing(online.a, []).endRun();
-  assert.equal('run' in online.match.slots[0], false, 'an online half\'s slot gets no run');
+  assert.equal(match.slots[0].ended, true);
+  assert.equal('run' in match.slots[0], false, 'no run on the slot');
+  assert.deepEqual(seen, [{ player: 1, score: 180, run: null }]);
+  assert.deepEqual(a.runQueue?.load?.() ?? [], [], 'nothing queued');
 });
 
-test('Versus.continueTournament hands on each half\'s run beside the slots (the slots themselves carry none)', async () => {
+test('Versus.continueTournament hands the tournament the slots alone: no runs beside them (plan 61)', async () => {
   globalThis.Phaser ??= { Scene: class { constructor(k) { this.sysKey = k; } } };
   const { Versus } = await import('../src/scenes/Versus.js');
-  const row = raceRow('Q'.repeat(22), 300);
   let detail = null;
   const vs = Object.assign(Object.create(Versus.prototype), {
     handedOff: false, buttons: {}, openedAt: -1e9, outcome: { winner: 0, by: 'score' },
-    match: { status: 'over', slots: [{ score: 300, deaths: 1, levelWins: 4, finalFirst: true, level: LAST, ended: true, run: row }, { score: 250, deaths: 2, levelWins: 3, finalFirst: false, level: LAST, ended: true }] },
+    match: { status: 'over', slots: [{ score: 300, deaths: 1, levelWins: 4, finalFirst: true, level: LAST, ended: true }, { score: 250, deaths: 2, levelWins: 3, finalFirst: false, level: 5, ended: true }] },
     game: { loop: { time: 1e9 }, events: { listenerCount: () => 1, emit: (_e, d) => { detail = d; } } },
   });
   vs.continueTournament('next');
-  assert.deepEqual(detail.runs, [row, null]);
-  assert.ok(detail.slots.every((s) => !('run' in s)), 'the tournament records slots without runs');
+  assert.equal('runs' in detail, false);
+  assert.deepEqual(detail.slots.map((s) => [s.score, s.level]), [[300, LAST], [250, 5]], 'each racer\'s score and level, for the race\'s result');
 });
 
-test('racePosts carries each linked racer\'s run; a guest\'s run goes nowhere', () => {
-  const tour = createTournament([{ name: 'Ann', playerId: A, guest: false, host: true }, { name: 'Guest', playerId: null, guest: true }], createRng(1));
-  const m = nextMatch(tour);
-  const sideOfA = matchPlayers(tour, m).findIndex((i) => tour.players[i].playerId === A);
-  const slots = [{ score: 120, level: LAST }, { score: 120, level: LAST }];
-  const runs = [raceRow('S'.repeat(22), 120), raceRow('T'.repeat(22), 120)];
-  const posts = racePosts(tour, m.id, slots, runs);
-  assert.equal(posts.length, 1, 'the guest posts nothing');
-  assert.equal(posts[0].playerId, A);
-  assert.equal(posts[0].run, runs[sideOfA], 'Ann\'s own half\'s run');
-  assert.equal(posts[0].run.score, posts[0].score, 'the run behind the post has its score');
-  assert.ok(!('run' in racePosts(tour, m.id, slots)[0]), 'no runs given: the posts are as before');
-});
-
-test('Play.queueRacePosts queues each racer\'s run under that racer\'s id first, then the post naming it; one sync', () => {
-  const storage = fakeStorage();
-  let syncs = 0;
-  const p = playScene({
-    save: { id: id('H'), name: 'Host' },
-    runQueue: createRunQueue(storage),
-    racePostQueue: createRacePostQueue(storage),
-    syncLeaderboard() {
-      syncs += 1;
-      return Promise.resolve();
-    },
-  });
-  const runA = raceRow('U'.repeat(22), 140);
-  assert.equal(p.queueRacePosts([{ playerId: A, name: 'Ann', score: 140, level: LAST, run: runA }, { playerId: B, name: 'Bob', score: 60, level: 4 }]), true);
-  const runs = p.runQueue.load();
-  assert.deepEqual(runs.map((q) => [q.playerId, q.row.run_id, q.row.mode]), [[A, runA.run_id, 'race']], 'under the racer\'s id, never the device\'s');
-  const posts = p.racePostQueue.load();
-  assert.deepEqual(posts.map((e) => [e.playerId, e.score, e.level, e.runId ?? null]), [[A, 140, LAST, runA.run_id], [B, 60, 4, null]]);
-  assert.equal(syncs, 1);
-  assert.equal(p.queueRacePosts([]), false);
-  assert.equal(p.queueRaceRun(A, { ...runA, mode: 'single' }), false, 'only a race row');
-  assert.equal(p.queueRaceRun(null, runA), false, 'only under a racer\'s id');
-});
-
-test('runBehindUnposted keeps a race run in the queue while its post waits, and lets it go once the post is sent', () => {
-  const storage = fakeStorage();
-  const p = playScene({ save: { id: null }, racePostQueue: createRacePostQueue(storage), submitStore: { load: () => ({}) }, dailyQueue: { load: () => [] } });
+test('an older client\'s queued race run backs nothing now: runBehindUnposted lets it go', () => {
+  const p = playScene({ save: { id: null }, submitStore: { load: () => ({}) }, dailyQueue: { load: () => [] } });
   const row = raceRow('V'.repeat(22), 70);
-  p.racePostQueue.add({ id: 'x1', playerId: A, name: 'Ann', score: 70, level: LAST, runId: row.run_id });
-  assert.equal(p.runBehindUnposted({ playerId: A, row }), true);
-  assert.equal(p.runBehindUnposted({ playerId: A, row: { ...row, run_id: 'W'.repeat(22) } }), false);
-  storage.removeItem(LEADERBOARD.racePostsKey);
   assert.equal(p.runBehindUnposted({ playerId: A, row }), false);
 });
 
-/** A device's sync over its own storage: the real race post and run queues, drainRuns and postRace; the rest stubbed. */
+/** A device's sync over its own storage: the real run queue and drainRuns; the rest stubbed. */
 function syncDevice(storage = fakeStorage()) {
   return playScene({
     save: { id: null, name: null },
     mergeStore: { load: () => [] },
     finishAbandonedDaily() {},
     tournamentQueue: { drain: () => Promise.resolve(0) },
-    racePostQueue: createRacePostQueue(storage),
     runQueue: createRunQueue(storage),
     submitStore: { load: () => ({}) },
     dailyQueue: { load: () => [] },
@@ -223,7 +169,7 @@ function stubFetch(answers = {}) {
     const name = String(url).split('/rpc/')[1];
     const body = JSON.parse(init.body);
     calls.push({ name, body });
-    const a = answers[name] ?? (name === 'player_name' ? { status: 200, text: 'null' } : { status: 204 });
+    const a = answers[name] ?? { status: 204 };
     return { ok: a.status < 300, status: a.status, text: async () => a.text ?? '' };
   };
   return { calls, fetch };
@@ -242,53 +188,16 @@ async function withFetch(fetch, fn) {
   }
 }
 
-test('the sync sends a race post\'s run before the post; with no race post waiting the runs go once, later, as before', async () => {
+test('a sync sends an older client\'s queued race run once, under its racer\'s id, and posts nothing to 🏆', async () => {
   const dev = syncDevice();
   const row = raceRow('X'.repeat(22), 150);
   dev.runQueue.add({ playerId: A, row });
-  dev.racePostQueue.add({ id: 'p1', playerId: A, name: 'Ann', score: 150, level: LAST, runId: row.run_id });
   const { calls, fetch } = stubFetch();
   await withFetch(fetch, () => dev.syncLeaderboard());
-  const order = calls.map((c) => c.name);
-  assert.ok(order.indexOf('submit_runs') >= 0 && order.indexOf('submit_runs') < order.indexOf('submit_score'), order.join());
-  assert.equal(order.filter((n) => n === 'submit_runs').length, 1, 'one send');
-  assert.deepEqual(calls.find((c) => c.name === 'submit_runs').body.p_rows.map((r) => r.run_id), [row.run_id]);
-  assert.equal(calls.find((c) => c.name === 'submit_runs').body.p_player_id, A, 'under the racer\'s id');
+  assert.deepEqual(calls.map((c) => c.name), ['submit_runs']);
+  assert.equal(calls[0].body.p_player_id, A);
+  assert.deepEqual(calls[0].body.p_rows.map((r) => r.run_id), [row.run_id]);
   assert.deepEqual(dev.runQueue.load(), []);
-  assert.deepEqual(dev.racePostQueue.load(), []);
-  const quiet = syncDevice();
-  quiet.runQueue.add({ playerId: B, row: { ...row, run_id: 'Y'.repeat(22), mode: 'single' } });
-  const q = stubFetch();
-  await withFetch(q.fetch, () => quiet.syncLeaderboard());
-  assert.deepEqual(q.calls.map((c) => c.name), ['submit_runs'], 'no race post: the one send in its old place');
-});
-
-test('a race post whose run is still queued waits (up to runWaitSyncs syncs), then goes; offline runs and a post with no run never hold it', async () => {
-  const dev = syncDevice();
-  const row = raceRow('Z'.repeat(22), 160);
-  dev.runQueue.add({ playerId: A, row });
-  dev.racePostQueue.add({ id: 'p2', playerId: A, name: 'Ann', score: 160, level: LAST, runId: row.run_id });
-  const { calls, fetch } = stubFetch({ submit_runs: { status: 400, text: '{"message":"rate limited"}' } });
-  for (let i = 0; i < LEADERBOARD.runWaitSyncs; i += 1) {
-    await withFetch(fetch, () => dev.syncLeaderboard());
-    assert.equal(calls.filter((c) => c.name === 'submit_score').length, 0, `sync ${i + 1}: the post waits for its run`);
-    assert.equal(dev.racePostQueue.load().length, 1);
-  }
-  await withFetch(fetch, () => dev.syncLeaderboard());
-  assert.equal(calls.filter((c) => c.name === 'submit_score').length, 1, 'then it goes anyway');
-  assert.equal(dev.runQueue.load().length, 1, 'the run stays queued for a later sync');
-  const off = syncDevice();
-  off.runQueue.add({ playerId: A, row });
-  off.racePostQueue.add({ id: 'p3', playerId: A, name: 'Ann', score: 160, level: LAST, runId: row.run_id });
-  off.runsUnsent = new Set([A]);
-  const o = stubFetch({ submit_runs: { status: 503, text: '' } });
-  await withFetch(o.fetch, () => off.syncLeaderboard());
-  assert.equal(o.calls.filter((c) => c.name === 'submit_score').length, 1, 'no usable answer for the runs: the post goes at once');
-  const bare = syncDevice();
-  bare.racePostQueue.add({ id: 'p4', playerId: B, name: 'Bob', score: 20, level: 2 });
-  const n = stubFetch();
-  await withFetch(n.fetch, () => bare.syncLeaderboard());
-  assert.equal(n.calls.filter((c) => c.name === 'submit_score').length, 1, 'a post with no run goes at once');
 });
 
 test('a press counts in the half it belongs to: a key group\'s flap key in its own half (never player 1\'s by Space / ↑), a power key in none, a release in the half whose key came up', () => {
@@ -354,44 +263,4 @@ test('a pointer counts in the half it landed on, in that half\'s coordinates, an
   solo.onPointerUp(click);
   const ds = ended(solo.runStats).data;
   assert.deepEqual([ds.downs, ds.ups, ds.press_mouse, solo.flaps.length], [1, 1, 1, 1]);
-});
-
-test('end to end, with the run switch on: a race post that raises a best is held with no run behind it, and lands once its run is stored first', async () => {
-  const db = await freshDb();
-  const api = installPostgrest(db);
-  try {
-    await db.query('select public.admin_set_require_run(true)');
-    const F = id('F');
-    const friendCode = await exportCode({ id: F, name: 'Fern', top: [] }, { storage: fakeStorage() });
-    const claim = await claimFromCode(friendCode, []);
-    const GUEST = { name: 'Guest', playerId: null, guest: true };
-    const host = syncDevice();
-    host.save = { id: id('H'), name: '' };
-    // Race 1, as 2.5 left it: a post with no run behind it is held.
-    const tour = createTournament([GUEST, claim.player], createRng(1));
-    const m1 = nextMatch(tour);
-    const side = matchPlayers(tour, m1).findIndex((i) => tour.players[i].playerId === F);
-    const slots = side === 0 ? [{ score: 140, level: LAST }, { score: 30, level: LAST }] : [{ score: 30, level: LAST }, { score: 140, level: LAST }];
-    for (const p of racePosts(tour, m1.id, slots)) host.racePostQueue.add({ ...p, id: 'old-post' });
-    await host.syncLeaderboard();
-    const none = await db.query('select count(*)::int as n from public.scores where player_id = $1', [F]);
-    assert.equal(none.rows[0].n, 0, 'held: no board row');
-    assert.equal(host.racePostQueue.load().length, 0, 'answered like an accepted post');
-    await db.exec("update public.held_scores set posted_at = posted_at - interval '1 hour'"); // past submit_score's 5 s pacing
-    // Race 2, with 2.8: each half's run rides with its post.
-    const runs = side === 0 ? [raceRow(id('r1'), 150), raceRow(id('r2'), 40)] : [raceRow(id('r2'), 40), raceRow(id('r1'), 150)];
-    const slots2 = side === 0 ? [{ score: 150, level: LAST }, { score: 40, level: LAST }] : [{ score: 40, level: LAST }, { score: 150, level: LAST }];
-    host.syncLeaderboard = () => Promise.resolve(); // the test drives the sync below
-    host.queueRacePosts(racePosts(tour, m1.id, slots2, runs));
-    host.syncLeaderboard = Object.getPrototypeOf(host).syncLeaderboard;
-    assert.deepEqual(host.runQueue.load().map((q) => q.playerId), [F], 'only the linked racer\'s run, under their id');
-    await host.syncLeaderboard();
-    const stored = await db.query('select mode, score, level, toilet, held from public.run_log where player_id = $1', [F]);
-    assert.deepEqual(stored.rows.map((r) => [r.mode, r.score, r.level, r.toilet, r.held]), [['race', 150, LAST, false, false]]);
-    const board = await db.query('select name, score, level from public.scores where player_id = $1', [F]);
-    assert.deepEqual(board.rows.map((r) => [r.name, r.score, r.level]), [['Fern', 150, LAST]], 'the raise lands');
-    assert.equal((await db.query("select count(*)::int as n from public.run_log where player_id = $1", [host.save.id])).rows[0].n, 0, 'nothing under the host device\'s own id');
-  } finally {
-    api.restore();
-  }
 });
