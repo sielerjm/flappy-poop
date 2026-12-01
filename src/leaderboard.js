@@ -118,6 +118,15 @@ export function createSubmitStore(storage = browserStorage(), key = LEADERBOARD.
       }
       return rec;
     },
+    /** Forget one kind's slot (plan 61: it held a race best the board retracted); never throws. */
+    forget(toilet) {
+      const all = { ...this.load(), [toilet ? 'on' : 'off']: null };
+      try {
+        storage?.setItem(key, JSON.stringify(all));
+      } catch {
+        /* storage unavailable: nothing was kept to forget */
+      }
+    },
     /** Forget both (signing this device out); never throws. */
     clear() {
       try {
@@ -1083,6 +1092,20 @@ export async function fetchPlayerName(playerId, opts = {}) {
   if (typeof out !== 'string') return null;
   const { ok, name } = validateName(out);
   return ok && name === out ? out : null;
+}
+
+/**
+ * The race bests the board took off this player's 🏆 rows (plan 61: own_retractions, written by
+ * db/plan61-repair.sql): [{ score, level, toilet }] ([] for none), or null when the board cannot say
+ * (disabled, unreachable, not deployed, a malformed id). Entries that are not whole numbers are left out.
+ */
+export async function fetchRetractions(playerId, opts = {}) {
+  if (typeof playerId !== 'string' || !ID_RE.test(playerId)) return null;
+  const out = await request('/rpc/own_retractions', { method: 'POST', body: { p_player_id: playerId } }, opts);
+  if (!Array.isArray(out)) return null;
+  return out
+    .filter((r) => r && Number.isInteger(r.score) && r.score > 0 && Number.isInteger(r.level) && r.level >= 1)
+    .map((r) => ({ score: r.score, level: r.level, toilet: r.toilet === true }));
 }
 
 /**

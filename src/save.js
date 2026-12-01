@@ -220,6 +220,20 @@ export function mergeBoardBests(state, rows) {
   return { ...s, top: normalizeTop([...s.top, ...extra]) };
 }
 
+/**
+ * `state` without the top entries the board retracted (plan 61: own_retractions, race bests a repair
+ * took off the player's 🏆 rows): an entry goes when a retraction has its score, its level and its 🚽
+ * flag. Junk retractions are skipped; id, name and exportedAt are untouched.
+ */
+export function dropRetracted(state, retractions) {
+  const s = normalizeState(state);
+  const gone = (Array.isArray(retractions) ? retractions : []).filter(
+    (r) => r && Number.isInteger(r.score) && Number.isInteger(r.level) && typeof r.toilet === 'boolean',
+  );
+  if (!gone.length) return s;
+  return { ...s, top: s.top.filter((e) => !gone.some((r) => r.score === e.score && r.level === e.level && r.toilet === Boolean(e.toilet))) };
+}
+
 /** Home-screen line: "Name · 41" (best only, 🚽 when on the toilet), "Name" when no scores, "" when no name. */
 export function profileLine(state) {
   const s = normalizeState(state);

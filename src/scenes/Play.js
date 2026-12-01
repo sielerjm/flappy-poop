@@ -154,7 +154,7 @@ import {
   stormScrollMul,
 } from '../logic.js';
 import { t, pauseBannerText, levelBannerText, levelLabel, initialLocale, isLocale, profileButtonText, countText, versusName, countLines } from '../i18n.js';
-import { loadLocal, saveLocal, ensureId, recordScore, mergeBoardBests, newId, TOILET_EMOJI } from '../save.js';
+import { loadLocal, saveLocal, ensureId, recordScore, mergeBoardBests, dropRetracted, newId, TOILET_EMOJI } from '../save.js';
 import { createRunStats, stubRow } from '../runStats.js';
 import { VERSION as APP_VERSION } from '../logic.js';
 import { browserStorage, pageStorage, createJsonStore } from '../store.js';
@@ -173,7 +173,7 @@ import { perfMark, perfSteps, perfRunStart } from '../ui/perfMeter.js';
 import { createFinishTexture } from '../ui/finish.js';
 import { createLightTexture } from '../ui/pipeShade.js';
 import { createLevelBar } from '../ui/levelBar.js';
-import { enrolResearch, submitResearchEvents, deleteResearch, createEduShareStore, shareEducation, renameEducation, unshareEducation, submitEducationGrades, fetchEducationBoard, createSubmitStore, createMergeStore, createRenameStore, createTournamentQueue, clearRacePosts, createDailyStore, createDailyQueue, createAdventStore, createAdventQueue, clearAdventStores, submitAdventPiece, fetchAdventProgress, adventQualityToFill, fillAdventQuality, waitsForDailyRun, createRunQueue, submitRuns, waitsForRun, submitDailyScore, fetchDailyBoard, submitPlans, submitScore, submitTournament, checkNameAvailable, mergePlayers, fetchPlayerName, fetchRank, nameAction, createCareerStore, createStreakStore, fetchPlayDays, submitCounters, claimAchievements, fetchPlayerStats } from '../leaderboard.js';
+import { enrolResearch, submitResearchEvents, deleteResearch, createEduShareStore, shareEducation, renameEducation, unshareEducation, submitEducationGrades, fetchEducationBoard, createSubmitStore, createMergeStore, createRenameStore, createTournamentQueue, clearRacePosts, createDailyStore, createDailyQueue, createAdventStore, createAdventQueue, clearAdventStores, submitAdventPiece, fetchAdventProgress, adventQualityToFill, fillAdventQuality, waitsForDailyRun, createRunQueue, submitRuns, waitsForRun, submitDailyScore, fetchDailyBoard, submitPlans, submitScore, submitTournament, checkNameAvailable, mergePlayers, fetchPlayerName, fetchRetractions, fetchRank, nameAction, createCareerStore, createStreakStore, fetchPlayDays, submitCounters, claimAchievements, fetchPlayerStats } from '../leaderboard.js';
 import { createButton } from '../ui/button.js';
 import { createToggle } from '../ui/toggle.js';
 import { createCoinText } from '../ui/coinText.js';
@@ -364,6 +364,7 @@ export class Play extends Phaser.Scene {
     this.renameStore = createRenameStore(); // a rename typed on this device, until a post carries it to the board
     this.boardNameTaken = false; // the last sync was refused because another player holds this username
     this.boardBestsFor = null; // the id whose board scores this page already pulled (pullBoardBests)
+    this.retractionsFor = null; // the id whose retracted race bests this page already dropped (dropRetractions, plan 61)
     // Levels: pipe pairs passed decide the level; speed is per level, gap is fixed.
     this.level = 1;
     this.pipesPassed = 0;
@@ -2288,6 +2289,7 @@ export class Play extends Phaser.Scene {
     this.best.clear();
     this.boardNameTaken = false;
     this.boardBestsFor = null;
+    this.retractionsFor = null;
     this.registry?.remove?.('playDaysFor'); // the same code loaded again on this page asks for its days again (34.14)
   }
 
@@ -2338,6 +2340,7 @@ export class Play extends Phaser.Scene {
       .then((board) => {
         if (this.save?.id === id && nameAction({ local: this.save.name, board, pending: this.renameStore.load(), id }) === 'adopt') this.adoptBoardName(board);
       })
+      .then(() => this.dropRetractions(id)) // race bests the board retracted leave first (plan 61), so the pull files none
       .then(() => this.pullBoardBests(id))
       .then(() => this.creditCareer()) // bests from other devices earn their score and level badges here
       .then(() => this.drainRuns()) // run summaries first, so the run behind each post below is stored (plan 30)
@@ -2479,6 +2482,42 @@ export class Play extends Phaser.Scene {
       .catch(() => {});
   }
 
+  /** The race bests the board retracted for this player (fetchRetractions), or null. A method so tests and the smoke can stub it. */
+  fetchRetractions(id) {
+    return fetchRetractions(id);
+  }
+
+  /**
+   * Race scores off the 🏆 board (plan 61, D3 a): from 0.28.0 to 0.39.1 a race score could become the
+   * player's 🏆 row, and pullBoardBests filed it here as their best and as the last confirmed submit.
+   * The race bests the board took back (own_retractions) leave this device's top list (a retraction's
+   * score, level and 🚽), and a last confirmed submit of that kind holding that score is forgotten, so
+   * submitPlans posts the real best below it. Once per page load and id, and again after a Load
+   * (forgetBoardCache): a stale save or a pasted code can bring one back. Runs before pullBoardBests.
+   * Offline, or another player by the time it answers: nothing changes and the next sync asks again.
+   * Never rejects.
+   */
+  dropRetractions(id) {
+    if (!this.save?.name || this.retractionsFor === id) return Promise.resolve();
+    return this.fetchRetractions(id)
+      .then((list) => {
+        if (!Array.isArray(list) || this.save?.id !== id) return;
+        this.retractionsFor = id;
+        if (!list.length) return;
+        const next = dropRetracted(this.save, list);
+        if (next.top.length !== this.save.top.length) {
+          this.setSaveState(saveLocal(next));
+          showBoardScores();
+        }
+        const slots = this.submitStore.load();
+        for (const toilet of [false, true]) {
+          const slot = slots[toilet ? 'on' : 'off'];
+          if (slot && slot.playerId === id && list.some((r) => r.toilet === toilet && r.score === slot.score)) this.submitStore.forget(toilet);
+        }
+      })
+      .catch(() => {});
+  }
+
   /** The board's name for this player's id, or null (none, or the board cannot say). A method so the smoke can stub it. */
   fetchPlayerName(id) {
     return fetchPlayerName(id);
@@ -2513,6 +2552,7 @@ export class Play extends Phaser.Scene {
    */
   forgetBoardCache() {
     this.boardBestsFor = null;
+    this.retractionsFor = null;
     this.careerStore.clearBase(); // the device may now be another player: their totals come with the next sync
     this.streakStore?.clear?.();
     this.registry?.remove?.('playDaysFor');
