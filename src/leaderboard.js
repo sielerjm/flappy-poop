@@ -18,6 +18,7 @@ import { recordScore, bestByToilet, validateName } from './save.js';
 import { addCounters, cleanCounters, isAchievementId, GRADE_MAX } from './achievements.js';
 import { browserStorage, createJsonStore } from './store.js';
 import { cleanDayStreak, dayStreakNow, nextDayStreak, mergeDayStreak } from './streak.js';
+import { trialById } from './trials.js';
 
 // ---------------------------------------------------------------------------
 // Pure helpers
@@ -1397,6 +1398,68 @@ export function createStreakStore(storage = browserStorage(), key = LEADERBOARD.
       return box.read()[kind]?.best ?? 0;
     },
     clear: box.clear,
+  };
+}
+
+// 💪 Trials (plan 33): this device's best per player, trial and rev, and ✓ per player and trial. Keyed by the save's
+// id, which Play gives an unnamed device at its first trial (ensureId) and a saved name keeps, so records made before
+// a name are that player's; another player signing in here starts with none. A newer build's trials (push 2) are kept
+// as they are by an older one; only a trial this build knows is recorded.
+const TRIAL_KEY_RE = /^[a-z][a-z_]{0,31}$/;
+const TRIAL_BEST_RE = /^[a-z][a-z_]{0,31}:[1-9]\d{0,5}$/;
+const TRIAL_PLAYER_RE = /^[A-Za-z0-9_-]{1,64}$/;
+const TRIAL_PIPES_MAX = 10000; // as the server's cap (plan 33, 3.3)
+
+/** One player's record, junk dropped: { best: { 'trial:rev': pipes }, cleared: { trial: day } }. */
+function cleanTrialPlayer(rec) {
+  const best = {};
+  const cleared = {};
+  for (const [k, n] of Object.entries(rec?.best ?? {})) if (TRIAL_BEST_RE.test(k) && Number.isInteger(n) && n > 0 && n <= TRIAL_PIPES_MAX) best[k] = n;
+  for (const [id, day] of Object.entries(rec?.cleared ?? {})) if (TRIAL_KEY_RE.test(id) && DAY_RE.test(day ?? '')) cleared[id] = day;
+  return { best, cleared };
+}
+
+/**
+ * The 💪 trial store (`flappyPoop.trial`): best(), cleared() and record(), each for one player. record() keeps the
+ * larger best per trial and rev and marks the trial's ✓ (permanent, per trial id, never per rev, its first day kept)
+ * once a run reaches the goal. Nothing here posts; the queue joins it in plan 33, 4.1.
+ */
+export function createTrialStore(storage = browserStorage(), key = LEADERBOARD.trialKey) {
+  const clean = (raw) => {
+    const players = {};
+    const src = raw?.players;
+    if (src && typeof src === 'object') for (const [pid, rec] of Object.entries(src)) if (TRIAL_PLAYER_RE.test(pid)) players[pid] = cleanTrialPlayer(rec);
+    return { players };
+  };
+  const box = createJsonStore(storage, key, clean);
+  const player = (pid) => (TRIAL_PLAYER_RE.test(pid ?? '') ? (box.read().players[pid] ?? { best: {}, cleared: {} }) : { best: {}, cleared: {} });
+  return {
+    /** This player's ✓: { trial: day }. */
+    cleared(pid) {
+      return { ...player(pid).cleared };
+    },
+    /** This player's best on a trial's rev (0 with none). */
+    best(pid, id, rev) {
+      return player(pid).best[`${id}:${rev}`] ?? 0;
+    },
+    /**
+     * One counted run (pipes ≥ 1) of a trial this build knows: the best kept larger, the ✓ at `goal`. Returns
+     * { pipes, best, newBest, cleared, newCleared }, or null for junk (no player, an unknown trial, a bad rev, pipes or day).
+     */
+    record(pid, { id, rev, pipes, goal, day } = {}) {
+      if (!TRIAL_PLAYER_RE.test(pid ?? '') || !trialById(id) || !Number.isInteger(rev) || rev < 1 || rev > 999999) return null;
+      if (!Number.isInteger(pipes) || pipes < 1 || pipes > TRIAL_PIPES_MAX || !DAY_RE.test(day ?? '')) return null;
+      const all = box.read();
+      const rec = all.players[pid] ?? { best: {}, cleared: {} };
+      const k = `${id}:${rev}`;
+      const prev = rec.best[k] ?? 0;
+      const best = Math.max(prev, pipes);
+      const reached = Number.isInteger(goal) && pipes >= goal;
+      const had = Boolean(rec.cleared[id]);
+      const next = { best: { ...rec.best, [k]: best }, cleared: reached && !had ? { ...rec.cleared, [id]: day } : rec.cleared };
+      box.write({ players: { ...all.players, [pid]: next } });
+      return { pipes, best, newBest: pipes > prev, cleared: had || reached, newCleared: reached && !had };
+    },
   };
 }
 

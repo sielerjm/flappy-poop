@@ -1,0 +1,254 @@
+// 💪 Trials in Play (plan 33): the run's frame (1.3) and its rules from the scene (1.4, 1.5). startTrial's gates,
+// start() latching the trial on level 3 with its own course and numbers, everything a trial turns off, the local
+// best and ✓ per player (createTrialStore), Retry through Over's one-shot playAgain, and what endRun records.
+// Stage 1 commits no visuals: no HUD, popup or overlay (those wait for Preview A).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { playScene, absorb, fakeStorage, registry, toggleStub } from './support/scenes.js';
+import { LEADERBOARD, TUNING as T } from '../src/config.js';
+import { createSettingsStore, levelDiff, utcDayKey } from '../src/logic.js';
+import { createTrialStore, createDailyStore, createDailyQueue, createRunQueue, createStreakStore } from '../src/leaderboard.js';
+import { trialById, trialSeed, trialDiff, trialsOpen } from '../src/trials.js';
+
+const P = 'TestPlayerAAAAAAAAAAAA';
+const Q = 'TestPlayerBBBBBBBBBBBB';
+const OPEN = { testMode: true, testPretendDay: '2027-01-01' }; // test mode on the launch day: Trials open
+
+/** A ready Play that can be asked to start a trial; launch() is a spy. */
+function ready(fields = {}, reg = {}) {
+  const launches = [];
+  const s = playScene({
+    match: null, launching: false, state: 'ready', registry: registry(reg), save: { id: P, name: 'Tester', top: [] },
+    trialStore: createTrialStore(fakeStorage()), trialNext: null,
+    launch(opts) {
+      launches.push(opts);
+      this.launching = true;
+    },
+    ...fields,
+  });
+  return { s, launches };
+}
+
+test('startTrial: from the ready screen, a known and open trial sets trialNext and launches straight in (Retry: the quick slide)', () => {
+  const { s, launches } = ready({}, OPEN);
+  assert.equal(s.startTrial({ id: 'squeeze' }), true);
+  assert.deepEqual(s.trialNext, { id: 'squeeze' });
+  assert.deepEqual(launches, [{ trial: true, solo: false }]);
+  const again = ready({}, OPEN);
+  again.s.startTrial({ id: 'squeeze', again: true });
+  assert.deepEqual(again.launches, [{ trial: true, solo: true }], 'Retry slides like Play again');
+});
+
+test('startTrial refuses in a match, mid-slide, off the ready screen, for an unknown trial, and for a locked one outside test mode', () => {
+  for (const [why, fields] of [['match', { match: { seed: 1 } }], ['sliding', { launching: true }], ['playing', { state: 'playing' }]]) {
+    const { s, launches } = ready(fields, OPEN);
+    assert.equal(s.startTrial({ id: 'squeeze' }), false, why);
+    assert.deepEqual(launches, [], why);
+  }
+  assert.equal(ready({}, OPEN).s.startTrial({ id: 'colonoscopy' }), false, 'tier 3 is push 2');
+  assert.equal(ready({}, OPEN).s.startTrial({}), false);
+  // Outside test mode: tier 2 waits for three ✓ (the date gate is checked on the real day below).
+  const store = createTrialStore(fakeStorage());
+  const locked = ready({ trialStore: store });
+  const day = utcDayKey();
+  if (trialsOpen(day)) {
+    assert.equal(locked.s.startTrial({ id: 'tailgate' }), false, 'tier 2 locked with no ✓');
+    for (const id of ['high_low', 'fast_food', 'squeeze']) store.record(P, { id, rev: 1, pipes: 25, goal: 25, day });
+    assert.equal(locked.s.startTrial({ id: 'tailgate' }), true, 'any three ✓ open tier 2');
+  }
+  assert.equal(ready({}, OPEN).s.startTrial({ id: 'tailgate' }), true, 'test mode opens all seven');
+});
+
+test('startTrial keeps the date gate: before 2027-01-01 on the decorations\' day (test mode\'s Pretend date, else the real day), nothing starts', () => {
+  assert.equal(ready({}, { testMode: true, testPretendDay: '2026-12-31' }).s.startTrial({ id: 'high_low' }), false, 'the day before');
+  assert.equal(ready({}, { testMode: true, testPretendDay: '2027-01-15' }).s.startTrial({ id: 'high_low' }), true);
+  assert.equal(ready().s.startTrial({ id: 'high_low' }), trialsOpen(utcDayKey()), 'a normal run follows the real UTC day');
+});
+
+test('startAgain: Over\'s one-shot playAgain "trial:<id>" starts that trial again with the quick slide; a junk id starts nothing', () => {
+  const { s, launches } = ready({}, OPEN);
+  assert.equal(s.startAgain('trial:peristalsis'), true);
+  assert.deepEqual([s.trialNext, launches], [{ id: 'peristalsis' }, [{ trial: true, solo: true }]]);
+  const junk = ready({}, OPEN);
+  assert.equal(junk.s.startAgain('trial:nope'), false);
+  assert.deepEqual(junk.launches, []);
+});
+
+test('launch: a trial goes straight in past the 👥 and 📚 switches, like a Daily Dump', () => {
+  const src = readFileSync(new URL('../src/scenes/Play.js', import.meta.url), 'utf8');
+  const launch = src.slice(src.indexOf('  launch({ hold = false'), src.indexOf('  startDaily({ day }'));
+  assert.match(launch, /launch\(\{ hold = false, daily = false, trial = false, solo = false, intro = true \} = \{\}\)/);
+  assert.match(launch, /if \(!daily && !trial && !solo && this\.versusOn/);
+  assert.match(launch, /if \(intro && !hold && !daily && !trial && !solo && this\.educationOn/);
+});
+
+/** A Play with what start() reads (heavy objects are sinks): the poop's body records its gravity. */
+function starter({ trialId = 'heavy_load', reg = OPEN, save = { id: P, name: 'Tester', top: [] }, educationOn = false, toilet = true } = {}) {
+  const storage = fakeStorage();
+  const seen = { gravity: null, levelBar: null };
+  const s = playScene({
+    match: null, player: 1, tune: T, registry: registry(reg), locale: 'en', toilet, dailyNext: null, save,
+    diff: levelDiff(1, T), trialNext: trialId ? { id: trialId } : null, trialStore: createTrialStore(storage),
+    settings: createSettingsStore(storage, T.settingsKey), educationOn, eduAvailable: true, versusOn: false,
+    bob: absorb(), scoreText: absorb(), toiletHud: absorb(), dailyHud: absorb(), bgColor: absorb(), course: absorb(),
+    poop: { body: { setAllowGravity() {}, setGravityY: (g) => (seen.gravity = g) } },
+    levelBar: { setVisible: (v) => (seen.levelBar = v), setProgress() {} },
+    effects: { coins: () => 0, spendCoins() {}, powerActive: () => false },
+    testBadge: null, educationToggle: toggleStub(), versusToggle: toggleStub(), readyBoxes: null,
+  });
+  for (const m of ['prefillPipes', 'applyScroll', 'refreshCoinHud', 'closeShop', 'clearReveal', 'armKernel', 'refreshLevelBar']) s[m] = () => {};
+  return { s, seen };
+}
+
+test('start(): a trial latches on level 3 with its pairs counted, a score of 0, its own shared course and its numbers (gravity included)', () => {
+  const { s, seen } = starter({ trialId: 'heavy_load' });
+  s.start();
+  const tr = trialById('heavy_load');
+  assert.equal(s.runIsTrial, true);
+  assert.equal(s.trialNext, null, 'one-shot');
+  assert.deepEqual(s.trial, { id: 'heavy_load', rev: tr.rev, goal: 25, startPipes: 35, playerId: null, reached: false }, 'a test run keeps no player');
+  assert.deepEqual([s.level, s.pipesPassed, s.pipesSpawned, s.score], [3, 35, 35, 0]);
+  assert.equal(s.course.seed, trialSeed('heavy_load', tr.rev));
+  assert.equal(s.course.shared, true);
+  assert.deepEqual(s.diff, trialDiff(tr, 1, 0));
+  assert.equal(seen.gravity, T.gravity * 1.3, 'Heavy Load\'s gravity from the start');
+  assert.equal(seen.levelBar, false, 'no level bar (the trial HUD comes with Preview A)');
+});
+
+test('start(): everything a trial turns off: 🚽, 📚, the guaranteed box, the kernel, December storms and Advent pieces, the run summary', () => {
+  const { s } = starter({ trialId: 'squeeze', reg: { testMode: true, testPretendDay: '2027-01-01' }, educationOn: true, toilet: true });
+  s.start();
+  assert.equal(s.toilet, false, 'the toilet is forced off');
+  assert.equal(s.runIsEducation, false, '📚 never applies');
+  assert.equal(s.mysteryPair, null, 'no guaranteed first mystery box');
+  assert.equal(s.kernel, null, 'no kernel');
+  assert.equal(s.superQ, null, 'no challenge bubble');
+  assert.equal(s.advent, null, 'no Advent piece');
+  assert.equal(s.stormRun, null, 'no storm');
+  assert.equal(s.runSummaryMode(), null, 'no summary in Stage 1 (plan 33, 4.2 keeps a trial one)');
+  // A December Pretend date: the storms and Advent rolls of a Daily never reach a trial.
+  const dec = starter({ trialId: 'squeeze', reg: { testMode: true, testPretendDay: '2026-12-10' } }).s;
+  dec.start();
+  assert.deepEqual([dec.stormRun, dec.advent], [null, null], 'calm and giftless in December');
+});
+
+test('start(): a normal trial run keeps the player\'s id; an unnamed device gets one (ensureId), which a saved name keeps', () => {
+  const named = starter({ reg: {}, save: { id: P, name: 'Tester', top: [] } }).s;
+  named.start();
+  assert.equal(named.trial.playerId, P);
+  const unnamed = starter({ reg: {}, save: { id: null, name: '', top: [] } }).s;
+  unnamed.start();
+  assert.match(unnamed.trial.playerId, /^[A-Za-z0-9_-]{22}$/, 'a fresh id');
+  assert.equal(unnamed.save.id, unnamed.trial.playerId, 'held by the save, so the first saved name keeps it');
+});
+
+test('createTrialStore: the best per player, trial and rev (kept larger), ✓ per player and trial id at the goal (permanent, first day kept)', () => {
+  const store = createTrialStore(fakeStorage());
+  assert.deepEqual(store.cleared(P), {});
+  assert.equal(store.best(P, 'squeeze', 1), 0);
+  assert.deepEqual(store.record(P, { id: 'squeeze', rev: 1, pipes: 12, goal: 25, day: '2027-01-01' }), { pipes: 12, best: 12, newBest: true, cleared: false, newCleared: false });
+  assert.deepEqual(store.record(P, { id: 'squeeze', rev: 1, pipes: 8, goal: 25, day: '2027-01-01' }), { pipes: 8, best: 12, newBest: false, cleared: false, newCleared: false });
+  assert.deepEqual(store.record(P, { id: 'squeeze', rev: 1, pipes: 31, goal: 25, day: '2027-01-02' }), { pipes: 31, best: 31, newBest: true, cleared: true, newCleared: true });
+  assert.deepEqual(store.record(P, { id: 'squeeze', rev: 2, pipes: 3, goal: 25, day: '2027-01-05' }), { pipes: 3, best: 3, newBest: true, cleared: true, newCleared: false }, 'a new rev: a new best, the ✓ held');
+  assert.deepEqual(store.cleared(P), { squeeze: '2027-01-02' });
+  assert.deepEqual([store.best(P, 'squeeze', 1), store.best(P, 'squeeze', 2)], [31, 3]);
+  assert.deepEqual(store.cleared(Q), {}, 'another player on this device starts clean');
+  assert.equal(store.best(Q, 'squeeze', 1), 0);
+  for (const bad of [[null, { id: 'squeeze', rev: 1, pipes: 3, goal: 25, day: '2027-01-01' }], [P, { id: 'nope', rev: 1, pipes: 3, goal: 25, day: '2027-01-01' }], [P, { id: 'squeeze', rev: 0, pipes: 3, goal: 25, day: '2027-01-01' }], [P, { id: 'squeeze', rev: 1, pipes: 0, goal: 25, day: '2027-01-01' }], [P, { id: 'squeeze', rev: 1, pipes: 1.5, goal: 25, day: '2027-01-01' }], [P, { id: 'squeeze', rev: 1, pipes: 3, goal: 25, day: 'soon' }]]) {
+    assert.equal(store.record(...bad), null, JSON.stringify(bad));
+  }
+  const storage = fakeStorage();
+  createTrialStore(storage).record(P, { id: 'tailgate', rev: 1, pipes: 40, goal: 25, day: '2027-01-03' });
+  assert.deepEqual(createTrialStore(storage).cleared(P), { tailgate: '2027-01-03' }, 'kept on the device');
+  storage.setItem(LEADERBOARD.trialKey, '{"players":{"x":{"best":{"squeeze:1":-4,"bad key":3},"cleared":{"squeeze":"no"}}}}');
+  assert.deepEqual([createTrialStore(storage).best('x', 'squeeze', 1), createTrialStore(storage).cleared('x')], [0, {}], 'junk is dropped');
+});
+
+/** A Play at a trial's game over: what endRun reads, a real trial store, spies for the rest. */
+function trialOver({ flown = 0, playerId = P, test = false, store = createTrialStore(fakeStorage()) } = {}) {
+  const storage = fakeStorage();
+  const calls = [];
+  const NONE = { getChildren: () => [] };
+  const s = playScene({
+    match: null, runIsTest: test, runIsEducation: false, runIsDaily: false, runIsTrial: true, state: 'playing',
+    trial: { id: 'squeeze', rev: 1, goal: 25, startPipes: 35, playerId, reached: flown >= 25 },
+    pipes: NONE, items: NONE, beans: NONE, save: { id: P, name: 'Tester', top: [] }, toilet: false,
+    best: { save: (n) => calls.push(['best.save', n]), load: () => 0 },
+    careerStore: { markRun: () => calls.push('career'), addRun: () => calls.push('career'), totals: () => ({}), unlocked: () => ({}), unlock: () => [] },
+    streakStore: createStreakStore(storage), dailyStore: createDailyStore(storage), dailyQueue: createDailyQueue(storage), runQueue: createRunQueue(storage),
+    trialStore: store, collected: {}, closeCallsByLevel: {}, score: flown, level: 3, pipesPassed: 35 + flown, won: false, runBadges: [],
+    queueRunSummary: () => calls.push('summary'), syncLeaderboard: () => calls.push('sync'),
+  });
+  for (const m of ['closeShop', 'endBoost', 'endSweep', 'markHowToSeen', 'setCharged', 'setMultiplierBadge', 'setProbioticPulse', 'setPauseBanner', 'calmAir']) s[m] = () => {};
+  return { s, calls, store };
+}
+
+test('endRun: a trial records its best and ✓ in the trial store only: no 🏆 best, top list, career, streak or Daily', () => {
+  const { s, calls, store } = trialOver({ flown: 30 });
+  s.endRun();
+  assert.equal(s.runNotCounted, false);
+  assert.deepEqual(s.trialResult, { pipes: 30, best: 30, newBest: true, cleared: true, newCleared: true });
+  assert.equal(store.best(P, 'squeeze', 1), 30);
+  assert.equal(Boolean(store.cleared(P).squeeze), true);
+  assert.deepEqual(calls, ['summary', 'sync'], 'the (empty) summary hook and the sync for what was queued; no best.save, no career');
+  assert.deepEqual(s.save.top, [], 'no top-list entry');
+  assert.equal(Boolean(s.personalBest), false);
+  assert.deepEqual(s.streakStore.load(), {}, 'a trial keeps no streak day');
+  assert.equal(s.dailyStore.peek(), null);
+});
+
+test('endRun: a test-mode trial (practice) records nothing at all', () => {
+  const { s, calls, store } = trialOver({ flown: 40, test: true });
+  s.endRun();
+  assert.deepEqual(calls, []);
+  assert.equal(store.best(P, 'squeeze', 1), 0);
+  assert.equal(s.trialResult ?? null, null);
+});
+
+test('the run\'s frame in the source: the finish line, the pre-fill\'s level end, coins, the skip and test grants never reach a trial', () => {
+  const src = readFileSync(new URL('../src/scenes/Play.js', import.meta.url), 'utf8');
+  assert.match(src, /if \(!this\.runIsDaily && !this\.runIsTrial && this\.pipesSpawned === levelEnd\(this\.level, this\.tune\) && !this\.finishSpawned\)/, 'no finish line');
+  assert.match(src, /if \(!this\.runIsDaily && !this\.runIsTrial && this\.pipesSpawned >= levelEnd\(this\.level, this\.tune\)\) break;/, 'the pre-fill never stops at the level\'s end');
+  assert.match(src, /this\.level >= 2 && !this\.runIsDaily && !this\.runIsTrial && this\.course\.coin\(n\)/, 'no rolled coin');
+  assert.match(src, /takeCoins\(n\) \{\n    if \(this\.runIsDaily \|\| this\.runIsTrial\) return;/, 'takeCoins refuses');
+  assert.match(src, /skipToFinish\(\) \{\n    if \(this\.runIsDaily \|\| this\.runIsTrial\) return;/, 'no skip');
+  assert.match(src, /grantTest\(draw\) \{\n    if \(!this\.runIsTest \|\| !this\.isTestMode\(\) \|\| this\.runIsTrial\) return null;/, 'test mode\'s power-ups stay out: pure flying');
+});
+
+/** A Play that spawns a trial's pairs: the real trial course, sinks for sprites; records items and pairs. */
+function trialSpawner(id, { pairs = 1, test = false } = {}) {
+  const got = [];
+  const s = starter({ trialId: id }).s;
+  s.start();
+  Object.assign(s, {
+    fieldW: 720, nextGapY: null, centreNextGap: false, superQStill: null, beanBounds: { min: 300, max: 900 }, runIsTest: test,
+    pipes: { create: (x, y) => { const p = absorb(); got.push(['pipe', x, y]); return p; } },
+    beans: { create: () => (got.push(['bean']), absorb()) }, items: { create: (_x, _y, key) => (got.push(['item', key]), absorb()) },
+    finishItem() {}, scrollSpeed: () => s.diff.pipeSpeed, anims: { get: () => ({ frames: [1, 2, 3] }) },
+    spawnGapItem: (kind) => got.push(['gapItem', kind]), markKernel() {},
+    skin: { twins: {}, fartFrames: [], snowCap: null, files: {} }, textures: { exists: () => false },
+  });
+  for (let i = 0; i < pairs; i += 1) s.spawnPipePair();
+  return { s, got };
+}
+
+test('spawnPipePair in a trial: pipes only (no item, bean, box, coin, kernel or Advent piece), on every trial', () => {
+  for (const tr of ['high_low', 'fast_food', 'squeeze', 'rush_hour', 'tailgate', 'peristalsis', 'heavy_load']) {
+    const { got } = trialSpawner(tr, { pairs: 60 });
+    assert.deepEqual([...new Set(got.map((g) => g[0]))], ['pipe'], `${tr}: nothing but pipes`);
+    assert.equal(got.length, 120, `${tr}: sixty pairs`);
+  }
+});
+
+test('the ✓ flag: set as the trial\'s own pipes reach the goal, never before (its popup and sound come with Preview A)', () => {
+  const s = playScene({ trial: { id: 'squeeze', rev: 1, goal: 25, startPipes: 35, playerId: P, reached: false }, pipesPassed: 35 + 24, diff: levelDiff(3, T), applyScroll() {} });
+  s.onTrialPipe();
+  assert.equal(s.trial.reached, false, '24 of its own');
+  s.pipesPassed += 1;
+  s.onTrialPipe();
+  assert.equal(s.trial.reached, true, 'the 25th');
+  s.pipesPassed += 1;
+  s.onTrialPipe();
+  assert.equal(s.trial.reached, true, 'held');
+});

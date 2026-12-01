@@ -1,6 +1,7 @@
 import '../phaserReady.js'; // first: Phaser exists before this module runs (plan 35, 1.2)
 import { GAME_HEIGHT, FIELD, TUNING as T, LEVELS, LEVEL_COLORS, BACKGROUND, TEST_MODE, EDUCATION, LEADERBOARD } from '../config.js';
 import { ADVENT_ART } from '../advent.js';
+import { trialById, trialCourse, trialDiff, trialRunStart, trialsOpen, trialUnlocked } from '../trials.js';
 import {
   createRng,
   createCourse,
@@ -171,7 +172,7 @@ import { perfMark, perfSteps, perfRunStart } from '../ui/perfMeter.js';
 import { createFinishTexture } from '../ui/finish.js';
 import { createLightTexture } from '../ui/pipeShade.js';
 import { createLevelBar } from '../ui/levelBar.js';
-import { enrolResearch, submitResearchEvents, deleteResearch, createEduShareStore, shareEducation, renameEducation, unshareEducation, submitEducationGrades, fetchEducationBoard, createSubmitStore, createMergeStore, createRenameStore, createTournamentQueue, createRacePostQueue, createDailyStore, createDailyQueue, createAdventStore, createAdventQueue, clearAdventStores, submitAdventPiece, fetchAdventProgress, adventQualityToFill, fillAdventQuality, waitsForDailyRun, createRunQueue, submitRuns, waitsForRun, submitDailyScore, fetchDailyBoard, submitPlans, submitScore, submitTournament, checkNameAvailable, mergePlayers, fetchPlayerName, fetchBoardName, fetchRank, nameAction, createCareerStore, createStreakStore, fetchPlayDays, submitCounters, claimAchievements, fetchPlayerStats } from '../leaderboard.js';
+import { enrolResearch, submitResearchEvents, deleteResearch, createEduShareStore, shareEducation, renameEducation, unshareEducation, submitEducationGrades, fetchEducationBoard, createSubmitStore, createMergeStore, createRenameStore, createTournamentQueue, createRacePostQueue, createDailyStore, createDailyQueue, createTrialStore, createAdventStore, createAdventQueue, clearAdventStores, submitAdventPiece, fetchAdventProgress, adventQualityToFill, fillAdventQuality, waitsForDailyRun, createRunQueue, submitRuns, waitsForRun, submitDailyScore, fetchDailyBoard, submitPlans, submitScore, submitTournament, checkNameAvailable, mergePlayers, fetchPlayerName, fetchBoardName, fetchRank, nameAction, createCareerStore, createStreakStore, fetchPlayDays, submitCounters, claimAchievements, fetchPlayerStats } from '../leaderboard.js';
 import { createButton } from '../ui/button.js';
 import { createToggle } from '../ui/toggle.js';
 import { createCoinText } from '../ui/coinText.js';
@@ -326,6 +327,7 @@ export class Play extends Phaser.Scene {
     this.tournamentQueue = createTournamentQueue(); // finished tournaments (🏅) the board has not confirmed yet
     this.racePostQueue = createRacePostQueue(); // split-screen race scores (🏆, plan 39 2.5) the board has not confirmed yet
     this.dailyStore = createDailyStore(); // this device's Daily Dump (🌞) attempt: claimed at the start, final at the crash
+    this.trialStore = createTrialStore(); // this device's 💪 Trials (plan 33): best per trial and rev, ✓ per trial, each per player
     this.dailyQueue = createDailyQueue(); // daily scores the board has not confirmed yet
     this.adventQueue = createAdventQueue(); // December's Advent pieces the board has not stored yet (plan 17, 2.6)
     this.adventStores = new Map(); // season → this device's found-day store (adventStoreFor)
@@ -359,6 +361,12 @@ export class Play extends Phaser.Scene {
     this.runIsDaily = false;
     this.daily = null;
     this.dailyNext = null;
+    // A 💪 trial run (startTrial → start, plan 33): { id, rev, goal, startPipes, playerId, reached } while one runs and
+    // after it (Over, Retry), else null. runIsTrial latches per run; trialNext carries startTrial's id through the slide.
+    this.runIsTrial = false;
+    this.trial = null;
+    this.trialNext = null;
+    this.trialResult = null; // endRun's record of a counted trial run: { pipes, best, newBest, cleared, newCleared }
     this.renameStore = createRenameStore(); // a rename typed on this device, until a post carries it to the board
     this.boardNameTaken = false; // the last sync was refused because another player holds this username
     this.boardBestsFor = null; // the id whose board scores this page already pulled (pullBoardBests)
@@ -934,10 +942,10 @@ export class Play extends Phaser.Scene {
    * straight in, and a popup that cannot open never blocks the run. Play again's slide takes
    * againSlideMs (350 ms), every other start launchSlideMs (700 ms).
    */
-  launch({ hold = false, daily = false, solo = false, intro = true } = {}) {
+  launch({ hold = false, daily = false, trial = false, solo = false, intro = true } = {}) {
     if (this.launching || this.state !== 'ready') return;
-    // Play again (solo) and a Daily Dump are one-player runs whatever the 👥 toggle says.
-    if (!daily && !solo && this.versusOn && this.versusOffered()) {
+    // Play again (solo), a Daily Dump and a 💪 trial are one-player runs whatever the 👥 toggle says.
+    if (!daily && !trial && !solo && this.versusOn && this.versusOffered()) {
       // Two-player mode: where two halves fit, the Versus scene takes over (it stops this scene and
       // launches the halves); elsewhere the tournament window opens over this scene (plan 39, 1.6b).
       this.focus?.hide();
@@ -945,7 +953,7 @@ export class Play extends Phaser.Scene {
       else this.openVersusWindow();
       return;
     }
-    if (intro && !hold && !daily && !solo && this.educationOn && this.educationOffered()) {
+    if (intro && !hold && !daily && !trial && !solo && this.educationOn && this.educationOffered()) {
       if (isEduIntroPanelOpen() || this.openEduIntro()) return;
     }
     this.launching = true;
@@ -990,6 +998,23 @@ export class Play extends Phaser.Scene {
   }
 
   /**
+   * A 💪 trial (plan 33), from the Trials overlay's Play (Stage 2; the smoke drives it before) or Over's Retry
+   * (`again`: the quicker slide): the launch slide, then start() builds the trial's shared course on level 3
+   * (trialRunStart). The 👥 and 📚 switches are ignored. Refused in a match, mid-slide or off the ready screen, for an
+   * unknown or locked trial (tier 2 opens after any three ✓; test mode opens all seven), and before Trials open on
+   * the decorations' day (trialsOpen(dailyDay): the real UTC day, or test mode's Pretend date). False when no run starts.
+   */
+  startTrial({ id, again = false } = {}) {
+    if (this.match || this.launching || this.state !== 'ready') return false;
+    const trial = trialById(id);
+    if (!trial || !trialsOpen(dailyDay(this.registry))) return false;
+    if (!trialUnlocked(trial.id, this.trialStore?.cleared(this.save?.id ?? null) ?? {}, { test: this.isTestMode() })) return false;
+    this.trialNext = { id: trial.id };
+    this.launch({ trial: true, solo: again });
+    return this.launching;
+  }
+
+  /**
    * Over's Play again, read in create() (the registry's one-shot `playAgain`): a new one-player run; or,
    * for a Daily Dump that crossed no pipe ('daily', plan 47, call H), today's Daily Dump again while the
    * popup would offer it (a username, today not used: dailyPlayedToday), else the ready screen stays.
@@ -997,6 +1022,8 @@ export class Play extends Phaser.Scene {
    */
   startAgain(kind) {
     if (this.match) return false;
+    // A 💪 trial's Retry ('trial:<id>', plan 33): the same trial again, if startTrial allows it now.
+    if (typeof kind === 'string' && kind.startsWith('trial:')) return this.startTrial({ id: kind.slice('trial:'.length), again: true });
     if (kind === 'daily') {
       // A practice Daily (test mode; Over offers Play again on a December one, plan 17) starts again as the
       // popup's Practice does: no username or open day needed, since practice writes nothing.
@@ -1050,6 +1077,12 @@ export class Play extends Phaser.Scene {
     const daily = this.dailyNext;
     this.dailyNext = null;
     this.runIsDaily = Boolean(daily);
+    // A 💪 trial (startTrial, plan 33): its own shared course on level 3, its numbers pair by pair (this.diff), no 🚽.
+    const trial = !daily && this.trialNext ? trialById(this.trialNext.id) : null;
+    this.trialNext = null;
+    this.runIsTrial = Boolean(trial);
+    this.trial = null; // set below, once the run's start is known
+    this.trialResult = null;
     this.personalBest = false; // endRun decides
     this.dailyRunDay = daily?.day ?? null; // the day on the result panel (practice too)
     this.dailySync = null;
@@ -1059,18 +1092,21 @@ export class Play extends Phaser.Scene {
       this.toilet = false; // this run only: create() reads the toggle again for the next one
       this.course = createCourse(dailySeed(daily.day), this.tune, { shared: true });
     }
+    if (trial) {
+      this.toilet = false; // pure flying, this run only
+      this.course = trialCourse(trial, this.tune); // the same course every attempt: trialSeed(id, rev), the trial's gapY and pipeMove
+    }
     this.state = 'playing';
     this.bob.stop();
     this.scoreText.setVisible(true);
     this.toiletHud.setVisible(this.toilet);
     this.poop.body.setAllowGravity(true);
-    this.poop.body.setGravityY(T.gravity * this.diff.gravityMul);
     // A test run may start on a later level (testRunStart: the pairs before it passed, a par score);
     // a normal run is testRunStart(1): level 1, nothing passed, score 0.
     // A daily run starts at the day's level with a score of 0 (dailyRunStart) and never leaves it.
     this.runIsTest = this.isTestMode();
     // An education run (📚, plan 21): unlocked, the switch on, single player, never a Daily Dump.
-    this.runIsEducation = !daily && this.educationOn && this.educationOffered();
+    this.runIsEducation = !daily && !trial && this.educationOn && this.educationOffered();
     this.placeShopPill(this.runIsEducation); // in the education row, or centred (plan 26, A2)
     this.runQuiz = newTally();
     this.breakMissed = []; // a level break's cards missed and not yet answered right (plan 25): asked again, counted as missed
@@ -1086,7 +1122,7 @@ export class Play extends Phaser.Scene {
     const startLevel = this.runIsTest ? this.testSettings().startLevel : this.runIsEducation ? this.eduStartLevel() : 1;
     // An online race rewound to a level's start (plan 39, 2.3, D4): that level's first pair, its score kept.
     const resume = this.match ? this.raceResume : null;
-    const begin = daily ? dailyRunStart(daily.level, this.tune) : resume ? { ...testRunStart(resume.level, this.tune), score: resume.score } : testRunStart(startLevel, this.tune);
+    const begin = daily ? dailyRunStart(daily.level, this.tune) : trial ? trialRunStart(this.tune) : resume ? { ...testRunStart(resume.level, this.tune), score: resume.score } : testRunStart(startLevel, this.tune);
     this.runStartLevel = begin.level; // a full run (💯, 🤓) starts at level 1 and skips nothing (plan 25)
     this.runTopLevel = begin.level; // the highest level this run has been on: the shop's and Skip's prices (plan 26, A2)
     this.breakLevelPick = null; // a level chosen at a break (plan 26, A2), applied when the break ends
@@ -1099,6 +1135,8 @@ export class Play extends Phaser.Scene {
     this.score = begin.score;
     this.scoreText.setText(String(this.score));
     this.beanSpawned = begin.beanSpawned;
+    // A trial's frame: the pairs before it are level 3's, not this run's (zero-run rule); a test run keeps no player.
+    this.trial = trial ? { id: trial.id, rev: trial.rev, goal: trial.goal, startPipes: begin.pipes, playerId: this.runIsTest ? null : this.trialPlayerId(), reached: false } : null;
     this.refreshTestBadge();
     this.collected = { fiber: 0, probiotic: 0, postbiotic: 0, bacteria: 0, bean: 0, mystery: 0, coin: 0 };
     this.advent = this.rollAdvent(daily, begin.pipes); // December: this Daily run's Advent piece, or null (plan 17, 2.6)
@@ -1120,7 +1158,7 @@ export class Play extends Phaser.Scene {
     this.runBoxesBought = 0; // 🎰 boxes bought in the shop this run
     this.runBadges = [];
     this.runNotCounted = false; // set by endRun: the run crossed no pipe (plan 47), Over says so
-    this.mysteryPair = this.course.mysteryPair(); // the pair the guaranteed first box (early level 3) rides after
+    this.mysteryPair = trial ? null : this.course.mysteryPair(); // the pair the guaranteed first box (early level 3) rides after; none in a trial
     // The purse: every run starts empty (coins last across the levels of one run only).
     this.effects.spendCoins(this.effects.coins());
     // A rewound online race (2.3): the purse, the beans and a probiotic as that level's start had them.
@@ -1131,7 +1169,7 @@ export class Play extends Phaser.Scene {
       this.setCharged(this.effects.powerReady());
     }
     this.refreshCoinHud();
-    if (daily) this.kernel = null; // no kernels, coins or shop in a Daily Dump
+    if (daily || trial) this.kernel = null; // no kernels, coins or shop in a Daily Dump or a trial
     else this.armKernel();
     this.superQHold = false; // a challenge question's offer or card is up (plan 34): the run is held under it
     this.superQMissed = []; // challenge cards missed this run: they cost corn only, so they never block 🤓 (eduCaughtUp)
@@ -1148,7 +1186,8 @@ export class Play extends Phaser.Scene {
     this.levelBreak = false;
     this.barDoneLevel = null; // no crossed level held on the bar (plan 46)
     this.applyLevel();
-    this.levelBar.setVisible(!daily);
+    this.poop.body.setGravityY(T.gravity * this.diff.gravityMul); // after applyLevel: a trial's gravity (Heavy Load) is in the diff
+    this.levelBar.setVisible(!daily && !trial);
     this.refreshLevelBar();
     this.dailyHud.setText(daily ? `${this.dailyGlyph()} ${levelLabel(this.locale, this.level)}` : '').setVisible(Boolean(daily));
     this.bgFade?.stop();
@@ -1186,6 +1225,7 @@ export class Play extends Phaser.Scene {
    */
   runSummaryMode(daily = null) {
     if (this.runIsTest || this.runIsEducation) return null;
+    if (this.runIsTrial) return null; // a trial keeps its own summary from plan 33, 4.2 (the run row the server asks for first)
     if (!this.match) return daily ? 'daily' : 'single';
     return this.match.hostKey ? null : 'race'; // a match naming no host is split screen's (matchHostKey)
   }
@@ -3588,7 +3628,7 @@ export class Play extends Phaser.Scene {
    * Returns the draw applied, or null when it was refused.
    */
   grantTest(draw) {
-    if (!this.runIsTest || !this.isTestMode()) return null;
+    if (!this.runIsTest || !this.isTestMode() || this.runIsTrial) return null; // a trial is pure flying, practice too (plan 33)
     if (this.state !== 'playing' && this.state !== 'paused') return null;
     const pairsLeft = this.finishSpawned || this.runIsDaily ? 0 : skipPairs(this.pipesPassed, this.level, this.tune);
     const resolved = this.dailyDraw(resolveMystery(draw, { beans: this.effects.beans(), pairsLeft }, T));
@@ -4245,7 +4285,7 @@ export class Play extends Phaser.Scene {
     const before = new Set(this.worldObjects());
     let last = edge;
     for (const x of xs) {
-      if (!this.runIsDaily && this.pipesSpawned >= levelEnd(this.level, this.tune)) break; // a Daily Dump never ends its level
+      if (!this.runIsDaily && !this.runIsTrial && this.pipesSpawned >= levelEnd(this.level, this.tune)) break; // a Daily Dump or a trial never ends its level
       this.spawnPipePair(edge - x);
       last = x;
     }
@@ -4373,14 +4413,17 @@ export class Play extends Phaser.Scene {
     // like the other pickups (mysteryRolls), held still on level 3 and bobbing from level 4 (mysteryMoves).
     const scripted = tutorialSpawn(this.level, this.pipesSpawned, T);
     const boxHere = this.pipesSpawned === this.mysteryPair;
-    const kind =
-      scripted === undefined
+    // A 💪 trial is pure flying (plan 33): no item or bean is rolled (a shared course's other draws never move).
+    const pickups = !this.runIsTrial;
+    const kind = !pickups
+      ? null
+      : scripted === undefined
         ? this.course.item(n, { score: this.score, hazards: hazardsAllowed(n, this.tune), mystery: mysteryRolls(n, this.mysteryPair) })
         : scripted === 'bean'
           ? null
           : scripted;
     // The first box owns this pair's open spot: no bean (or rolled fiber) takes it.
-    const beanRolled = !boxHere && (scripted === undefined ? this.course.bean(n, { score: this.score, spawnedThisRun: this.beanSpawned, holding: this.effects.holdingBean() }) : scripted === 'bean');
+    const beanRolled = pickups && !boxHere && (scripted === undefined ? this.course.bean(n, { score: this.score, spawnedThisRun: this.beanSpawned, holding: this.effects.holdingBean() }) : scripted === 'bean');
     const beanHere = beanRolled && !superHere; // the challenge bubble owns its slot (plan 34); the roll is still made
     // From pipeMove.fromLevel some pairs bob their gap: the top pipe carries the motion and its mate
     // follows in update() (the 1280 px texture covers any gap position, so only y changes). Rolled
@@ -4424,7 +4467,7 @@ export class Play extends Phaser.Scene {
     // An extra coin from level 2 (course.coin) only fills a band slot nothing else took, so it never
     // costs a fiber, a box, a bean or the guaranteed kernel its place.
     const slotTaken = boxHere || beanHere || band || kernelBand || kernelPast || superHere;
-    if (!slotTaken && scripted === undefined && this.level >= 2 && !this.runIsDaily && this.course.coin(n)) this.spawnBandItem('coin', still ? stillY() : null, shift);
+    if (!slotTaken && scripted === undefined && this.level >= 2 && !this.runIsDaily && !this.runIsTrial && this.course.coin(n)) this.spawnBandItem('coin', still ? stillY() : null, shift);
     // December's Advent piece (plan 17, 2.6; finding 5): once a Daily run, only in a band slot nothing else took
     // (a Daily rolls no extra coin), from its pair on, once its texture has landed. No pair spawns in a fart's
     // held stretch (spawnHeldByFart), so it never shows there.
@@ -4602,10 +4645,26 @@ export class Play extends Phaser.Scene {
     }
   }
 
-  /** The current level's numbers (levelDiff: speed, gap, spacing, multipliers of 1); pushes the speed onto everything scrolling. */
+  /**
+   * The run's numbers (this.diff), pushed onto everything scrolling: the current level's (levelDiff), or in a 💪 trial
+   * the trial's at the next pair to spawn with the pipes passed so far (trialDiff, plan 33).
+   */
   applyLevel() {
-    this.diff = levelDiff(this.level, T);
+    const trial = this.trial ? trialById(this.trial.id) : null;
+    this.diff = trial ? trialDiff(trial, Math.max(1, this.pipesSpawned - this.trial.startPipes + 1), this.pipesPassed - this.trial.startPipes) : levelDiff(this.level, T);
     this.applyScroll();
+  }
+
+  /** A trial's pipe passed (plan 33): the ✓ flag at the goal (recorded with the run's best at endRun; its popup comes with Preview A). */
+  onTrialPipe() {
+    const t = this.trial;
+    if (t && !t.reached && this.pipesPassed - t.startPipes >= t.goal) t.reached = true;
+  }
+
+  /** The player a non-test trial run keeps (plan 33): the save's id, made now for a device with no username (ensureId); a saved name keeps it. */
+  trialPlayerId() {
+    if (!this.save?.id) this.save = ensureId(this.save ?? {});
+    return this.save.id;
   }
 
   /**
@@ -5368,7 +5427,7 @@ export class Play extends Phaser.Scene {
 
   /** Coins picked up or paid by a box: into the purse, counted for the run (collected.coin counts coins), the HUD and the coin sound. */
   takeCoins(n) {
-    if (this.runIsDaily) return; // no coins in a Daily Dump (nothing should pay any: this is the backstop)
+    if (this.runIsDaily || this.runIsTrial) return; // no coins in a Daily Dump or a trial (nothing should pay any: this is the backstop)
     this.effects.addCoins(n);
     this.collected.coin += n;
     this.refreshCoinHud();
@@ -6047,7 +6106,7 @@ export class Play extends Phaser.Scene {
    * (the right edge on a phone).
    */
   skipToFinish() {
-    if (this.runIsDaily) return; // endless: no line to skip to (resolveMystery already turned the draw into fiber)
+    if (this.runIsDaily || this.runIsTrial) return; // endless: no line to skip to (resolveMystery already turned the draw into fiber)
     const pairs = skipPairs(this.pipesPassed, this.level, this.tune);
     const mult = this.effects.multiplier();
     const end = levelEnd(this.level, this.tune);
@@ -6128,7 +6187,7 @@ export class Play extends Phaser.Scene {
     this.queueRunSummary(); // plan 30: the run's summary, sent with the next sync
     // A run that crossed no pipe is not counted (plan 47, call A; a Daily Dump's, no pair flown that
     // day): its summary goes all the same (call E), and the sync runs for what was already queued.
-    this.runNotCounted = !countsAsRun({ pipes: this.runIsDaily && this.daily ? this.pipesPassed - this.daily.startPipes : this.pipesPassed });
+    this.runNotCounted = !countsAsRun({ pipes: this.runPipes() });
     // A Daily Dump records only itself: the attempt is final and its score queued for the 🌞 board,
     // never the 🏆 top list or best (an endless score above maxScore would stop every 🏆 post).
     if (this.runIsDaily) {
@@ -6150,6 +6209,13 @@ export class Play extends Phaser.Scene {
       this.dailySync = this.syncLeaderboard();
       return;
     }
+    // A 💪 trial (plan 33) records only itself: its best and ✓ in the trial store, never the 🏆 top list, best, career
+    // or a streak (its career counters and post come in plan 33, 4.1 and 4.2). One with no pipe of its own is nothing.
+    if (this.runIsTrial) {
+      this.trialResult = this.runNotCounted ? null : this.recordTrial();
+      this.syncLeaderboard();
+      return;
+    }
     // No best, top-list entry or career for a run with no pipe crossed (points picked up before the
     // first pipe included).
     if (this.runNotCounted) {
@@ -6165,6 +6231,22 @@ export class Play extends Phaser.Scene {
     this.save = saveLocal(recordScore(this.save, this.score, { toilet: this.toilet, level: this.level }));
     this.recordCareer('single');
     this.syncLeaderboard(); // fire and forget; never awaited inside the update loop
+  }
+
+  /**
+   * The pipes this run flew itself: a Daily Dump's or a 💪 trial's from its start (both begin with a level's pairs
+   * counted), every other run's all of them. countsAsRun reads it (plan 47's zero-run rule), and so do the career and Over.
+   */
+  runPipes() {
+    if (this.runIsDaily && this.daily) return this.pipesPassed - this.daily.startPipes;
+    if (this.runIsTrial && this.trial) return this.pipesPassed - this.trial.startPipes;
+    return this.pipesPassed;
+  }
+
+  /** A counted trial run into the trial store (plan 33): its best on this rev kept larger, its ✓ at the goal. Returns the store's answer. */
+  recordTrial() {
+    const t = this.trial;
+    return this.trialStore.record(t.playerId, { id: t.id, rev: t.rev, pipes: this.runPipes(), goal: t.goal, day: utcDayKey() });
   }
 
   /**
@@ -6242,7 +6324,7 @@ export class Play extends Phaser.Scene {
     // grace takes its claim; every other run, the real day.
     const day = mode === 'daily' && isDayKey(this.dailyRunDay) ? this.dailyRunDay : utcDayKey();
     // Pipes passed: fart and skipped pairs included (as for levels); a Daily Dump counts only the pairs flown that day.
-    const pipes = mode === 'daily' && this.daily ? Math.max(0, this.pipesPassed - this.daily.startPipes) : this.pipesPassed;
+    const pipes = (mode === 'daily' && this.daily) || (mode === 'trial' && this.trial) ? Math.max(0, this.runPipes()) : this.pipesPassed;
     // Not a run (plan 47, call A): no counter, no run time (🧱 / 🏃), no streak day, no badge.
     if (!countsAsRun({ pipes })) {
       this.runBadges = [];
@@ -6766,8 +6848,8 @@ export class Play extends Phaser.Scene {
       this.physics.pause();
       // replay (plan 17, 2.3): a December Daily, open again; best / newBest: the day's best after this run (none for practice).
       const daily = this.runIsDaily ? { day: this.dailyRunDay ?? null, level: this.level, playerId: this.save?.id ?? null, practice: this.runIsTest, sync: this.dailySync ?? null, replay: this.dailyReplay(this.dailyRunDay), best: this.dailyResult?.best ?? null, newBest: Boolean(this.dailyResult?.newBest), advent: this.dailyResult?.advent ?? null } : null;
-      const pipes = this.runIsDaily && this.daily ? this.pipesPassed - this.daily.startPipes : this.pipesPassed;
-      const personalBest = Boolean(this.personalBest && !this.runIsTest && !this.runIsDaily);
+      const pipes = this.runPipes();
+      const personalBest = Boolean(this.personalBest && !this.runIsTest && !this.runIsDaily && !this.runIsTrial);
       const badges = this.runIsTest ? [] : [...(this.runBadges ?? [])];
       const education = this.runIsEducation ? { ...this.runQuiz } : null; // the 📚 tally (plan 21)
       // Kept: the bonus quiz draws the panel again with the run's new numbers (refreshOverEducation).
@@ -7154,7 +7236,7 @@ export class Play extends Phaser.Scene {
         this.distanceSinceSpawn += this.scrollSpeed() * dt;
         if (this.distanceSinceSpawn >= spacing) {
           this.distanceSinceSpawn -= spacing;
-          if (!this.runIsDaily && this.pipesSpawned === levelEnd(this.level, this.tune) && !this.finishSpawned) {
+          if (!this.runIsDaily && !this.runIsTrial && this.pipesSpawned === levelEnd(this.level, this.tune) && !this.finishSpawned) {
             this.spawnFinishLine();
           } else if (this.finishSpawned) {
             this.distanceSinceSpawn = 0; // nothing follows the line until the break ends, fart or not
@@ -7234,6 +7316,7 @@ export class Play extends Phaser.Scene {
         const mult = this.effects.multiplier(); // read before the countdown: the last postbiotic pipe still counts double
         this.score += pipePoints(T, mult);
         this.pipesPassed += 1;
+        if (this.runIsTrial) this.onTrialPipe(); // a trial's ✓ flag (plan 33)
         if (this.runStatsOn) this.statCall('pipe', this.effects.powerActive());
         this.levelBar.setProgress(levelProgress(this.pipesPassed, this.level, this.tune));
         this.scoreText.setText(String(this.score));

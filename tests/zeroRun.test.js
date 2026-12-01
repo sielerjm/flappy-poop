@@ -218,3 +218,37 @@ test('Play.startAgain (call H): Over\'s Play again after a Daily Dump that cross
   assert.equal(scene({ match: {} }).startAgain(true), false);
   assert.deepEqual(launched, [], 'never in a match');
 });
+
+// 💪 Trials (plan 33, 1.3): a trial starts with level 3's pairs counted, so every count of "a pipe crossed" takes the
+// trial's startPipes, as a Daily Dump's takes its own.
+test("a 💪 trial that crosses no pipe of its own is no run: no best, no ✓, only the sync; endRun, recordCareer and Over count from the trial's start", async () => {
+  const { createTrialStore } = await import('../src/leaderboard.js');
+  const trial = (flown) => {
+    const store = createTrialStore(fakeStorage());
+    const { scene, calls } = overScene({
+      runIsTrial: true, level: 3, pipesPassed: 35 + flown, score: flown, trialStore: store,
+      trial: { id: 'squeeze', rev: 1, goal: 25, startPipes: 35, playerId: P, reached: false },
+      syncLeaderboard: () => calls.push('sync'),
+    });
+    return { scene, calls, store };
+  };
+  const empty = trial(0);
+  empty.scene.endRun();
+  assert.equal(empty.scene.runNotCounted, true, 'level 3\'s 35 counted pairs are not this run\'s');
+  assert.deepEqual(empty.calls, ['summary', 'sync']);
+  assert.equal(empty.store.best(P, 'squeeze', 1), 0, 'no best');
+  assert.deepEqual(empty.store.cleared(P), {}, 'no ✓');
+  assert.equal(empty.scene.trialResult, null);
+  assert.deepEqual(empty.scene.careerStore.calls, [], 'no career');
+  empty.scene.recordCareer('trial');
+  assert.deepEqual(empty.scene.careerStore.calls, [], "recordCareer counts the trial's own pipes: none");
+  const one = trial(1);
+  one.scene.endRun();
+  assert.equal(one.scene.runNotCounted, false);
+  assert.equal(one.store.best(P, 'squeeze', 1), 1, 'one pipe of its own is a run');
+  // Over's pipes: the trial's own, and its notCounted flag.
+  const launched = [];
+  Object.assign(empty.scene, { time: { delayedCall: (_ms, fn) => fn() }, physics: { pause() {} }, scene: { launch: (key, data) => launched.push([key, data]) }, runFalls: 0, runCloseCalls: 0 });
+  empty.scene.showOver();
+  assert.deepEqual([launched[0][0], launched[0][1].pipes, launched[0][1].notCounted, launched[0][1].personalBest], ['Over', 0, true, false]);
+});

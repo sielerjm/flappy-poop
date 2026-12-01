@@ -797,6 +797,7 @@ export const LEADERBOARD = {
   santaDotKey: 'flappyPoop.santaDot', // true once the picker has been opened: the red dot on the 🎅 is gone for good (1b.2e)
   dailyKey: 'flappyPoop.daily', // localStorage key for this device's Daily Dump (🌞) attempt: claimed at the start, rewritten as the score grows
   dailyQueueKey: 'flappyPoop.dailyQueue', // localStorage key for Daily Dump scores the board has not confirmed yet (submit_daily_score)
+  trialKey: 'flappyPoop.trial', // localStorage key for this device's 💪 Trials (plan 33): { players: { <id>: { best: { '<trial>:<rev>': pipes }, cleared: { <trial>: day } } } }, keyed by player so another player here starts clean
   dailyQueueMax: 3, // daily scores kept for a later post (one per player and day); the oldest goes first when full
   adventKey: 'flappyPoop.advent', // localStorage key prefix for this device's Advent pieces (plan 17, 2.6): '<prefix>.<season>' holds { found: { piece: day }, miss: { day, n } }; the book is the device's own record
   adventQueueKey: 'flappyPoop.adventQueue', // localStorage key for Advent pieces the board has not stored yet (submit_advent_piece), one per player, season and piece
