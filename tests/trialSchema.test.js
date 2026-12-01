@@ -637,3 +637,23 @@ test('anon may call submit_trial_score, trial_board and trial_bests, and nothing
     assert.equal(await can('authenticated', sig), false, sig);
   }
 });
+
+// --- 3.6: the board's index ---------------------------------------------------------------------------------
+
+test("the board's rows come off the board index in its own order (trial and rev, most pipes, the earlier post: no sort), and a name lookup uses the name index", async () => {
+  const db = await dbOn();
+  await db.exec(`insert into public.trial_scores (player_id, trial, rev, name, pipes, posted_at)
+                 select left(md5(c.id || ':' || g), 22), c.id, c.rev, 'N' || g, (g * 7919) % 500, now() - make_interval(secs => g)
+                 from public.trial_catalog() c, generate_series(1, 300) g`);
+  await db.exec('analyze public.trial_scores');
+  await db.exec('set enable_seqscan = off; set enable_bitmapscan = off');
+  const explain = async (sql) => (await db.query(`explain ${sql}`)).rows.map((r) => r['QUERY PLAN']).join('\n');
+  // trial_rows' read of one board, in trial_board's ranking order.
+  const board = await explain("select x.player_id, x.pipes, x.posted_at from public.trial_scores x where x.trial = 'squeeze' and x.rev = 1 order by x.pipes desc, x.posted_at asc");
+  assert.match(board, /Index (Only )?Scan using trial_scores_board on trial_scores/, board);
+  assert.doesNotMatch(board, /Sort/, 'the index gives the order');
+  const named = await explain("select x.player_id from public.trial_scores x where public.name_key(x.name) = public.name_key('N7')");
+  assert.match(named, /trial_scores_name_key/, named);
+  await db.exec('reset enable_seqscan; reset enable_bitmapscan');
+  assert.equal((await tboardDefault(db, null)).length, 10, 'the board still answers over 2,100 rows');
+});
