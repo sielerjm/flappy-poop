@@ -24,6 +24,12 @@ const ALLOWED_EXPORTS = {
   RUN_DATA_KEYS: "test guard: tests/runStats.test.js keeps it equal to run_data_keys() in db/schema.sql",
   // Online race (plan 39, 1.3 and 1.4): src/online.js's pure parts and src/onlineNet.js land before their callers; drop each entry when its caller lands.
   adventSpawnPair: "test reference: adventSpawnRoll's pair alone; tests/adventPieces.test.js reads Michael's odds through it (Play keeps the whole roll since plan 17, 1c.Q2)",
+  // 💪 Trials (plan 33): src/trials.js lands before its callers; drop each entry when its caller lands.
+  gapFloor: "test guard: tests/trials.test.js's walk keeps every trial gap TUNING.trials.slackPx above this closed form (never a runtime clamp, so a mistuned gap fails loudly)",
+  trialCourse: 'plan 33, 1.3: Play.start() builds a trial run on it',
+  trialDiff: 'plan 33, 1.3: Play sets this.diff from it pair by pair',
+  trialsOpen: "plan 33, Stage 2 (2.3a): the home screen's 💪 date gate",
+  trialUnlocked: 'plan 33, Stage 2 (2.3b): the Trials overlay\'s locks',
 };
 
 /** UI string keys no source names literally: prefix → why (they are built at run time). */
@@ -38,7 +44,9 @@ const ALLOWED_KEYS = {};
 const CONFIG_ROOTS = ['TUNING', 'FIELD', 'LEADERBOARD', 'TEST_MODE', 'EDUCATION', 'SHARE', 'BACKGROUND'];
 
 /** Config leaves nothing reads, kept on purpose: dotted path → why. */
-const ALLOWED_KNOBS = {};
+const ALLOWED_KNOBS = {
+  'TUNING.trials.slackPx': "test guard (plan 33): tests/trials.test.js's walk keeps every trial gap this far above gapFloor",
+};
 
 // --- scanners (pure; the self-tests at the bottom prove each can fail) ---
 

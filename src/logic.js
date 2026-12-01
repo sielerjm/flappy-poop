@@ -1265,8 +1265,10 @@ const COURSE_SALT = { mystery: 1, gap: 2, item: 3, bean: 4, move: 5, itemY: 6, s
  * the same course whatever they do: the pair number stands in for the score in
  * the item and bean gates, and beans spawn into a full bag (a held bean lets the
  * next one float past, collectBean).
+ * A 💪 trial (plan 33) passes `gapY` and `pipeMove` hooks: they place each gap and move each pair by the trial's
+ * rules, drawing from that pair's own gap and move streams, so every other draw is untouched.
  */
-export function createCourse(seed, t, { shared = false } = {}) {
+export function createCourse(seed, t, { shared = false, gapY: gapYHook = null, pipeMove: pipeMoveHook = null } = {}) {
   // Single player reads course.rng on every draw, so a test can swap the stream to force a roll.
   const at = shared ? (n, salt) => createRng(mixSeed(seed, n, salt)) : () => course.rng;
   const course = {
@@ -1279,7 +1281,7 @@ export function createCourse(seed, t, { shared = false } = {}) {
       return scriptedMysteryPair(at(0, COURSE_SALT.mystery), t);
     },
     gapY(n, cfg) {
-      return pipeGapY(at(n, COURSE_SALT.gap), cfg);
+      return gapYHook ? gapYHook(n, cfg, at(n, COURSE_SALT.gap)) : pipeGapY(at(n, COURSE_SALT.gap), cfg);
     },
     item(n, { score = 0, hazards = true, mystery = false } = {}) {
       return rollItem(at(n, COURSE_SALT.item), shared ? n : score, t, { hazards, mystery });
@@ -1288,6 +1290,7 @@ export function createCourse(seed, t, { shared = false } = {}) {
       return rollBean(at(n, COURSE_SALT.bean), shared ? n : score, t, { spawnedThisRun, holding: shared ? false : holding });
     },
     pipeMove(n, level, baseY, bounds, { centred = false } = {}) {
+      if (pipeMoveHook) return pipeMoveHook(n, level, baseY, bounds, { centred }, at(n, COURSE_SALT.move));
       return rollPipeMove(at(n, COURSE_SALT.move), level, baseY, bounds, t, { centred });
     },
     /** 0–2π start phase of a bob; `slot` is 'band' (fiber / box), 'bean' or 'gap' (probiotic / bacteria). */

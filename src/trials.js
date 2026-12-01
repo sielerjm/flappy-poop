@@ -1,0 +1,170 @@
+// 💪 Trials (plan 33): seven hand-built, endless, escalating courses, the same for every player and every attempt,
+// pure flying, scored by pipes passed. The numbers live in TUNING.trials (src/config.js); this module holds the rules
+// over them, pure and Node-safe. A trial's rules are functions of the pair number k (1-based in the run: gap, spacing
+// to the next pair, the gap's centre, a moving pair's swing) or of the pipes passed p (scroll speed), plus gravity and
+// flap multipliers. Play reads them through this.diff (trialDiff) and the course's hooks (trialCourse).
+//
+// Every pair is flyable by the closed forms below, never by a search: gapFloor (the smallest gap a perfect flap arc
+// clears at a speed) and reachableDy (how far the poop's centre can move in open air). A random gap is drawn inside a
+// band no wider than what the reach between its neighbours allows (minus TUNING.trials.marginPx and any swing), so a
+// trial that bunches its pairs or speeds up varies its gaps less. tests/trials.test.js walks 500 pairs of each.
+// Code says `trial`, never the word plan 34's ❓ Challenge question owns.
+import { TUNING } from './config.js';
+import { createCourse, fnv1a32, gapBounds, isDayKey, levelGap, levelSpeed, pipeMoveAmplitude, pipeSpacing, testRunStart } from './logic.js';
+
+/**
+ * A ramp's value at step index `i` (0-based): `from`, moved `step` once every `every` steps, held at `to` once it gets
+ * there. A plain number is a constant.
+ */
+export function rampAt(r, i) {
+  if (typeof r === 'number') return r;
+  const { from, step = 0, every = 1, to = null } = r;
+  const v = from + step * Math.floor(Math.max(0, i) / Math.max(1, every));
+  if (to == null) return v;
+  return step < 0 ? Math.max(to, v) : Math.min(to, v);
+}
+
+/**
+ * The smallest gap (px) the poop can cross at `speed` px/s under `gravity` px/s² and a `flap` px/s tap: its diameter
+ * plus the least its centre must travel over one column crossing (pipeWidth + its diameter): a flap's arc (v²/2g) if a
+ * flap falls inside the crossing, or a flapless crossing entered at the right upward speed (g·T²/8), whichever is less.
+ * A perfect player's floor; the walk keeps TUNING.trials.slackPx above it.
+ */
+export function gapFloor(speed, gravity, flap, t = TUNING) {
+  const cross = (t.pipeWidth + 2 * t.poopRadius) / speed;
+  const v = Math.abs(flap);
+  return 2 * t.poopRadius + Math.min((gravity * cross * cross) / 8, (v * v) / (2 * gravity));
+}
+
+/**
+ * How far (px) the poop's centre can move in `dt` s of open air, either way: up at most |flap| px/s (a flap every
+ * frame holds that speed), down at least a fall from rest (gravity·dt²/2). The smaller of the two, so a change of that
+ * size is in reach whichever way it goes.
+ */
+export function reachableDy(dt, gravity, flap) {
+  const s = Math.max(0, dt);
+  return Math.min(Math.abs(flap) * s, (gravity * s * s) / 2);
+}
+
+/**
+ * The most two neighbouring gap centres may differ (px) and stay in reach: the reach over the open air between the
+ * columns (spacing − pipeWidth − the poop's diameter, at `speed`), plus the room the poop has inside each gap (it may
+ * leave one at its top and enter the next at its bottom).
+ */
+export function stepReach({ spacing, speed, gravityMul = 1, flapMul = 1, gapA, gapB }, t = TUNING) {
+  const air = Math.max(0, spacing - t.pipeWidth - 2 * t.poopRadius) / speed;
+  return reachableDy(air, t.gravity * gravityMul, t.flapVelocity * flapMul) + (gapA / 2 - t.poopRadius) + (gapB / 2 - t.poopRadius);
+}
+
+/** One trial from its TUNING.trials.list entry: { id, n, tier, rev, goal, gravityMul, flapMul, speed(p), gap(k), spacing(k), gapY(k, bounds, rng), move(k, baseY, bounds, rng) }. */
+function makeTrial(e, t) {
+  const lv = t.trials.level;
+  const cruise = levelSpeed(lv, t);
+  const baseGap = levelGap(lv, t);
+  const baseSpacing = pipeSpacing(lv, t);
+  const gravityMul = e.gravityMul ?? 1;
+  const flapMul = e.flapMul ?? 1;
+  const moves = Boolean(e.swingAmp);
+  /** px/s with `p` pipes passed in the run (0 before the first). */
+  const speed = (p) => (e.speed ? rampAt(e.speed, p) : cruise);
+  /** px gap of pair k. */
+  const gap = (k) => Math.round(e.gap ? rampAt(e.gap, k - 1) : baseGap);
+  /** px from pair k to pair k + 1; with pairS, never closer than pairS seconds at the speed the poop flies it (speed(k)). */
+  const spacing = (k) => {
+    const px = e.spacing ? rampAt(e.spacing, k - 1) : baseSpacing;
+    return e.pairS ? Math.max(px, Math.round(speed(k) * e.pairS)) : px;
+  };
+  const amp = (k) => (moves ? rampAt(e.swingAmp, k - 1) : 0);
+  const reach = (k) => stepReach({ spacing: spacing(k), speed: speed(k), gravityMul, flapMul, gapA: gap(k), gapB: gap(k + 1) }, t);
+  /** px pair k's centre may spread (in all, around the middle) and keep both of its changes in reach, swings included. */
+  const room = (k) => {
+    const m = t.trials.marginPx;
+    const next = reach(k) - m - amp(k) - amp(k + 1);
+    const prev = k > 1 ? reach(k - 1) - m - amp(k - 1) - amp(k) : Infinity;
+    return Math.max(0, Math.min(next, prev));
+  };
+  /** Pair k's gap centre inside `bounds` (gapBounds at its gap): the swing's side for High Road, Low Road, else the pair's own draw inside the band. */
+  const gapY = (k, bounds, rng) => {
+    const mid = (bounds.minY + bounds.maxY) / 2;
+    const span = Math.max(0, bounds.maxY - bounds.minY - 2 * amp(k));
+    if (e.swing) {
+      const s = Math.min(rampAt(e.swing, k - 1), span, room(k));
+      return mid + (k % 2 ? -s / 2 : s / 2); // odd pairs high, even pairs low
+    }
+    return mid + (rng() - 0.5) * Math.min(span, room(k));
+  };
+  /** Pair k's motion for gapBobY, or null (only Peristalsis moves, and then every pair). */
+  const move = (k, baseY, bounds, rng) => {
+    if (!moves) return null;
+    return { baseY, amp: pipeMoveAmplitude(baseY, bounds, amp(k)), periodMs: rampAt(e.swingMs, k - 1), phase: rng() * Math.PI * 2, holdMs: t.pipeMove.holdMs ?? 0 };
+  };
+  return { id: e.id, n: e.n, tier: e.tier, rev: e.rev, goal: e.goal ?? t.trials.goal, gravityMul, flapMul, speed, gap, spacing, gapY, move };
+}
+
+/** Every trial in TUNING.trials.list order, its rules built over `t`. */
+export function buildTrials(t = TUNING) {
+  return t.trials.list.map((e) => makeTrial(e, t));
+}
+
+/** The seven trials of push 1 (tiers 1 and 2), in order. */
+export const TRIALS = buildTrials(TUNING);
+
+/** The trial with this id, or null. */
+export function trialById(id) {
+  return TRIALS.find((tr) => tr.id === id) ?? null;
+}
+
+/** A trial's course seed: FNV-1a over its id and rev (like dailySeed), so a retune after launch (a rev bump) draws new gaps. */
+export function trialSeed(id, rev) {
+  return fnv1a32(`${id}:${rev}:trial`);
+}
+
+/**
+ * Where a trial run starts: level `trials.level`'s pairs counted (so the course reads like that level), a score of 0.
+ * The run never leaves the level (no finish line), like the Daily Dump (dailyRunStart). `t` is Play's level table.
+ */
+export function trialRunStart(t) {
+  return { ...testRunStart(t.trials.level, t), score: 0 };
+}
+
+/**
+ * The trial's course (createCourse, shared): every pair draws from its own streams, with the trial's gapY and pipeMove
+ * as hooks. Pair n of the run is the trial's pair n − trialRunStart(t).pipes.
+ */
+export function trialCourse(trial, t) {
+  const start = trialRunStart(t).pipes;
+  return createCourse(trialSeed(trial.id, trial.rev), t, {
+    shared: true,
+    gapY: (n, cfg, rng) => trial.gapY(n - start, gapBounds(cfg), rng),
+    pipeMove: (n, _level, baseY, bounds, _opts, rng) => trial.move(n - start, baseY, bounds, rng),
+  });
+}
+
+/** The run's numbers at pair k with p pipes passed, in levelDiff's shape (Play's this.diff). */
+export function trialDiff(trial, k, p) {
+  return { pipeSpeed: trial.speed(p), gapHeight: trial.gap(k), spacing: trial.spacing(k), gravityMul: trial.gravityMul, flapMul: trial.flapMul };
+}
+
+/** Are Trials open on `day` ('YYYY-MM-DD', UTC; the test-mode Pretend date when the caller passes it)? From TUNING.trials.from on. */
+export function trialsOpen(day, t = TUNING) {
+  return isDayKey(day) && day >= t.trials.from;
+}
+
+/** How many current trials carry a ✓ in `cleared` ({ id: day }; ids of trials not in push 1 never count). */
+export function clearedCount(cleared) {
+  if (!cleared || typeof cleared !== 'object') return 0;
+  return TRIALS.filter((tr) => Boolean(cleared[tr.id])).length;
+}
+
+/** The tiers open with these ✓ (TUNING.trials.tiers: tier 1 always, tier 2 after any three). */
+export function unlockedTiers(cleared, t = TUNING) {
+  const n = clearedCount(cleared);
+  return t.trials.tiers.filter((x) => x.needs <= n).map((x) => x.tier);
+}
+
+/** Can this trial be flown now? Its tier is open, or test mode opens every one (practice: nothing saved or posted). */
+export function trialUnlocked(id, cleared, { test = false } = {}, t = TUNING) {
+  const tr = trialById(id);
+  if (!tr) return false;
+  return test || unlockedTiers(cleared, t).includes(tr.tier);
+}

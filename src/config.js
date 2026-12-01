@@ -449,6 +449,32 @@ export const TUNING = {
     // where few players would reach the sure Advent gift at pair 9). db/schema.sql's daily_level has the same case.
     firstAdventLevel: 4,
   },
+  // 💪 Trials (plan 33): hand-built endless courses, the same for everyone and every attempt, pure flying (no
+  // items, farts, coins or shop), scored by pipes passed. The numbers live here; src/trials.js holds the rules over
+  // them. A ramp is { from, step, every, to }: the value starts at `from` and moves `step` once every `every`
+  // (pairs for gap, spacing, swing and motion; pipes passed for speed) until it reaches `to`, then holds. Unset, a
+  // trial flies level 3's own numbers (325 px/s, 340 px gaps, 412 px spacing). First guesses: tuned on the phone in
+  // Stage 5. Retuning after launch bumps that trial's `rev` (its board starts again); before the push it needs none.
+  trials: {
+    from: '2027-01-01', // UTC day Trials open (trialsOpen): the 💪 button shows from it; the server refuses earlier posts
+    level: 3, // a trial run sits on this level for good (trialRunStart: its pairs counted, a score of 0)
+    goal: 25, // pipes for a trial's ✓ (Cleared): it opens tiers and counts toward "Completed x/7"
+    tiers: [
+      { tier: 1, needs: 0 },
+      { tier: 2, needs: 3 }, // ✓ on any three trials opens tier 2 (push 2 adds tier 3 at 6)
+    ],
+    slackPx: 20, // px every gap keeps above gapFloor at its speed and physics (tests/trials.test.js walk)
+    marginPx: 100, // px every gap change (plus any swing) keeps under the reach between two pairs (stepReach)
+    list: [
+      { id: 'high_low', n: 1, tier: 1, rev: 1, swing: { from: 160, step: 40, every: 5 } }, // gaps alternate high and low; the swing (px, centre to centre) widens to the full lumen, capped by the reach
+      { id: 'fast_food', n: 2, tier: 1, rev: 1, speed: { from: 420 }, pairS: 1.1 }, // px/s from the first pipe (cruise 325); pairS: s between pairs at that speed, never under 412 px
+      { id: 'squeeze', n: 3, tier: 1, rev: 1, gap: { from: 340, step: -10, every: 5, to: 230 } }, // px gap, −10 every 5 pairs
+      { id: 'rush_hour', n: 4, tier: 1, rev: 1, speed: { from: 300, step: 15, every: 10, to: 520 }, pairS: 1.1 }, // px/s, +15 every 10 pipes
+      { id: 'tailgate', n: 5, tier: 2, rev: 1, spacing: { from: 412, step: -12, every: 5, to: 300 } }, // px between pairs, −12 every 5 pairs; the gaps vary less as they bunch (the reach)
+      { id: 'peristalsis', n: 6, tier: 2, rev: 1, swingAmp: { from: 40, step: 10, every: 10, to: 100 }, swingMs: { from: 6000, step: -200, every: 10, to: 4800 } }, // every pair moves: px each way and ms per sweep (pipeMove clearance and ≥ 4 s hold)
+      { id: 'heavy_load', n: 7, tier: 2, rev: 1, gravityMul: 1.3, flapMul: 1.15, gap: { from: 340, step: -5, every: 10, to: 230 } }, // a heavier poop; gaps shrink slowly to gapFloor at that physics + 20
+    ],
+  },
   // Education mode (📚, plan 21; src/education.js): quiz cards on a spaced-repetition scheduler (FSRS-6,
   // as in Anki: src/fsrs.js, plan 26), graded from the tap alone: wrong = again; right on a card's
   // first sight = good; right later = easy / good / hard by response time.
