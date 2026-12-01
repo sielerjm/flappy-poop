@@ -3642,15 +3642,11 @@ export async function run(url = DEFAULT_URL, { only = null, date = null } = {}) 
         const lobbyNames = await evaluate(`JSON.stringify([...document.querySelectorAll('[id^="tour-slot-"] .who')].map((w) => w.firstChild?.textContent).sort())`).then(JSON.parse);
         ok(again.join() === [guest, 'Linked', 'Smoke'].sort().join() && againSeeding && straight && !straightPanel && bracketAtJoin, `New tournament keeps the players (${again.join(', ')}) and seeds again; Continue after its semi goes straight to the Final's join screen; Bracket there shows the Final next`);
         ok(armed === (await tx('tournamentAbandonConfirm')) && stillOpen && toLobby && lobbyNames.join() === again.join(), `Abandon asks once ("${armed.slice(0, 30)}…"), then the lobby with the same players (${lobbyNames.join(', ')})`);
-        // Plan 39, 2.5 (item 42(c)): each race queued its linked racers' scores for 🏆 (Linked, Smoke), never the guest's.
-        const rposts = await evaluate(`JSON.stringify(${P1}.racePostQueue.load())`).then(JSON.parse);
-        ok(rposts.length > 0 && rposts.every((r) => (r.name === 'Linked' || r.name === 'Smoke') && /^[A-Za-z0-9_-]{22}$/.test(r.playerId) && r.score > 0 && r.level >= 1) && !rposts.some((r) => r.name === guest), `the races queued ${rposts.length} 🏆 posts, linked racers only (${[...new Set(rposts.map((r) => r.name))].join(', ')})`);
-        // 2.8: each post names its racer's half run, queued under that racer's id at the post's score and level
-        // (mode race, off the toilet, over the final line); the guest's runs went nowhere.
-        const rruns = await evaluate(`JSON.stringify(${P1}.runQueue.load().filter((q) => q.row.mode === 'race'))`).then(JSON.parse);
-        const backed = rposts.every((r) => rruns.some((q) => q.row.run_id === r.runId && q.playerId === r.playerId && q.row.score === r.score && q.row.level === r.level && q.row.toilet === false && q.row.won === true));
-        ok(backed && rruns.length === rposts.length, `each 🏆 post is backed by its half's race run, queued under its racer's id (${rruns.length} runs for ${rposts.length} posts)`);
-        await evaluate(`(localStorage.removeItem('flappyPoop.racePosts'), localStorage.removeItem('flappyPoop.tournaments'), localStorage.removeItem('flappyPoop.runQueue'), true)`);
+        // Plan 61: a race score counts on 🏅 only. The races queued no 🏆 post (plan 39's race-post queue is
+        // gone: its key is never written) and no race run (a match half keeps no summary).
+        const raceLeft = await evaluate(`JSON.stringify({ posts: localStorage.getItem('flappyPoop.racePosts'), runs: ${P1}.runQueue.load().filter((q) => q.row.mode === 'race').length, queue: 'racePostQueue' in ${P1} })`).then(JSON.parse);
+        ok(raceLeft.posts === null && raceLeft.runs === 0 && raceLeft.queue === false, `the races queued no 🏆 post and no race run (plan 61: races count on 🏅 only)`);
+        await evaluate(`(localStorage.removeItem('flappyPoop.tournaments'), localStorage.removeItem('flappyPoop.runQueue'), true)`);
         // Two players: − to 2 (the guest and Linked) → one Final; Continue → a podium without 🥉, and (2.5) the tournament queued for 🏅: Linked is linked.
         await click('tour-minus');
         await click('tour-start');
@@ -3659,7 +3655,7 @@ export async function run(url = DEFAULT_URL, { only = null, date = null } = {}) 
         await until(`document.getElementById('tour-saved')?.textContent === ${JSON.stringify(later)}`, 60);
         const twoPodium = await evaluate(`JSON.stringify({ lines: [...document.querySelectorAll('#tour-podium p')].map((p) => p.textContent), saved: document.getElementById('tour-saved')?.textContent, q: ${P1}.tournamentQueue.load().length, posted: __flappy.registry.get('tournament')?.posted })`).then(JSON.parse);
         ok(twoSeed.pairs === 1 && twoSeed.round === (await tx('tournamentFinal')) && twoSeed.byes === 0 && two.seen.title === (await tx('tournamentFinal')) && twoPodium.lines.length === 2 && twoPodium.lines[0].startsWith('🥇') && twoPodium.lines[1].startsWith('🥈') && twoPodium.saved === later && twoPodium.q === 1 && twoPodium.posted === 'queued', `2 players: one "${twoSeed.round}", a podium of ${twoPodium.lines.length} (${twoPodium.lines.join(' · ')}), queued for 🏅 once: "${twoPodium.saved}"`);
-        await evaluate(`(localStorage.removeItem('flappyPoop.racePosts'), localStorage.removeItem('flappyPoop.tournaments'), true)`);
+        await evaluate(`(localStorage.removeItem('flappyPoop.tournaments'), true)`);
         // An all-guest tournament: its Final queues nothing, and the podium says so.
         await evaluate(`Promise.all([import('./src/tournament.js'), import('./src/logic.js')]).then(([t, l]) => { const tour = t.createTournament([0, 1, 2].map((i) => ({ name: 'G' + i, playerId: null, guest: true })), l.createRng(3)); const semi = t.nextMatch(tour); t.recordResult(tour, semi.id, 0, { by: 'score', slots: [{ score: 5, deaths: 0, levelWins: 0, finalFirst: false }, { score: 1, deaths: 0, levelWins: 0, finalFirst: true }] }); __flappy.registry.set('tournament', { tour, matchId: 'final' }); __flappy.events.emit('tournament-race', { outcome: { winner: 0, by: 'score' }, slots: [{ score: 9, deaths: 0, levelWins: 1, finalFirst: true }, { score: 2, deaths: 1, levelWins: 0, finalFirst: false }] }); return true; })`);
         await sleep(200);
@@ -7869,9 +7865,12 @@ export async function run(url = DEFAULT_URL, { only = null, date = null } = {}) 
           }, 1);
         };
         ({ identifier: scriptId } = await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: `(${stand.toString()})(${JSON.stringify(room)});` }));
+        // Plan 61: an older client's queue of race scores for 🏆 (plan 39, 2.5) is dropped unsent on the next load.
+        await evaluate(`(localStorage.setItem('flappyPoop.racePosts', JSON.stringify([{ id: 'old1', playerId: 'a'.repeat(22), name: 'Old', score: 41, level: 7 }])), true)`);
         await cdp.send('Page.reload', { ignoreCache: false });
         await boot();
         ok(await evaluate(`globalThis.__reloadHooks?.patched === true`), 'reloaded: the stand-in transport sits under Play');
+        ok((await evaluate(`localStorage.getItem('flappyPoop.racePosts')`)) === null, 'the load dropped an older client\'s queued race posts unsent (plan 61)');
         await evaluate(`(globalThis.__rl = { room: ${JSON.stringify(room)} }, true)`);
         ok((await evaluate(guest(true))) === true, 'the guest is back on the link, still held at level 2\'s start');
         ok(await until(`__flappy.scene.isActive('OnlineRace') && ${OR}.rewound?.level === 2 && ${OR}.rewound.by === 'me'`, 9000), `the 🌐 window rejoined (${await evaluate(`JSON.stringify(__reloadHooks.calls)`)}) and handed the race back, rewound at level 2`);

@@ -86,12 +86,12 @@ test('queueRunSummary queues the row under the player id once; nothing when no s
   assert.deepEqual(off.runQueue.load(), []);
 });
 
-test('start() keeps a summary for single-player and Daily runs and a split-screen race\'s half (runSummaryMode, tests/raceRun.test.js), off the toilet in a race', () => {
+test('start() keeps a summary for single-player and Daily runs, never a race\'s half (runSummaryMode, tests/raceRun.test.js; plan 61)', () => {
   const body = PLAY.slice(PLAY.indexOf('  start() {'), PLAY.indexOf('  runSession() {'));
   assert.match(body, /const summary = this\.runSummaryMode\(daily\);\s+this\.runStatsOn = summary !== null;/);
   assert.match(body, /if \(this\.runStatsOn\) this\.statCall\('begin', \{/);
   assert.match(body, /mode: summary,/);
-  assert.match(body, /toilet: summary === 'race' \? false : this\.toilet,/);
+  assert.match(body, /toilet: this\.toilet,/);
   const endRun = PLAY.slice(PLAY.indexOf('  endRun({ report = true } = {}) {'), PLAY.indexOf('  endRun({ report = true } = {}) {') + 4000);
   const at = endRun.indexOf('this.queueRunSummary();');
   assert.ok(at > endRun.indexOf('if (this.runIsEducation) {') && at > endRun.indexOf('if (this.runIsTest) return;') && at < endRun.indexOf('if (this.runIsDaily) {'), 'queued after the match, test and education returns, before the Daily and single-player records');
