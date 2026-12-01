@@ -15,7 +15,7 @@ export const CHANGELOG = [
         '🏆 The 🏆 board is for singleplayer runs only again. Race scores, from a tournament on one screen or an online race, count on the 🏅 board alone: in a race a crash puts you back in, so a race score is not one run. Where a race score had become a player\'s 🏆 best, the board shows their best singleplayer run again.',
       ],
       'zh-Hans': [
-        '🏆 🏆 榜重新只记单人游戏的成绩。比赛的分数，无论是同屏锦标赛还是在线比赛，都只记到 🏅 榜上：比赛中撞到后还能继续，所以比赛分数不算一局的成绩。如果比赛分数曾成为某位玩家在 🏆 榜上的最高分，现在榜上重新显示他们单人游戏的最好成绩。',
+        '🏆 🏆榜重新只记单人游戏的成绩。比赛的分数，无论是同屏锦标赛还是在线比赛，都只记到🏅榜上：比赛中撞到后还能继续，所以比赛分数不算一局的成绩。如果比赛分数曾成为某位玩家在🏆榜上的最高分，现在榜上重新显示他们单人游戏的最好成绩。',
       ],
     },
   },
