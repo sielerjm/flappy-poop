@@ -356,7 +356,7 @@ test('a pointer counts in the half it landed on, in that half\'s coordinates, an
   assert.deepEqual([ds.downs, ds.ups, ds.press_mouse, solo.flaps.length], [1, 1, 1, 1]);
 });
 
-test('end to end, with the run switch on: a race post that raises a best is held with no run behind it, and lands once its run is stored first', async () => {
+test('end to end, with the run switch on: a race post with no run behind it is held, and once its race run is stored it raises nothing (plan 61)', async () => {
   const db = await freshDb();
   const api = installPostgrest(db);
   try {
@@ -389,7 +389,7 @@ test('end to end, with the run switch on: a race post that raises a best is held
     const stored = await db.query('select mode, score, level, toilet, held from public.run_log where player_id = $1', [F]);
     assert.deepEqual(stored.rows.map((r) => [r.mode, r.score, r.level, r.toilet, r.held]), [['race', 150, LAST, false, false]]);
     const board = await db.query('select name, score, level from public.scores where player_id = $1', [F]);
-    assert.deepEqual(board.rows.map((r) => [r.name, r.score, r.level]), [['Fern', 150, LAST]], 'the raise lands');
+    assert.deepEqual(board.rows.map((r) => [r.name, r.score, r.level]), [], 'a race score never reaches 🏆 (plan 61)');
     assert.equal((await db.query("select count(*)::int as n from public.run_log where player_id = $1", [host.save.id])).rows[0].n, 0, 'nothing under the host device\'s own id');
   } finally {
     api.restore();
