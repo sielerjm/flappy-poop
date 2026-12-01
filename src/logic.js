@@ -517,7 +517,9 @@ export function levelSpeed(level, t) {
 /**
  * A run's numbers for a level, the one object Play reads them from (this.diff; plan 33, 1.1): scroll speed,
  * gap, spacing to the next pair, and gravity and flap multipliers (1 on every level). A 💪 trial replaces it
- * pair by pair (src/trials.js), so nothing else in Play reads levelSpeed, levelGap or pipeSpacing.
+ * pair by pair (src/trials.js). Play reads speed, gap, gravity and flap from here; spacing it reads in pairSpacing():
+ * a trial's from its diff, every other run's pipeSpacing(level) live (since 1a67e8e: the smoke's versus-ghost writes a
+ * level without applyLevel), so this `spacing` is unread, kept for the shape trialDiff shares.
  */
 export function levelDiff(level, t) {
   return { pipeSpeed: levelSpeed(level, t), gapHeight: levelGap(level, t), spacing: pipeSpacing(level, t), gravityMul: 1, flapMul: 1 };
@@ -1902,7 +1904,9 @@ export function readyLayout(width, height, t, x0 = 0, { versus = false, educatio
   // The Advent button (plan 17, 2.15a; S14, Gate A sheet 5): the same round button in the top-left corner, on the ? row,
   // mirroring the ? (its halo inside the field), with "N/24" on its lower right. It replaced 2.6's chip under the 🎅.
   const advent = { id: 'advent', x: x0 + 16 + haloR, y: howto.y, width: boxH, height: boxH, round: true };
-  return { title, poop, toilet, howto, daily, profile, countdown, bowelidays, advent, ...switches };
+  // 💪 Trials (plan 33, 2.3a): the Advent button's slot from trialsOpen; Play shows one or the other, never both.
+  const trials = { ...advent, id: 'trials' };
+  return { title, poop, toilet, howto, daily, profile, countdown, bowelidays, advent, trials, ...switches };
 }
 
 function inBox(x, y, box) {
@@ -2055,14 +2059,15 @@ export function shareCardLayout(t) {
 
 /**
  * Which ready-screen box contains (x, y): 'toilet' | 'versus' | 'educationInfo' | 'education' |
- * 'howto' | 'daily' | 'advent' | 'profile' | null (null = start the run; Play starts it too on 'advent' while the
+ * 'howto' | 'daily' | 'trials' | 'advent' | 'profile' | null ('trials' shares the Advent button's box and comes first: Play
+ * reads it as 'advent' while the 💪 is hidden, before 1 Jan; null = start the run; Play starts it too on 'advent' while the
  * Advent button is hidden: off season with no piece owned). A switch not offered has no box, so it is never hit. The profile (user) button is always
  * there: it reads "Load user" until a name is set; either way it opens the save panel. The 📚
  * glyph's box (educationInfo) lies inside the 📚 switch's, so it is looked at first.
  */
 export function readyHit(x, y, layout) {
   if (!layout) return null;
-  for (const box of [layout.toilet, layout.versus, layout.educationInfo, layout.education, layout.howto, layout.daily, layout.advent, layout.profile]) {
+  for (const box of [layout.toilet, layout.versus, layout.educationInfo, layout.education, layout.howto, layout.daily, layout.trials, layout.advent, layout.profile]) {
     if (box && inBox(x, y, box)) return box.id;
   }
   return null;
@@ -2125,11 +2130,11 @@ export const VERSION_LINE_OVERLAYS = Object.freeze(['about', 'howto', 'settings'
  * result; this function is Phaser-free so the matrix can be tested in Node.
  *
  * @param {'ready'|'playing'|'paused'|'respawn'|'dead'} state ('respawn': a match half between a crash and its restart; pauses like 'playing', ignores taps)
- * @param {null|'settings'|'about'|'howto'|'changelog'|'language'|'feedback'|'leaderboard'|'daily'|'stats'|'advent'|'santapick'} overlay topmost overlay (pause is a state)
+ * @param {null|'settings'|'about'|'howto'|'changelog'|'language'|'feedback'|'leaderboard'|'daily'|'stats'|'advent'|'santapick'|'trials'} overlay topmost overlay (pause is a state)
  * @param {boolean} stackedSettings true when About sits on top of Settings
  * @param {boolean} stackedAbout true when HowTo or Changelog (What's new) sits on top of About
  * @param {boolean} stackedUnder true when Feedback, What's new or a profile sits on top of another overlay
- * @param {'pause'|'mute'|'settings'|'info'|'howto'|'changelog'|'lang'|'feedback'|'leaderboard'|'daily'|'stats'|'advent'|'santapick'|'shop'|'quiz'|'tap'|'esc'|'close'} input ('advent': the Advent book, ready screen or over the 🌞 popup; 'santapick': the 🎅 picker, over the 🌞 popup only; 'shop': the 💰 button in a level break; 'quiz': the 📚 pill in an education run's level break; 'daily': the 🌞, ready screen only; 'stats': a profile, from the save panel or a board name)
+ * @param {'pause'|'mute'|'settings'|'info'|'howto'|'changelog'|'lang'|'feedback'|'leaderboard'|'daily'|'stats'|'advent'|'santapick'|'trials'|'shop'|'quiz'|'tap'|'esc'|'close'} input ('trials': the 💪, ready screen only (plan 33); 'advent': the Advent book, ready screen or over the 🌞 popup; 'santapick': the 🎅 picker, over the 🌞 popup only; 'shop': the 💰 button in a level break; 'quiz': the 📚 pill in an education run's level break; 'daily': the 🌞, ready screen only; 'stats': a profile, from the save panel or a board name)
  * @param {boolean} resumeLocked true during pauseResumeLockoutMs after overlay close
  * @param {boolean} shop true while this half's level-break shop panel is open
  * @param {boolean} breaking true while this half is in its own level break (the only place the shop opens)
@@ -2213,6 +2218,8 @@ export function chromeIntent({
   if (input === 'daily') return state === 'ready' ? { do: 'openDaily', pause: false } : { do: 'ignore' };
   // The Advent book (plan 17, 2.15): from the home screen's Advent button (or the save panel), never mid-run.
   if (input === 'advent') return state === 'ready' ? { do: 'openAdvent', pause: false } : { do: 'ignore' };
+  // 💪 Trials (plan 33): from the home screen's 💪, ready screen only (its Play starts a run).
+  if (input === 'trials') return state === 'ready' ? { do: 'openTrials', pause: false } : { do: 'ignore' };
   if (input === 'changelog') return { do: 'openChangelog', pause: live };
   if (input === 'lang') return { do: 'openLanguage', pause: live };
   if (input === 'feedback') return { do: 'openFeedback', pause: live };

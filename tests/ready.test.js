@@ -275,3 +275,15 @@ test('the Bowelidays image box (plan 17, 1.14; D16 (b)) sits above the title and
   assert.ok(Math.abs(b.width - GAME_WIDTH * 0.6) < 1e-9 && b.x === GAME_WIDTH / 2, '60 % of the width, centred');
   assert.equal(readyHit(b.x, b.y, layout), null, 'drawn only');
 });
+
+test('💪 Trials (plan 33, 2.3a): the trials box is the Advent button\'s slot, and readyHit names it there first', () => {
+  for (const [W, x0] of [[720, 0], [1100, 190]]) {
+    const L = readyLayout(W, 1280, T, x0);
+    const { id, ...box } = L.trials;
+    const { id: aid, ...advent } = L.advent;
+    assert.equal(id, 'trials');
+    assert.equal(aid, 'advent');
+    assert.deepEqual(box, advent, 'the same round button in the top-left corner (Play shows one or the other)');
+    assert.equal(readyHit(L.trials.x, L.trials.y, L), 'trials', 'Play falls back to the Advent book while 💪 is hidden');
+  }
+});

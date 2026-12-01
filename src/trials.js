@@ -10,7 +10,7 @@
 // trial that bunches its pairs or speeds up varies its gaps less. tests/trials.test.js walks 500 pairs of each.
 // Code says `trial`, never the word plan 34's ❓ Challenge question owns.
 import { TUNING } from './config.js';
-import { createCourse, fnv1a32, gapBounds, isDayKey, levelGap, levelSpeed, pipeMoveAmplitude, pipeSpacing, testRunStart } from './logic.js';
+import { createCourse, fnv1a32, gapBounds, isDayKey, levelGap, levelSpeed, localHost, pipeMoveAmplitude, pipeSpacing, testRunStart } from './logic.js';
 
 /**
  * A ramp's value at step index `i` (0-based): `from`, moved `step` once every `every` steps, held at `to` once it gets
@@ -148,6 +148,21 @@ export function trialDiff(trial, k, p) {
 /** Are Trials open on `day` ('YYYY-MM-DD', UTC; the test-mode Pretend date when the caller passes it)? From TUNING.trials.from on. */
 export function trialsOpen(day, t = TUNING) {
   return isDayKey(day) && day >= t.trials.from;
+}
+
+/**
+ * The dev-host switch (plan 33, Q8): `?trials=open` opens Trials before the date, for a real (non-test) run in a tuning
+ * session, only where localHost(hostname) holds (this machine, the LAN address), where the board is off anyway
+ * (src/main.js applyDevBoard). Never on the public site, and not debugHandleAllowed's opt-in, which opens any host.
+ */
+export function trialsDevSwitch(search, hostname) {
+  let v = null;
+  try {
+    v = new URLSearchParams(search ?? '').get('trials');
+  } catch {
+    v = null;
+  }
+  return v === 'open' && localHost(hostname);
 }
 
 /** How many current trials carry a ✓ in `cleared` ({ id: day }; ids of trials not in push 1 never count). */

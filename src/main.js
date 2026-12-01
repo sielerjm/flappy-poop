@@ -22,6 +22,7 @@ import { Stats } from './scenes/Stats.js';
 import { Quiz } from './scenes/Quiz.js';
 import { Advent } from './scenes/Advent.js';
 import { SantaPicker } from './scenes/SantaPicker.js';
+import { trialsDevSwitch } from './trials.js';
 import { stopWorkerIfAsked } from './swClient.js';
 
 // The service worker (plan 35, Stage 3): ?nosw, or a local host without ?sw, removes it and its caches
@@ -107,6 +108,8 @@ installErrorCard(game); // index.html's error trap shows the card from here on (
 if (perf) attachPerfMeter(game, perf);
 if (invite) game.registry.set('pendingInvite', invite);
 if (join) game.registry.set('pendingJoin', join);
+// ?trials=open on a dev host (plan 33, Q8): 💪 Trials open before 1 Jan for a tuning session's real run (Play.trialsOpenNow).
+if (trialsDevSwitch(globalThis.location?.search, globalThis.location?.hostname)) game.registry.set('trialsDevOpen', true);
 
 // Debug / automation handle (headless drivers reach scenes through it), on this machine and the local
 // network only, or when a driver opts in before the page loads (debugHandleAllowed). No gameplay effect.

@@ -281,3 +281,13 @@ test('the version line (T15, Michael 27 Nov): only About, How to play and Settin
     if (!draws) assert.ok(!/pressable\('changelog'/.test(src), `${key}: no focus item for a line it no longer has`);
   }
 });
+
+test('💪 Trials (plan 33, 2.3a) open from the ready screen only, never over another overlay, and close back home with the lockout', () => {
+  assert.deepEqual(intent({ state: 'ready', input: 'trials' }), { do: 'openTrials', pause: false });
+  for (const state of STATES.filter((s) => s !== 'ready')) assert.deepEqual(intent({ state, input: 'trials' }), { do: 'ignore' }, state);
+  for (const overlay of ['settings', 'about', 'howto', 'changelog', 'language', 'feedback', 'leaderboard', 'daily', 'stats', 'advent']) {
+    assert.deepEqual(intent({ state: 'ready', overlay, input: 'trials' }), { do: 'ignore' }, overlay);
+  }
+  assert.deepEqual(intent({ state: 'ready', overlay: 'trials', input: 'close' }), { do: 'closeTop', armResumeLockout: true });
+  assert.deepEqual(intent({ state: 'ready', overlay: 'trials', input: 'changelog' }), { do: 'ignore' }, 'no version line (T15)');
+});

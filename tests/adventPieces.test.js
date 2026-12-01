@@ -618,6 +618,13 @@ test('the Daily window\'s two December lines (S14): the count and what is left; 
   s.readyUiShown = false;
   s.refreshAdventButton('2026-12-05');
   assert.equal(seen.btn, false, 'hidden with the ready UI (a run)');
+  // 💪 Trials (plan 33, 2.3a): from 1 Jan the 💪 takes the slot; the book stays in the save panel's 🧩.
+  s.readyUiShown = true;
+  s.adventBook = () => ({ season: 2026, found: upTo(5), quality: {}, unseen: [], markSeen() {} }); // last December's book, held (Node has no stored one)
+  s.refreshAdventButton('2026-12-31');
+  assert.equal(s.adventShown, true, 'still on 31 Dec');
+  s.refreshAdventButton('2027-01-01');
+  assert.deepEqual([seen.btn, seen.count, seen.halo, s.adventShown], [false, false, false, false], 'off from 1 Jan for a piece holder');
 });
 
 test('Over\'s found line (Michael, 26 Nov: "Found a previous day\'s puzzle") and the Advent button mirroring the ? on its row (2.15a)', async () => {
@@ -638,7 +645,7 @@ test('Over\'s found line (Michael, 26 Nov: "Found a previous day\'s puzzle") and
     assert.ok(L.daily.x - a.x >= 2 * haloR, 'its halo clears the 🎅\'s');
     const k = T.advent.button;
     assert.ok(a.y + k.countDy + k.countPx / 2 < L.bowelidays.y - L.bowelidays.height / 2, 'its count clears the Bowelidays image');
-    assert.equal(readyHit(a.x, a.y, L), 'advent');
+    assert.equal(readyHit(a.x, a.y, L), 'trials', 'the shared box names 💪 first (plan 33); Play reads it as advent while 💪 is hidden');
   }
 });
 

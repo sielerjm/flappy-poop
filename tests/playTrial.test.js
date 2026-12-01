@@ -399,3 +399,80 @@ test('gravity and flap from the scene: Heavy Load falls at 1.3× and flaps at 1.
   plain.s.start();
   assert.equal(plain.seen.gravity, T.gravity, 'every other trial: normal gravity');
 });
+
+// ---- 2.3a: the home screen's 💪, the Advent button's exit, the TEST badge and the dev-host switch (Q8)
+
+import { readyLayout } from '../src/logic.js';
+import { trialsDevSwitch } from '../src/trials.js';
+
+/** A ready Play with the 💪 button's parts as stubs that remember what they were told. */
+function homeScene(reg = {}, fields = {}) {
+  const seen = {};
+  const stub = (name) => ({ setText(v) { seen[`${name}Text`] = v; return this; }, setVisible(v) { seen[name] = v; return this; }, setPosition(x, y) { seen[`${name}At`] = [x, y]; return this; } });
+  const s = playScene({
+    match: null, launching: false, state: 'ready', locale: 'en', readyUiShown: true, registry: registry(reg), save: { id: P, name: 'Tester', top: [] },
+    col: { x: 0, width: 720 }, readyBoxes: readyLayout(720, 1280, T),
+    trialStore: createTrialStore(fakeStorage()), trialsBtn: stub('btn'), trialsGlyph: stub('glyph'), trialsCount: stub('count'), testBadge: null,
+    launch() { this.launching = true; },
+    ...fields,
+  });
+  return { s, seen };
+}
+
+test('2.3a: the 💪 shows from trialsOpen on the decorations\' day (test mode\'s Pretend date), with "x/7" from the store; hidden before it, in a match and with the ready UI off', () => {
+  const { s, seen } = homeScene({ testMode: true, testPretendDay: '2027-01-01' });
+  s.refreshTrialsButton('2027-01-01');
+  assert.deepEqual([seen.btn, seen.glyph, seen.count, seen.countText, s.trialsShown], [true, true, true, '0/7', true], 'test mode counts no ✓');
+  s.refreshTrialsButton('2026-12-30');
+  assert.deepEqual([seen.btn, seen.count, s.trialsShown], [false, false, false], 'before 1 Jan');
+  s.refreshTrialsButton(null);
+  assert.equal(s.trialsShown, false, 'a match');
+  s.readyUiShown = false;
+  s.refreshTrialsButton('2027-01-01');
+  assert.equal(seen.btn, false, 'a run');
+  const own = homeScene();
+  for (const id of ['high_low', 'squeeze']) own.s.trialStore.record(P, { id, rev: 1, pipes: 30, goal: 25, day: '2027-01-02' });
+  own.s.refreshTrialsButton('2027-01-15');
+  assert.equal(own.seen.countText, '2/7', 'outside test mode: the player\'s ✓ count');
+});
+
+test('2.3a: the TEST badge moves under the 💪\'s halo while it shows (Q7), clear of the 🌞\'s, and keeps its old place otherwise', () => {
+  const at = {};
+  const badge = { setVisible() { return this; }, setText() { return this; }, setPosition(x, y) { at.x = x; at.y = y; return this; } };
+  const { s } = homeScene({ testMode: true, testPretendDay: '2027-01-01' }, { testBadge: badge, isTestMode: () => true });
+  s.trialsShown = true;
+  s.refreshTestBadge();
+  const b = s.readyBoxes.trials;
+  const halo = b.width / 2 + T.readyPromptGlowPx;
+  assert.ok(at.y - 17 > b.y + halo, 'below the 💪\'s halo (34 px text)');
+  assert.ok(at.y + 17 < s.readyBoxes.title.y - 40, 'above the title');
+  assert.equal(at.x, 24);
+  s.trialsShown = false;
+  s.refreshTestBadge();
+  assert.deepEqual([at.x, at.y], [24, 56], 'before 1 Jan: where it was');
+});
+
+test('2.3a (Q8): ?trials=open opens Trials early only on a dev host (localHost), never on the public site', () => {
+  assert.equal(trialsDevSwitch('?trials=open', 'localhost'), true);
+  assert.equal(trialsDevSwitch('?trials=open&perf', '192.168.1.20'), true, 'the LAN address');
+  assert.equal(trialsDevSwitch('?trials=open', 'sielerjm.github.io'), false, 'the public site');
+  assert.equal(trialsDevSwitch('?trials=1', 'localhost'), false);
+  assert.equal(trialsDevSwitch('', 'localhost'), false);
+  assert.equal(trialsDevSwitch(undefined, undefined), false);
+  const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
+  assert.match(main, /if \(trialsDevSwitch\(globalThis\.location\?\.search, globalThis\.location\?\.hostname\)\) game\.registry\.set\('trialsDevOpen', true\)/, 'main.js sets the flag only through the switch');
+});
+
+test('2.3a (Q8): the dev flag opens both gates before the date, startTrial and the home 💪; without it (any public host) both stay shut', () => {
+  const early = { testMode: true, testPretendDay: '2026-12-30' };
+  const shut = homeScene(early);
+  assert.equal(shut.s.trialsOpenNow(), false);
+  assert.equal(shut.s.startTrial({ id: 'squeeze' }), false, 'startTrial before 1 Jan');
+  shut.s.refreshTrialsButton('2026-12-30');
+  assert.equal(shut.s.trialsShown, false, 'home gate before 1 Jan');
+  const dev = homeScene({ ...early, trialsDevOpen: true });
+  assert.equal(dev.s.trialsOpenNow(), true);
+  dev.s.refreshTrialsButton('2026-12-30');
+  assert.equal(dev.s.trialsShown, true, 'home gate open on a dev host');
+  assert.equal(dev.s.startTrial({ id: 'squeeze' }), true, 'startTrial open on a dev host');
+});

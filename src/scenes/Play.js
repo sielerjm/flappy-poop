@@ -1,7 +1,7 @@
 import '../phaserReady.js'; // first: Phaser exists before this module runs (plan 35, 1.2)
 import { GAME_HEIGHT, FIELD, TUNING as T, LEVELS, LEVEL_COLORS, BACKGROUND, TEST_MODE, EDUCATION, LEADERBOARD } from '../config.js';
 import { ADVENT_ART } from '../advent.js';
-import { trialById, trialCourse, trialDiff, trialRunStart, trialsOpen, trialUnlocked } from '../trials.js';
+import { TRIALS, trialById, trialCourse, trialDiff, trialRunStart, trialsOpen, trialUnlocked, clearedCount } from '../trials.js';
 import {
   createRng,
   createCourse,
@@ -614,6 +614,17 @@ export class Play extends Phaser.Scene {
       this.adventCount = this.add.text(b.x + k.countDx, b.y + k.countDy, '', { ...TEXT_STYLE, fontSize: `${k.countPx}px`, color: '#ffd700', strokeThickness: 8 }).setOrigin(0.5).setDepth(22).setVisible(false);
       this.adventShown = false;
     }
+    // 💪 Trials (plan 33, 2.3a; Preview A, Q1): from trialsOpen the Advent button's slot holds the 💪 in the same round
+    // button, "x/7" (trials with a ✓) on its corner as the Advent button carries "N/24"; no halo (refreshTrialsButton).
+    {
+      const b = this.readyBoxes.trials;
+      this.trialsBtn = createButton(this, b, '', { ...TEXT_STYLE, fontSize: '44px' });
+      this.trialsBtn.setVisible(false);
+      this.trialsGlyph = this.add.text(b.x, b.y, '\u{1F4AA}', { fontFamily: 'sans-serif', fontSize: '50px' }).setOrigin(0.5).setDepth(21).setVisible(false);
+      const k = T.advent.button;
+      this.trialsCount = this.add.text(b.x + k.countDx, b.y + k.countDy, '', { ...TEXT_STYLE, fontSize: `${k.countPx}px`, color: '#ffd700', strokeThickness: 8 }).setOrigin(0.5).setDepth(22).setVisible(false);
+      this.trialsShown = false;
+    }
     this.snowfall = null;
     this.fairyLights = null; // December's fairy lights along the ceiling (refreshLights), made once their file is in
     this.lightGlows = [];
@@ -796,6 +807,7 @@ export class Play extends Phaser.Scene {
             // The 📚 glyph (and its gold count): "Your cards" (toggleEduCard; plan 26, A2).
             { id: 'educationInfo', box: this.switchBoxes.educationInfo, visible: () => onReady() && Boolean(this.readyBoxes.educationInfo), activate: () => this.toggleEduCard() },
             { id: 'advent', box: this.readyBoxes.advent, visible: () => onReady() && this.adventShown, activate: () => this.handleChrome('advent') },
+            { id: 'trials', box: this.readyBoxes.trials, visible: () => onReady() && this.trialsShown, activate: () => this.handleChrome('trials') },
             { id: 'daily', box: this.readyBoxes.daily, visible: onReady, activate: () => this.handleChrome('daily') },
             { id: 'howto', box: this.readyBoxes.howto, visible: () => onReady() || (this.helpShown && this.state === 'paused'), activate: () => this.handleChrome('howto') },
             // The level break: the 💰 pill, then (the shop open) its ✕ and rows down the column.
@@ -1008,7 +1020,7 @@ export class Play extends Phaser.Scene {
   startTrial({ id, again = false } = {}) {
     if (this.match || this.launching || this.state !== 'ready') return false;
     const trial = trialById(id);
-    if (!trial || !trialsOpen(dailyDay(this.registry))) return false;
+    if (!trial || !this.trialsOpenNow()) return false;
     if (!trialUnlocked(trial.id, this.trialStore?.cleared(this.save?.id ?? null) ?? {}, { test: this.isTestMode() })) return false;
     this.trialNext = { id: trial.id };
     this.launch({ trial: true, solo: again });
@@ -1741,7 +1753,11 @@ export class Play extends Phaser.Scene {
           this.handleChrome('daily');
           return;
         }
-        if (hit === 'advent' && this.adventShown) {
+        if (hit === 'trials' && this.trialsShown) {
+          this.handleChrome('trials'); // 💪 Trials (plan 33)
+          return;
+        }
+        if ((hit === 'advent' || hit === 'trials') && this.adventShown) {
           this.handleChrome('advent'); // the Advent book (plan 17, 2.15a); hidden, its corner starts the run as before
           return;
         }
@@ -2211,7 +2227,7 @@ export class Play extends Phaser.Scene {
   refreshAdventButton(day) {
     if (!this.adventBtn) return;
     const book = day ? this.adventBook(day) : null;
-    const shown = Boolean(book) && this.readyUiShown;
+    const shown = Boolean(book) && this.readyUiShown && !this.trialsHome(day); // from 1 Jan the 💪 takes the slot (plan 33); the book stays in the save panel's 🧩
     this.adventShown = shown;
     const b = this.readyBoxes.advent;
     const icon = this.textures.exists(ADVENT_ART.piece);
@@ -2222,6 +2238,37 @@ export class Play extends Phaser.Scene {
     const n = book ? adventBookPieces(book.found, book.season, T).length : 0;
     this.adventCount.setText(`${n}/${T.advent.piece.count}`).setVisible(shown);
     this.adventHalo.setVisible(shown && book.unseen.length > 0);
+  }
+
+  /**
+   * Do Trials open on `day` (the decorations' day: test mode's Pretend date, or the real UTC day)? From trialsOpen, or
+   * before it on a dev host that asked with ?trials=open (plan 33, Q8: registry trialsDevOpen, set by main.js only
+   * where localHost holds). False for no day (a match).
+   */
+  trialsHome(day) {
+    return Boolean(day) && (trialsOpen(day) || this.registry?.get?.('trialsDevOpen') === true);
+  }
+
+  /** Are Trials open now (trialsHome on dailyDay)? startTrial and the home 💪 both ask this, so the dev switch opens both. */
+  trialsOpenNow() {
+    return this.trialsHome(dailyDay(this.registry));
+  }
+
+  /** The home screen's 💪 on `day` (null hides it: a match): from trialsHome, with the ready UI, "x/7" ✓ on its corner (plan 33). */
+  refreshTrialsButton(day) {
+    if (!this.trialsBtn) return;
+    const shown = this.trialsHome(day) && this.readyUiShown;
+    this.trialsShown = shown;
+    this.trialsBtn.setVisible(shown);
+    this.trialsGlyph.setVisible(shown);
+    const n = this.isTestMode() ? 0 : clearedCount(this.trialCleared());
+    this.trialsCount.setText(`${n}/${TRIALS.length}`).setVisible(shown);
+    this.refreshTestBadge(); // it moves under the 💪 while it shows (Q7)
+  }
+
+  /** This player's ✓ per trial ({ id: day }) from the trial store; {} with none. */
+  trialCleared() {
+    return this.trialStore?.cleared(this.save?.id ?? null) ?? {};
   }
 
   /**
@@ -3646,7 +3693,12 @@ export class Play extends Phaser.Scene {
     const show = ready ? this.isTestMode() && !this.launching : this.runIsTest || this.runIsEducation;
     this.testBadge.setVisible(show);
     if (!show) return;
-    if (ready) this.testBadge.setText(t(this.locale, 'testTitle')).setPosition(this.col.x + 24, 56);
+    if (ready) {
+      // While the 💪 shows (plan 33, Q7) the badge sits under its halo: right of it, the ? row's middle holds the 🌞.
+      const b = this.trialsShown ? this.readyBoxes?.trials : null;
+      const y = b ? b.y + b.height / 2 + T.readyPromptGlowPx + 28 : 56;
+      this.testBadge.setText(t(this.locale, 'testTitle')).setPosition(this.col.x + 24, y);
+    }
     else this.testBadge.setText(`${this.runIsTest ? '\u{1F9EA}' : ''}${this.runIsEducation ? EDUCATION_EMOJI : ''}${this.runIsEducation && !this.runIsTest && this.researchJoined() ? '\u{1F52C}' : ''}`).setPosition(this.col.x + 24, T.hudScoreY - 12); // 🔬: a pilot tester's answers are being recorded
   }
 
@@ -4875,6 +4927,7 @@ export class Play extends Phaser.Scene {
     }
     this.countdownImage?.setVisible(Boolean(img) && this.readyUiShown);
     this.refreshAdventButton(this.match ? null : day); // also after December, while last season's book holds a piece
+    this.refreshTrialsButton(this.match ? null : day); // 💪 from 1 Jan, in the same slot (plan 33)
     this.refreshSantaDot();
     if (season && !this.snowfall) this.snowfall = createSnowfall(this, { x: 0, y: 0, width: this.fieldW, height: GAME_HEIGHT }, T.advent.snow);
     if (!season && this.snowfall) {
