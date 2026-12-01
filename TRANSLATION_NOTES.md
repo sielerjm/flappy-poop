@@ -1065,6 +1065,34 @@ Chinese: translated by Claude, checked by DeepL
 | tagOgDesc | Played in the game's first month, November 2026 | 2026 年 11 月，游戏第一个月就来玩了 |
 | tagNew | New player | 新玩家 |
 | tagNewDesc | Joined in the last 7 days | 最近 7 天内加入 |
+| trialsTitle | 💪 Trials (plan 33: the 💪 Trials overlay's title; Trials is 试炼 everywhere (glossary), never 挑战 (plan 34's ❓ Challenge question is 挑战题)) | 💪 试炼 |
+| trialName_high_low | High Road, Low Road (plan 33: trial 1's name; gaps alternate high and low) | 高低路 |
+| trialName_fast_food | Fast Food (plan 33: trial 2's name; top speed from the first pipe (a pun on speed)) | 快餐 |
+| trialName_squeeze | Squeeze (plan 33: trial 3's name; the gaps narrow) | 挤压 |
+| trialName_rush_hour | Rush Hour (plan 33: trial 4's name; the speed climbs) | 高峰时段 |
+| trialName_tailgate | Tailgate (plan 33: trial 5's name; the pipes bunch closer) | 紧跟 |
+| trialName_peristalsis | Peristalsis (plan 33: trial 6's name; every pipe moves (the gut's wave)) | 肠道蠕动 |
+| trialName_heavy_load | Heavy Load (plan 33: trial 7's name; a heavier poop (负重 in the glossary; the 🧱 constipated badge keeps its own name)) | 负重 |
+| trialRule_high_low | The gaps swap high and low, and swing wider every 5 pipes. (plan 33: trial 1's rule line in the overlay's detail; two lines at most in a 568 px wrap) | 缺口一高一低交替，每 5 根管道摆得更开。 |
+| trialRule_fast_food | Top speed from the very first pipe. (plan 33: trial 2's rule line) | 从第一根管道起就全速前进。 |
+| trialRule_squeeze | The gaps get narrower every 5 pipes. (plan 33: trial 3's rule line) | 每 5 根管道，缺口就窄一点。 |
+| trialRule_rush_hour | A little faster every 10 pipes. (plan 33: trial 4's rule line) | 每 10 根管道就快一点。 |
+| trialRule_tailgate | The pipes bunch closer together every 5 pipes. (plan 33: trial 5's rule line) | 每 5 根管道，管道就挤得更近。 |
+| trialRule_peristalsis | Every pipe moves, further and faster every 10 pipes. (plan 33: trial 6's rule line) | 每根管道都在动，每 10 根管道动得更远更快。 |
+| trialRule_heavy_load | A heavier poop: it falls faster and flaps harder. The gaps narrow slowly. (plan 33: trial 7's rule line) | 更重的便便：下落更快，扑腾更有力。缺口慢慢变窄。 |
+| trialsOff | Off: items, farts, shop (plan 33: under each trial's rule: a trial is pure flying) | 关闭：道具、放屁、商店 |
+| trialsGoal | Goal: {n} pipes for a ✓ (plan 33: {n} is the pipes a ✓ needs (25)) | 目标：飞过 {n} 根管道得 ✓ |
+| trialsBest | Your best: {n} (plan 33: the player's best on this trial; {n} is pipes, or – with none) | 你的最佳：{n} |
+| trialsPlace | Your place: {place} (plan 33: beside the best; {place} is 🥇 🥈 🥉 or #n) | 你的名次：{place} |
+| trialsLocked | Locked (plan 33: beside 🔒 on a tier 2 row until three ✓) | 未解锁 |
+| trialsLockedHint | Get a ✓ on any 3 trials to unlock (plan 33: in Play's place when a locked trial is chosen) | 任意 3 个试炼得 ✓ 即可解锁 |
+| trialsCompleted | Completed {n}/{total} (plan 33: under the overlay's title; {n} ✓ of {total} trials) | 已完成 {n}/{total} |
+| trialsPlay | Play (plan 33: the overlay's button: start the chosen trial) | 开始 |
+| trialsPractice | Practice (plan 33: the same button in test mode (nothing is saved)) | 练习 |
+| trialsTop | Top 10 (plan 33: the heading over a trial's top 10) | 前 10 名 |
+| trialsBoardEmpty | No scores yet. Be the first! (plan 33: a trial's board with no score yet) | 还没有成绩，来当第一个！ |
+| trialsTestNote | Test mode: practice, nothing is saved (plan 33: under Play in test mode) | 测试模式：练习，不保存 |
+| trialsNoName | Your best stays on this device until you save a username. (plan 33: under Play with no username: bests post once one is saved) | 保存用户名之前，你的最佳成绩只留在这台设备上。 |
 
 ## Reviewer checklist
 

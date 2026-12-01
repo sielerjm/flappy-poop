@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { GAME_HEIGHT, TUNING as T } from '../src/config.js';
 import { createCourse, createRng, fnv1a32, gapBounds, levelGap, levelSpeed, mixSeed, pipeGapY, pipeMoveShiftPx, pipeSpacing } from '../src/logic.js';
-import { TRIALS, buildTrials, trialById, trialSeed, trialCourse, trialRunStart, trialDiff, trialsOpen, unlockedTiers, trialUnlocked, clearedCount, gapFloor, reachableDy, stepReach } from '../src/trials.js';
+import { TRIALS, buildTrials, trialRows, placeGlyph, trialById, trialSeed, trialCourse, trialRunStart, trialDiff, trialsOpen, unlockedTiers, trialUnlocked, clearedCount, gapFloor, reachableDy, stepReach } from '../src/trials.js';
 
 const TR = T.trials;
 const START = trialRunStart(T).pipes;
@@ -223,4 +223,29 @@ test('stepReach: open air between the columns, the reach in it, and half of each
   const dt = (412 - T.pipeWidth - 2 * T.poopRadius) / 325;
   assert.ok(Math.abs(r - (reachableDy(dt, T.gravity, T.flapVelocity) + 2 * (170 - T.poopRadius))) < 1e-9);
   assert.equal(stepReach({ spacing: 200, speed: 325, gravityMul: 1, flapMul: 1, gapA: 340, gapB: 340 }, T), 2 * (170 - T.poopRadius), 'no open air: only the gaps');
+});
+
+// ---- 2.3b: the rows the Trials overlay (and the profile, 2.3d) draw
+
+test('placeGlyph: 🥇 🥈 🥉 for the top three, "#n" after, nothing for no place', () => {
+  assert.deepEqual([1, 2, 3, 4, 31].map(placeGlyph), ['\u{1F947}', '\u{1F948}', '\u{1F949}', '#4', '#31']);
+  for (const v of [null, undefined, 0, -1, 1.5, '2']) assert.equal(placeGlyph(v), null, String(v));
+});
+
+test('trialRows: the seven in order with their lock, ✓, best on the current rev and place; tier 2 opens at three ✓; test mode opens all and shows nothing stored', () => {
+  const none = trialRows({ cleared: {}, best: () => 0, places: {} });
+  assert.deepEqual(none.rows.map((r) => r.id), TRIALS.map((tr) => tr.id));
+  assert.deepEqual(none.rows.map((r) => r.locked), [false, false, false, false, true, true, true]);
+  assert.deepEqual([none.cleared, none.total], [0, 7]);
+  const cleared = { high_low: '2027-01-01', fast_food: '2027-01-02', rush_hour: '2027-01-02' };
+  const best = (id, rev) => ({ 'high_low:1': 41, 'fast_food:1': 27, 'squeeze:1': 18, 'rush_hour:1': 30 })[`${id}:${rev}`] ?? 0;
+  const three = trialRows({ cleared, best, places: { high_low: 2, squeeze: 31 } });
+  assert.equal(three.cleared, 3);
+  assert.ok(three.rows.every((r) => !r.locked), 'any three ✓ open tier 2');
+  assert.deepEqual(three.rows.slice(0, 4).map((r) => [r.id, r.cleared, r.best, r.place]), [['high_low', true, 41, 2], ['fast_food', true, 27, null], ['squeeze', false, 18, 31], ['rush_hour', true, 30, null]]);
+  assert.deepEqual(three.rows[0].goal, T.trials.goal);
+  const test = trialRows({ cleared, best, places: { high_low: 2 }, test: true });
+  assert.ok(test.rows.every((r) => !r.locked && !r.cleared && r.best === 0 && r.place === null), 'practice: all open, nothing stored shown');
+  assert.equal(test.cleared, 0);
+  assert.equal(trialRows({ cleared: { colonoscopy: '2027-01-01' }, best: () => 0 }).cleared, 0, 'a newer build\'s id never counts');
 });

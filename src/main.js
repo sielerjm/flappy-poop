@@ -22,6 +22,7 @@ import { Stats } from './scenes/Stats.js';
 import { Quiz } from './scenes/Quiz.js';
 import { Advent } from './scenes/Advent.js';
 import { SantaPicker } from './scenes/SantaPicker.js';
+import { Trials } from './scenes/Trials.js';
 import { trialsDevSwitch } from './trials.js';
 import { stopWorkerIfAsked } from './swClient.js';
 
@@ -85,7 +86,7 @@ const game = new Phaser.Game({
   },
   // Play twice: 'Play' is single player and the left half of a versus match, 'PlayB' the right half
   // (only Versus launches it). Versus owns the match and sits above both halves, below the overlays.
-  scene: [Boot, Play, new Play('PlayB'), Over, Versus, OnlineRace, Settings, About, HowTo, Changelog, Language, Feedback, Leaderboard, Daily, Stats, Quiz, Advent, SantaPicker],
+  scene: [Boot, Play, new Play('PlayB'), Over, Versus, OnlineRace, Settings, About, HowTo, Changelog, Language, Feedback, Leaderboard, Daily, Stats, Quiz, Advent, SantaPicker, Trials],
 });
 
 // A window resize (or a phone rotating) asks Play for a new field width. Play

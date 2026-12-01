@@ -87,6 +87,7 @@ export const OVERLAYS = {
   quiz: 'Quiz',
   advent: 'Advent',
   santapick: 'SantaPicker',
+  trials: 'Trials',
 };
 
 /** Overlays that open only inside a run (the 📚 quiz: a level break or a crash), so the ready-screen loops skip them; their own sections cover them. */

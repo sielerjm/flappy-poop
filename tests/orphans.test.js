@@ -31,6 +31,8 @@ const ALLOWED_EXPORTS = {
 /** UI string keys no source names literally: prefix → why (they are built at run time). */
 const ALLOWED_KEY_PREFIXES = {
   'level.': 'levelBannerText builds `level.${key}` from LEVELS',
+  trialName_: 'the 💪 Trials overlay, HUD, Over and profile build `trialName_${id}` from TRIALS (plan 33)',
+  trialRule_: 'the 💪 Trials overlay builds `trialRule_${id}` from TRIALS (plan 33)',
 };
 
 /** UI string keys kept although nothing shows them: key → why. */

@@ -166,3 +166,34 @@ test('the Profile panel (statsLayout): inside the field, ✕ and title above the
     assert.ok(L.card.width <= p.width - 80 && Math.abs(L.card.x - p.x) < 1 && L.card.y > top + 200 && L.card.y < bottom - 200, 'the explanation card sits inside the panel, over the band');
   }
 });
+
+// ---- 💪 Trials overlay (plan 33, 2.3b; Preview A: list over detail, the board inside, Q2 / Q3)
+
+test('trialsLayout: the panel sits inside the field at 720 and wide; the seven rows, the detail, the top 10, Play and the note stack inside it without touching', async () => {
+  const { trialsLayout } = await import('../src/logic.js');
+  for (const W of [720, 1600]) {
+    const L = trialsLayout(W / 2);
+    const p = L.panel;
+    const top = p.y - p.height / 2;
+    const bottom = p.y + p.height / 2;
+    assert.ok(top >= 0 && bottom <= GAME_HEIGHT - 80, `${W}: inside the field, its bottom over the tray as the profile's (statsLayout)`);
+    assert.equal(p.x, W / 2, 'centred');
+    assert.ok(L.left >= p.x - p.width / 2 + 24 && L.right <= p.x + p.width / 2 - 24, 'text columns inside the border');
+    assert.ok(L.close.y > top && L.close.x < p.x + p.width / 2, 'the ✕ inside the panel');
+    assert.equal(L.rows.length, 7);
+    for (const r of L.rows) assert.ok(r.height >= 44, 'a row is thumb-sized');
+    for (let i = 1; i < 7; i += 1) assert.equal(L.rows[i].y - L.rows[i - 1].y, L.rows[0].height, 'rows abut, no overlap');
+    const listBottom = L.rows[6].y + L.rows[6].height / 2;
+    assert.ok(L.completed.y < L.rows[0].y - L.rows[0].height / 2, 'Completed x/7 above the list');
+    assert.ok(L.name.y - 20 > listBottom, 'the detail starts under the list');
+    assert.ok(L.ruleTop < L.off.y - 12 - 60, 'two lines of rule fit above the Off line');
+    assert.ok(L.goal.y > L.off.y && L.mine.y > L.goal.y && L.boardHead.y > L.mine.y, 'Off, Goal, your best, Top 10 in order');
+    const lastRow = L.board[L.board.length - 1];
+    assert.equal(L.board.length, 10, 'the top 10');
+    assert.ok(L.board[0].y > L.boardHead.y + 20, 'rows under their heading');
+    assert.ok(L.play.y - L.play.height / 2 - (lastRow.y + 11) >= 16, 'the 10th row keeps 16 px over Play (Preview A: it nearly touched)');
+    assert.ok(L.note.y - 11 > L.play.y + L.play.height / 2, 'the note under Play');
+    assert.ok(L.note.y + 11 < bottom, 'the note inside the panel');
+    assert.equal(overlayOutsideHit(p.x, p.y, p), false);
+  }
+});

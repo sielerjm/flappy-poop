@@ -20,6 +20,7 @@ export const OVERLAY_SCENES = {
   quiz: 'Quiz',
   advent: 'Advent',
   santapick: 'SantaPicker',
+  trials: 'Trials', // 💪 Trials (plan 33)
 };
 
 /** Active overlays, bottom to top: [{ id, key }]. */

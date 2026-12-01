@@ -476,3 +476,16 @@ test('2.3a (Q8): the dev flag opens both gates before the date, startTrial and t
   assert.equal(dev.s.trialsShown, true, 'home gate open on a dev host');
   assert.equal(dev.s.startTrial({ id: 'squeeze' }), true, 'startTrial open on a dev host');
 });
+
+test('2.3b: Play.trialsView is trialRows over this player\'s store (named or not, test mode), and the board is null until 4.3 wires it', async () => {
+  const { s } = homeScene();
+  s.trialStore.record(P, { id: 'squeeze', rev: 1, pipes: 31, goal: 25, day: '2027-01-02' });
+  const v = s.trialsView();
+  assert.deepEqual([v.test, v.named, v.cleared, v.total], [false, true, 1, 7]);
+  assert.deepEqual(v.rows.find((r) => r.id === 'squeeze'), { id: 'squeeze', n: 3, tier: 1, goal: 25, locked: false, cleared: true, best: 31, place: null });
+  const t = homeScene({ testMode: true }).s.trialsView();
+  assert.equal(t.test, true);
+  assert.ok(t.rows.every((r) => !r.locked));
+  assert.equal(homeScene({}, { save: { id: P } }).s.trialsView().named, false, 'no username yet');
+  assert.equal(await s.trialBoard('squeeze'), null);
+});

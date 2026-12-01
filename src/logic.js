@@ -3195,6 +3195,37 @@ export function leaderboardLayout(cx, cy, { tabs = 3 } = {}) {
  * (a note or the hint), the version line, and the explanation card a tapped emoji or badge opens. left / right are the rows' label and
  * value edges; badgeCols badges per row in the achievements grid.
  */
+/**
+ * The 💪 Trials overlay (plan 33, 2.3b; Preview A, Q2 / Q3): one panel, list over detail. Title and "Completed x/7",
+ * seven 48 px rows, the chosen trial's name, rule (two lines at most), Off and Goal lines, your best and place, its top
+ * 10 (27 px rows), Play, and a note (test mode, or no username). The panel's top at 30, its bottom at 1170: above the
+ * ground strip. Wide: the same column, centred on cx.
+ */
+export function trialsLayout(cx) {
+  const panel = { x: cx, y: 600, width: 640, height: 1140 };
+  const rowH = 48;
+  const rows = Array.from({ length: 7 }, (_, i) => ({ x: cx, y: 150 + rowH * i + rowH / 2, width: panel.width - 40, height: rowH }));
+  return {
+    panel,
+    left: cx - panel.width / 2 + 36,
+    right: cx + panel.width / 2 - 36,
+    title: { x: cx, y: 75 },
+    completed: { x: cx, y: 118 },
+    close: { x: cx + panel.width / 2 - 32, y: 70 },
+    rows,
+    name: { x: cx, y: 520 },
+    ruleTop: 546,
+    off: { x: cx, y: 634 },
+    goal: { x: cx, y: 664 },
+    mine: { x: cx, y: 700 },
+    boardHead: { y: 736 },
+    board: Array.from({ length: 10 }, (_, i) => ({ y: 764 + i * 27 })),
+    empty: { x: cx, y: 830 },
+    play: { x: cx, y: 1080, width: 340, height: 80 },
+    note: { x: cx, y: 1146 },
+  };
+}
+
 export function statsLayout(cx, cy) {
   return {
     panel: { x: cx, y: cy, width: 640, height: 1120 },

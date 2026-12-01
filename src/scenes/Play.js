@@ -1,7 +1,7 @@
 import '../phaserReady.js'; // first: Phaser exists before this module runs (plan 35, 1.2)
 import { GAME_HEIGHT, FIELD, TUNING as T, LEVELS, LEVEL_COLORS, BACKGROUND, TEST_MODE, EDUCATION, LEADERBOARD } from '../config.js';
 import { ADVENT_ART } from '../advent.js';
-import { TRIALS, trialById, trialCourse, trialDiff, trialRunStart, trialsOpen, trialUnlocked, clearedCount } from '../trials.js';
+import { TRIALS, trialById, trialCourse, trialDiff, trialRunStart, trialsOpen, trialUnlocked, clearedCount, trialRows } from '../trials.js';
 import {
   createRng,
   createCourse,
@@ -329,6 +329,7 @@ export class Play extends Phaser.Scene {
     this.racePostQueue = createRacePostQueue(); // split-screen race scores (🏆, plan 39 2.5) the board has not confirmed yet
     this.dailyStore = createDailyStore(); // this device's Daily Dump (🌞) attempt: claimed at the start, final at the crash
     this.trialStore = createTrialStore(); // this device's 💪 Trials (plan 33): best per trial and rev, ✓ per trial, each per player
+    this.trialPlaces = this.trialPlaces ?? null; // { id: place } on each trial's board, for the overlay and profile (filled from 4.3; kept across restarts)
     this.dailyQueue = createDailyQueue(); // daily scores the board has not confirmed yet
     this.adventQueue = createAdventQueue(); // December's Advent pieces the board has not stored yet (plan 17, 2.6)
     this.adventStores = new Map(); // season → this device's found-day store (adventStoreFor)
@@ -2266,6 +2267,23 @@ export class Play extends Phaser.Scene {
     this.refreshTestBadge(); // it moves under the 💪 while it shows (Q7)
   }
 
+  /**
+   * What the Trials overlay draws (plan 33, 2.3b): trialRows over this player's store (test mode: all open, nothing
+   * stored shown), whether a username is saved (bests post only once one is), and the places: trialPlaces, which
+   * 4.3 fills from the board (until then none).
+   */
+  trialsView() {
+    const pid = this.save?.id ?? null;
+    const test = this.isTestMode();
+    const view = trialRows({ cleared: this.trialCleared(), best: (id, rev) => this.trialStore?.best(pid, id, rev) ?? 0, places: this.trialPlaces ?? {}, test });
+    return { ...view, test, named: Boolean(this.save?.name) };
+  }
+
+  /** A trial's board for the overlay: { rows: [{ rank, name, pipes }], me }, or null. Null until 4.3 wires fetchTrialBoard (plan 33). */
+  trialBoard(_id) {
+    return Promise.resolve(null);
+  }
+
   /** This player's ✓ per trial ({ id: day }) from the trial store; {} with none. */
   trialCleared() {
     return this.trialStore?.cleared(this.save?.id ?? null) ?? {};
@@ -3849,6 +3867,10 @@ export class Play extends Phaser.Scene {
       case 'openDaily':
         if (!this.scene.isActive('Daily')) this.scene.launch('Daily');
         this.scene.bringToTop('Daily');
+        break;
+      case 'openTrials': // 💪 Trials (plan 33)
+        if (!this.scene.isActive('Trials')) this.scene.launch('Trials');
+        this.scene.bringToTop('Trials');
         break;
       case 'openAdvent': // the Advent book (plan 17, 2.15)
         if (!this.scene.isActive('Advent')) this.scene.launch('Advent');

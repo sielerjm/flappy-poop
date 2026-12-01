@@ -150,6 +150,34 @@ export function trialsOpen(day, t = TUNING) {
   return isDayKey(day) && day >= t.trials.from;
 }
 
+/** A board place as the Trials lists show it (plan 33): 🥇 🥈 🥉 for the top three, "#n" after; null for none. */
+export function placeGlyph(place) {
+  if (!Number.isInteger(place) || place < 1) return null;
+  return place <= 3 ? ['\u{1F947}', '\u{1F948}', '\u{1F949}'][place - 1] : `#${place}`;
+}
+
+/**
+ * The rows the Trials overlay and the profile draw (plan 33, 2.3b): every trial in order with { id, n, tier, goal,
+ * locked, cleared, best, place }. `cleared` is { id: day } (✓), `best(id, rev)` the best on a rev (0 with none),
+ * `places` { id: place } from the board (4.3). Tier 2 opens at three ✓ (unlockedTiers). Test mode opens all seven and
+ * shows nothing stored (practice saves nothing). Also { cleared: count, total }.
+ */
+export function trialRows({ cleared = {}, best = () => 0, places = {}, test = false } = {}, t = TUNING) {
+  const done = test ? {} : (cleared ?? {});
+  const tiers = unlockedTiers(done, t);
+  const rows = TRIALS.map((tr) => ({
+    id: tr.id,
+    n: tr.n,
+    tier: tr.tier,
+    goal: tr.goal,
+    locked: !test && !tiers.includes(tr.tier),
+    cleared: Boolean(done[tr.id]),
+    best: test ? 0 : best(tr.id, tr.rev) || 0,
+    place: test ? null : (Number.isInteger(places?.[tr.id]) ? places[tr.id] : null),
+  }));
+  return { rows, cleared: clearedCount(done), total: TRIALS.length };
+}
+
 /**
  * The dev-host switch (plan 33, Q8): `?trials=open` opens Trials before the date, for a real (non-test) run in a tuning
  * session, only where localHost(hostname) holds (this machine, the LAN address), where the board is off anyway
