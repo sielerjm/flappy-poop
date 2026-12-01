@@ -51,12 +51,20 @@ test('a flap is flapVelocity × the diff flapMul (× a storm, as before); 1 on e
   assert.ok(Math.abs(storm.vys[0] - T.flapVelocity * 1.15 * 0.92) < 1e-9);
 });
 
-test('Play.js reads spacing, gravity and both flaps through the diff, never the bare helpers', () => {
+test('spacing outside a trial is the current level\'s, read live as before 1.1: a level written without applyLevel still moves it (the smoke\'s versus-ghost writes P2\'s level directly)', () => {
+  const s = playScene({ level: 2, runIsTrial: false, diff: levelDiff(1, T) });
+  assert.equal(s.pairSpacing(), pipeSpacing(2, T), 'level 2\'s 446, not the diff\'s stale 487');
+  const trial = playScene({ level: 3, runIsTrial: true, diff: { ...levelDiff(3, T), spacing: 300 } });
+  assert.equal(trial.pairSpacing(), 300, 'a trial\'s own spacing for this pair, from the diff');
+});
+
+test('Play.js reads spacing through pairSpacing(), gravity and both flaps through the diff, never the bare helpers', () => {
   const lines = codeLines(readFileSync(PLAY, 'utf8'));
-  assert.deepEqual(lines.filter((l) => /\bpipeSpacing\(/.test(l)).map((l) => l.trim()), [], 'no bare pipeSpacing: the diff carries it');
+  assert.deepEqual(lines.filter((l) => /\bpipeSpacing\(/.test(l)).map((l) => l.trim()), ['return this.runIsTrial ? this.diff.spacing : pipeSpacing(this.level, T);'], 'one live read, inside pairSpacing');
   assert.deepEqual(lines.filter((l) => /\blevelSpeed\(|\blevelGap\(/.test(l)).map((l) => l.trim()), [], 'speed and gap come from levelDiff');
-  const spacing = lines.filter((l) => /this\.diff\.spacing/.test(l));
-  assert.ok(spacing.length >= 7, `the seven spacing sites read this.diff.spacing (${spacing.length})`);
+  const spacing = lines.filter((l) => /this\.pairSpacing\(\)/.test(l));
+  assert.ok(spacing.length >= 7, `the seven spacing sites read this.pairSpacing() (${spacing.length})`);
+  assert.deepEqual(lines.filter((l) => /this\.diff\.spacing/.test(l)).map((l) => l.trim()), ['return this.runIsTrial ? this.diff.spacing : pipeSpacing(this.level, T);'], 'nothing else reads the diff\'s spacing');
   const gravity = lines.filter((l) => /\bT\.gravity\b/.test(l));
   assert.ok(gravity.length >= 1 && gravity.every((l) => /T\.gravity \* this\.diff\.gravityMul/.test(l)), 'gravity × the diff gravityMul');
   const flap = lines.filter((l) => /\bT\.flapVelocity\b/.test(l));

@@ -20,6 +20,7 @@ import {
   poopFrame,
   pipeClearance,
   levelDiff,
+  pipeSpacing,
   levelEnd,
   isFinalLevel,
   levelProgress,
@@ -4281,7 +4282,7 @@ export class Play extends Phaser.Scene {
       return;
     }
     const edge = this.fieldW + T.pipeWidth;
-    const { xs } = prefillPairs(this.fieldW, this.poopX, this.diff.spacing, T, FIELD);
+    const { xs } = prefillPairs(this.fieldW, this.poopX, this.pairSpacing(), T, FIELD);
     const before = new Set(this.worldObjects());
     let last = edge;
     for (const x of xs) {
@@ -4327,7 +4328,7 @@ export class Play extends Phaser.Scene {
       this.distance = courseDistance(levelEnd(this.level, this.tune), line.x + T.pipeWidth - T.levels.finishWidthPx / 2, this.poopX, this.tune);
       return;
     }
-    const nextX = this.fieldW + T.pipeWidth + this.diff.spacing - this.distanceSinceSpawn;
+    const nextX = this.fieldW + T.pipeWidth + this.pairSpacing() - this.distanceSinceSpawn;
     this.distance = courseDistance(this.pipesSpawned, nextX, this.poopX, this.tune);
   }
 
@@ -4485,7 +4486,7 @@ export class Play extends Phaser.Scene {
       this.beanSpawned = true;
       const phase = this.course.phase(n, 'bean');
       const y = still ? stillY() : beanY(0, phase, this.beanBounds, T);
-      const bean = this.beans.create(beanSpawnX(this.fieldW, T.pipeWidth, this.diff.spacing) - shift, y, this.itemTexture('bean'));
+      const bean = this.beans.create(beanSpawnX(this.fieldW, T.pipeWidth, this.pairSpacing()) - shift, y, this.itemTexture('bean'));
       bean.setDepth(8);
       bean.setScale(T.spriteDisplayScale);
       const beanBody = scaledCircleBody(bean.frame.width, T.spriteDisplayScale, T.beans.beanRadius);
@@ -4506,7 +4507,7 @@ export class Play extends Phaser.Scene {
     const phase = this.course.phase(this.pipesSpawned, 'band');
     const period = kind === 'mystery' ? T.mystery.periodMs : T.items.fiberPeriodMs;
     const y = stillY ?? bobY(0, phase, this.beanBounds, period);
-    const item = this.items.create(beanSpawnX(this.fieldW, T.pipeWidth, this.diff.spacing) - shift, y, this.itemTexture(kind));
+    const item = this.items.create(beanSpawnX(this.fieldW, T.pipeWidth, this.pairSpacing()) - shift, y, this.itemTexture(kind));
     item.setDepth(8);
     this.finishItem(item, kind);
     if (stillY == null) {
@@ -4586,7 +4587,7 @@ export class Play extends Phaser.Scene {
 
   /** The challenge bubble on its pair's band slot, at `y` (the shared height of the gaps either side), floating gently (update: 'float'). */
   spawnSuperQ(y, shift = 0) {
-    const item = this.items.create(beanSpawnX(this.fieldW, T.pipeWidth, this.diff.spacing) - shift, y, 'question');
+    const item = this.items.create(beanSpawnX(this.fieldW, T.pipeWidth, this.pairSpacing()) - shift, y, 'question');
     item.setDepth(8);
     this.finishItem(item, 'question');
     // Its phase from the pair number, not the course: no roll moves for it.
@@ -4665,6 +4666,16 @@ export class Play extends Phaser.Scene {
     const trial = trialById(this.trial.id);
     const k = n - this.trial.startPipes;
     this.diff = { ...this.diff, gapHeight: trial.gap(k), spacing: trial.spacing(k) };
+  }
+
+  /**
+   * px from the pair spawning now to the next (the spawn cadence, the pre-fill, a bean's or box's slot, a fart's peak,
+   * a match's course distance). A 💪 trial's own spacing for this pair (this.diff, applyTrialPair, plan 33); every other
+   * run's is the current level's, read live as it was before plan 33, 1.1, so a level written without applyLevel still
+   * moves it (the smoke's versus-ghost section writes P2's level directly).
+   */
+  pairSpacing() {
+    return this.runIsTrial ? this.diff.spacing : pipeSpacing(this.level, T);
   }
 
   /**
@@ -5180,7 +5191,7 @@ export class Play extends Phaser.Scene {
     this.runFarts = (this.runFarts ?? 0) + 1;
     if (this.effects.powerIsSuper()) this.runSuperFarts = (this.runSuperFarts ?? 0) + 1;
     this.fartDurationMs = durationMs;
-    this.fartPeak = fartPeakMul(durationMs, this.effects.powerPipeCount(), this.diff.spacing, this.diff.pipeSpeed); // 5 pipes, or 20 for a super fart, at this level's speed and spacing
+    this.fartPeak = fartPeakMul(durationMs, this.effects.powerPipeCount(), this.pairSpacing(), this.diff.pipeSpeed); // 5 pipes, or 20 for a super fart, at this level's speed and spacing
     if (snd) {
       this.fartSound = snd;
       snd.once('complete', () => {
@@ -7253,7 +7264,7 @@ export class Play extends Phaser.Scene {
       if (this.graceLeftMs > 0) this.graceLeftMs = Math.max(0, this.graceLeftMs - delta);
       this.distance += this.scrollSpeed() * dt;
       if (this.runStatsOn) this.statCall('frame', delta, this.scrollSpeed() * dt);
-      const spacing = this.diff.spacing;
+      const spacing = this.pairSpacing();
       if (this.spawnHeldByFart()) {
         this.distanceSinceSpawn = 0;
       } else {

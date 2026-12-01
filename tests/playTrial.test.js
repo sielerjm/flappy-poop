@@ -344,7 +344,7 @@ test('spacing from the scene: after pair k spawns, the cadence waits the trial\'
     if (id === 'tailgate') assert.deepEqual([seen[0], seen[4], seen[5], seen[119]], [412, 412, 400, tr.spacing(120)]);
   }
   const src = readFileSync(new URL('../src/scenes/Play.js', import.meta.url), 'utf8');
-  assert.match(src, /const spacing = this\.diff\.spacing;\n      if \(this\.spawnHeldByFart\(\)\)/, 'the spawn cadence reads the diff each frame');
+  assert.match(src, /const spacing = this\.pairSpacing\(\);\n      if \(this\.spawnHeldByFart\(\)\)/, 'the spawn cadence reads pairSpacing (a trial: the diff) each frame');
 });
 
 /** A pipe sprite that keeps what Play sets on it. */
