@@ -85,7 +85,7 @@ async function raceRaise(db, pid, name, score, level) {
   return runId;
 }
 
-const P = Object.fromEntries(['Alpha', 'Bravo', 'Charlie', 'Delta', 'Echo', 'Foxtrot', 'Golf', 'Hotel', 'India', 'Juliet'].map((n) => [n, id(`P61${n}`)]));
+const P = Object.fromEntries(['Alpha', 'Bravo', 'Charlie', 'Delta', 'Echo', 'Foxtrot', 'Golf', 'Hotel', 'India', 'Juliet', 'Kilo'].map((n) => [n, id(`P61${n}`)]));
 
 /** The board as the old code left it: one player per case. */
 async function seed(db) {
@@ -122,6 +122,11 @@ async function seed(db) {
   await single(db, P.Juliet, 'Juliet', 300, 4);
   await raceRaise(db, P.Juliet, 'Juliet', 400, 5);
   await raceRaise(db, P.Juliet, 'Juliet', 500, 7);
+  // Kilo: a real 300, a race raise to 400 at level 5, then a real 450 that raised the row past it (not repaired).
+  await single(db, P.Kilo, 'Kilo', 300, 4);
+  await raceRaise(db, P.Kilo, 'Kilo', 400, 5);
+  await db.query("update public.scores set updated_at = updated_at - interval '6 seconds' where player_id = $1", [P.Kilo]); // past submit_score's 5 s pacing
+  await single(db, P.Kilo, 'Kilo', 450, 6);
 }
 
 const rowOf = (db, pid, toilet = false) =>
@@ -141,6 +146,7 @@ const snapshot = async (db, kept = false) => {
     s.stepsAdded = await q('select * from plan61.steps_added order by player_id, score');
     s.heldBefore = await q('select * from plan61.held_before order by id');
     s.retractionsWritten = await q('select * from plan61.retractions_written order by player_id, score');
+    s.stepsMoved = await q('select * from plan61.steps_moved order by player_id, score, at');
   }
   return s;
 };
@@ -198,6 +204,13 @@ test('the repair puts each race-raised 🏆 row back to the best singleplayer sc
   const device = dropRetracted({ id: P.Juliet, name: 'Juliet', top: [{ score: 500, level: 7 }, { score: 400, level: 5 }, { score: 300, level: 4 }] }, julietOwn);
   assert.deepEqual(device.top.map((e) => [e.score, e.level]), [[300, 4]], 'no earlier race best is left as the device\'s best');
   assert.deepEqual((await db.query(DIAGNOSTIC)).rows, [], 'the diagnostic finds nothing after the repair');
+  // Every race-backed raise, of every player (Kilo's too), left score_steps for the kept copy (stage re-review, 1 Dec).
+  const raceSteps = "select count(*)::int as n from public.score_steps st where exists (select 1 from public.run_log r where r.player_id = st.player_id and r.run_id = st.run_id and r.mode = 'race')";
+  assert.equal((await db.query(raceSteps)).rows[0].n, 0, 'no race-backed raise left in score_steps');
+  assert.deepEqual((await db.query('select player_id, score, level from plan61.steps_moved order by player_id, score')).rows.map((r) => [r.player_id, r.score, r.level]),
+    [[P.Alpha, 500, 7], [P.Bravo, 450, 7], [P.Delta, 350, 6], [P.Echo, 500, 7], [P.Foxtrot, 420, 5], [P.India, 500, 7], [P.Juliet, 400, 5], [P.Juliet, 500, 7], [P.Kilo, 400, 5]]
+      .sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : a[1] - b[1])), 'kept whole');
+  assert.deepEqual(await rowOf(db, P.Kilo), { score: 450, level: 6 }, 'Kilo: a single run set the row, so it is not repaired');
 
   // The untouched rows are exactly as they were.
   const after = await snapshot(db);
@@ -211,7 +224,7 @@ test('the repair puts each race-raised 🏆 row back to the best singleplayer sc
   assert.deepEqual(await snapshot(db, true), once, 'idempotent');
 
   // The kept copies are closed to the game's roles.
-  for (const sql of ['select * from plan61.scores_before', 'select * from plan61.held_before', 'select plan61.undo_repair()']) {
+  for (const sql of ['select * from plan61.scores_before', 'select * from plan61.held_before', 'select * from plan61.steps_moved', 'select plan61.undo_repair()']) {
     await assert.rejects(asAnon(db, sql), /permission denied/, sql);
   }
   await assert.rejects(asAnon(db, 'select * from public.score_retractions'), /permission denied/);
@@ -225,7 +238,7 @@ test('plan61.undo_repair() puts every row, step, held post and retraction back, 
   const repaired = await snapshot(db);
   await db.query('select plan61.undo_repair()');
   assert.deepEqual(await snapshot(db), before, 'exactly as before the repair');
-  for (const t of ['scores_before', 'steps_added', 'held_before', 'retractions_written']) {
+  for (const t of ['scores_before', 'steps_added', 'held_before', 'retractions_written', 'steps_moved']) {
     assert.equal((await db.query(`select count(*)::int as n from plan61.${t}`)).rows[0].n, 0, `plan61.${t} emptied`);
   }
   // Paste again: the same repair.
@@ -239,6 +252,22 @@ test('plan61.undo_repair() puts every row, step, held post and retraction back, 
   await db.query('select plan61.undo_repair()');
   assert.deepEqual(await rowOf(db, P.Alpha), { score: 700, level: 7 }, 'never below what the row holds by then');
   assert.deepEqual(await rowOf(db, P.Bravo), { score: 450, level: 7 }, 'a removed row comes back');
+});
+
+test('after the repair a hold never falls back onto an old race raise, even once the race runs have left run_log (90 days)', async () => {
+  const db = await freshDb();
+  await seed(db);
+  await db.exec(REPAIR);
+  // Juliet (repaired to 300) flies a real 600; Kilo's row is a real 450 over an old race raise of 400.
+  const j600 = await single(db, P.Juliet, 'Juliet', 600, 7);
+  assert.deepEqual(await rowOf(db, P.Juliet), { score: 600, level: 7 });
+  const kiloRuns = (await db.query("select run_id from public.run_log where player_id = $1 and mode = 'single' and score = 450", [P.Kilo])).rows;
+  // 90 days on: submit_runs has pruned every unheld run_log row older than that, the race runs with them.
+  await db.query("delete from public.run_log where mode = 'race'");
+  assert.equal(await db.query('select public.hold_run($1, $2) as r', [P.Juliet, j600]).then((r) => r.rows[0].r), true);
+  assert.deepEqual(await rowOf(db, P.Juliet), { score: 300, level: 4 }, 'Juliet falls back to her real 300, not a race raise');
+  assert.equal(await db.query('select public.hold_run($1, $2) as r', [P.Kilo, kiloRuns[0].run_id]).then((r) => r.rows[0].r), true);
+  assert.deepEqual(await rowOf(db, P.Kilo), { score: 300, level: 4 }, 'Kilo falls back past the old race raise of 400');
 });
 
 test('the repair changes nothing and says so when the plan 61 schema is not there yet', async () => {

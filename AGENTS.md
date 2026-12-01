@@ -599,7 +599,7 @@ device wrote first under that run id). `post_is_race`, `post_must_hold`, `post_r
 match mode `single` only (plan 61): a race run never explains, holds or releases a 🏆 row, and `hold_run`'s fallback skips race-backed steps. `board_post` refuses a raise that a race run explains (held or not, any level) or that equals a `score_retractions` row, unless an unheld single run backs it: no hold, no step, whatever `require_run` says. `streak_days` still counts `single` only.
 **Race halves** (plan 61 removed plan 39's 2.8 summary): a split-screen race's half keeps no run summary. `Play.runSummaryMode` returns null for any match half, so no `race` run leaves a device; only the server writes mode `race` rows, for counted online races. Each press flaps the half it belongs to (and would count in its summary, were one kept): `onPointerDown` / `onPointerUp` (`localPointer`, the pointer's `downX`), `onFlapKey` / `onFlapKeyUp` (single player only), `versusInput` (a key group's flap key, a pad's A or RT), `onVersusKeyUp`, `onPadPress`.
 
-**Retractions** (plan 61): `score_retractions` (owner-only; `fold_player` moves it) holds the race bests `db/plan61-repair.sql` took off a player's 🏆 rows. The anon `own_retractions(p_player_id)` (jsonb) lists them. `Play.dropRetractions` (Play.js:2500; `fetchRetractions` in src/leaderboard.js:1102, `dropRetracted` in src/save.js:228, the submit store's forget) runs before `pullBoardBests`, once per page load and id and again after a Load (`forgetBoardCache`): a top entry with a retraction's score, level and 🚽 leaves, and a last confirmed submit of that kind holding that score is forgotten, so the real best below it posts. `board_post` refuses a post equal to a retraction unless an unheld single run backs it. tests/retractions.test.js.
+**Retractions** (plan 61): `score_retractions` (owner-only; `fold_player` moves it) holds the race bests `db/plan61-repair.sql` took off a player's 🏆 rows: every race-backed raise of each repaired player (a player raised by two races had both pulled onto their devices), and each held race post it set aside. The anon `own_retractions(p_player_id)` (jsonb) lists them. `Play.dropRetractions` (Play.js:2500; `fetchRetractions` in src/leaderboard.js:1102, `dropRetracted` in src/save.js:228, the submit store's forget) runs before `pullBoardBests`, once per page load and id and again after a Load (`forgetBoardCache`): a top entry with a retraction's score, level and 🚽 leaves, and a last confirmed submit of that kind holding that score is forgotten, so the real best below it posts. `board_post` refuses a post equal to a retraction unless an unheld single run backs it. tests/retractions.test.js.
 
 **Loading splash** (2026-11-12, v0.15.0, plan `.claude/plans/Archive/01-loading-screen.plan.md`): the page's front
 door on every load, phone and desktop. `index.html`'s `#splash` (cream, the bobbing `poop.png` inside a
@@ -3312,8 +3312,12 @@ assets/                     Contract PNGs + README.md (the art contract).
   sfx/Advent_PieceLock.mp3  (lazy, in season, plan 17) The lock click as it lands in its cell.
 
 db/plan61-repair.sql       One-off repair (plan 61), pasted after schema.sql, NOT part of it: takes
-                            race-made bests off 🏆, fills score_retractions, keeps the old rows in the
-                            private schema plan61. Undo: `select plan61.undo_repair();`.
+                            race-made bests off 🏆 (each row back to the player's best singleplayer
+                            score, or off the board), retracts every race raise of a repaired player
+                            (score_retractions), moves held race posts and every player's race-backed
+                            score_steps rows out (so hold_run never falls back onto one, even after
+                            run_log's 90 days), keeping all of it in the private schema plan61.
+                            Undo: `select plan61.undo_repair();`. tests/plan61Repair.test.js.
 db/schema.sql               Supabase schema: scores table (player_id = save-code id,
                             name, score, toilet, updated_at), RLS + a column grant
                             that hides player_id; player_aliases (old id → the id it

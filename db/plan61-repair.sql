@@ -38,15 +38,22 @@
 --      (then it is a real run too). The new client drops a matching score from the player's own saves
 --      (own_retractions), and board_post refuses a post equal to one (a stale device, or a race whose
 --      run left run_log after 90 days). Each retraction written is kept in plan61.retractions_written.
--- Left alone: toilet rows; rows whose best a single run set; held posts with no race run behind them
+--   5. Moves every race-backed score_steps row, of every player, out of score_steps into
+--      plan61.steps_moved, whole. hold_run falls back to "the best before" through score_steps and skips
+--      a race-backed step only while run_log still holds that race run (90 days): from about 22 Feb 2027
+--      a hold could otherwise put an old race score back on the board (stage re-review, 1 Dec). No race
+--      raise can be written after the schema paste, so score_steps then holds singleplayer raises only.
+--      Paste this file before the race runs of late November leave run_log (about 22 Feb 2027): after
+--      that it can no longer tell a race raise from any other.
+-- Left alone: toilet rows; rows whose best a single run set (their race raises still move, step 5); held posts with no race run behind them
 -- (a forged post looks the same; read them by eye with 0.0's third query); 👑 counters and badges
 -- (plan 61, D4 a). No id is shown.
 --
 -- Check: plan 61's diagnostic 0.0 again: its first query returns no rows.
 -- Undo (owner): select plan61.undo_repair();
 --   Each kept row goes back to its race best (never below what the row holds by then, so a score
---   flown since is kept), the steps it wrote go, the held posts go back to held_scores, the
---   retractions it wrote go, and the kept tables are emptied. A paste of this file afterwards repairs
+--   flown since is kept), the steps it wrote go, the race raises it moved come back, the held posts
+--   go back to held_scores, the retractions it wrote go, and the kept tables are emptied. A paste of this file afterwards repairs
 --   again. Ids are resolved first (resolve_player), so a merge since then is followed.
 -- When sure (no undo after it): drop schema plan61 cascade;
 
@@ -98,6 +105,15 @@ create table if not exists plan61.held_before (     -- step 3: each held_scores 
   released_at timestamptz,
   moved_at    timestamptz not null default now()
 );
+create table if not exists plan61.steps_moved (     -- step 5: each race-backed score_steps row it moved, whole
+  player_id text not null,
+  toilet    boolean not null,
+  score     int  not null,
+  level     int  not null,
+  run_id    text,
+  at        timestamptz not null,
+  moved_at  timestamptz not null default now()
+);
 create table if not exists plan61.retractions_written ( -- step 4: each score_retractions row it wrote
   player_id text not null,
   toilet    boolean not null,
@@ -110,6 +126,7 @@ alter table plan61.scores_before enable row level security;
 alter table plan61.steps_added enable row level security;
 alter table plan61.held_before enable row level security;
 alter table plan61.retractions_written enable row level security;
+alter table plan61.steps_moved enable row level security;
 revoke all on all tables in schema plan61 from public, anon, authenticated;
 
 create or replace function plan61.undo_repair()
@@ -141,7 +158,9 @@ begin
   on conflict (id) do nothing;
   delete from public.score_retractions x using plan61.retractions_written w
    where x.player_id = public.resolve_player(w.player_id) and x.toilet = w.toilet and x.score = w.score and x.level = w.level;
-  truncate plan61.scores_before, plan61.steps_added, plan61.held_before, plan61.retractions_written;
+  insert into public.score_steps (player_id, toilet, score, level, run_id, at)
+  select public.resolve_player(m.player_id), m.toilet, m.score, m.level, m.run_id, m.at from plan61.steps_moved m;
+  truncate plan61.scores_before, plan61.steps_added, plan61.held_before, plan61.retractions_written, plan61.steps_moved;
 end;
 $$;
 revoke execute on function plan61.undo_repair() from public, anon, authenticated;
@@ -241,6 +260,14 @@ begin
   insert into plan61.retractions_written (player_id, toilet, score, level, at)
   select player_id, toilet, score, level, at from ins
   on conflict do nothing;
+
+  -- 5. Every race-backed raise, of every player, out of score_steps, kept whole.
+  with moved as (
+    delete from public.score_steps st
+    where exists (select 1 from public.run_log r where r.player_id = st.player_id and r.run_id = st.run_id and r.mode = 'race')
+    returning st.player_id, st.toilet, st.score, st.level, st.run_id, st.at)
+  insert into plan61.steps_moved (player_id, toilet, score, level, run_id, at, moved_at)
+  select player_id, toilet, score, level, run_id, at, v_now from moved;
 end;
 $$;
 
@@ -251,4 +278,5 @@ select (select count(*) from plan61.scores_before) as rows_repaired,
                              and s.toilet = k.toilet)) as rows_removed,
        (select count(*) from plan61.steps_added) as steps_written,
        (select count(*) from plan61.held_before) as held_posts_moved,
+       (select count(*) from plan61.steps_moved) as race_raises_moved,
        (select count(*) from plan61.retractions_written) as retractions_written;
