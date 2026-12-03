@@ -203,8 +203,9 @@ export class Over extends Phaser.Scene {
       this.rankText = inBand(this.add.text(cx + T.over.rankBox.dx, cy + T.over.rankBox.dy, '', { ...style, fontSize: '36px', color: '#ffd700' }).setOrigin(0.5));
       this.setRank(testRun ? '' : trialPlaceCell(trial.place));
       if (!testRun && !notCounted) {
+        const placeToken = (this.placeToken = {}); // this panel's: a late answer for an earlier run's panel lands nowhere (stage review 4)
         Promise.resolve(play?.trialPlaceAfter?.(trial.sync, trial)).then((place) => {
-          if (place !== undefined && this.rankText) this.setRank(trialPlaceCell(place));
+          if (place !== undefined && this.rankText && this.placeToken === placeToken) this.setRank(trialPlaceCell(place));
         });
       }
     }

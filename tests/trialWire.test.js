@@ -137,7 +137,8 @@ test('endRun keeps the trial\'s sync for Over, and Over fills its place cell fro
   assert.match(PLAY, /this\.trialSync = this\.syncLeaderboard\(\);/);
   assert.match(PLAY, /rev: tr\.rev, sync: this\.trialSync \?\? null,/);
   assert.match(OVER, /play\?\.trialPlaceAfter\?\.\(trial\.sync, trial\)/);
-  assert.match(OVER, /if \(place !== undefined && this\.rankText\) this\.setRank\(trialPlaceCell\(place\)\);/);
+  assert.match(OVER, /const placeToken = \(this\.placeToken = \{\}\);/, 'a token per panel (stage review 4): a late answer for an earlier run never lands on a newer panel');
+  assert.match(OVER, /if \(place !== undefined && this\.rankText && this\.placeToken === placeToken\) this\.setRank\(trialPlaceCell\(place\)\);/);
 });
 
 test('the overlay redraws the chosen row\'s place and the detail line once its board answers (Trials is not loadable in Node)', () => {

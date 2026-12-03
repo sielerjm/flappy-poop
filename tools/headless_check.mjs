@@ -9057,7 +9057,7 @@ export async function run(url = DEFAULT_URL, { only = null, date = null } = {}) 
         }
         return false;
       };
-      const KEYS = [LEADERBOARD.trialKey, LEADERBOARD.trialQueueKey, LEADERBOARD.runQueueKey];
+      const KEYS = [LEADERBOARD.trialKey, LEADERBOARD.trialQueueKey, LEADERBOARD.runQueueKey, 'flappyPoop.advent.2026'];
       const load = async ({ clear = false } = {}) => {
         if (clear) await evaluate(`(${JSON.stringify(KEYS)}.forEach((k) => localStorage.removeItem(k)), true)`);
         await cdp.send('Page.navigate', { url: `${url}/?r=${Date.now()}` });
@@ -9126,10 +9126,18 @@ export async function run(url = DEFAULT_URL, { only = null, date = null } = {}) 
       ok(dec.day === '2026-12-31' && !dec.trials && dec.count === null && dec.advent && decStart.ok === false && decStart.state === 'ready', `31 Dec: no 💪 on the home screen, the Advent button shows, and startTrial refuses (${JSON.stringify({ ...dec, ...decStart })})`);
 
       // --- 1 Jan: the 💪, a named player, the overlay and its board ---
+      // This device holds one December piece, so the Advent book keeps its home in the save panel's 🧩 (stage review 4).
+      await evaluate(`(localStorage.setItem('flappyPoop.advent.2026', JSON.stringify({ found: { 5: '2026-12-05' } })), true)`);
       await pinClock('2027-01-01');
       await load();
       const jan = await home();
       ok(jan.day === '2027-01-01' && jan.trials && jan.count === `0/${TR.list.length}` && !jan.advent, `1 Jan: the 💪 in the Advent button's slot with ${jan.count}, the Advent button gone (${JSON.stringify(jan)})`);
+      await evaluate(`(${play}.openSavePanel(), true)`);
+      await until(`Boolean(document.getElementById('save-advent-btn'))`, 30);
+      const book = await evaluate(`JSON.stringify({ season: ${play}.adventBook?.() ?? null, shown: document.getElementById('save-advent-btn')?.hidden === false, text: document.getElementById('save-advent-btn')?.textContent ?? null })`).then(JSON.parse);
+      await evaluate(`import('./src/ui/savePanel.js').then((m) => (m.closeSavePanel(), true))`);
+      ok(Boolean(book.season) && book.shown && String(book.text).includes('Advent'), `1 Jan, a piece holder: the save panel's 🧩 Advent button is the book's way in (${JSON.stringify(book)})`);
+      await until(`${play}.state === 'ready'`, 30);
       const pid = await evaluate(`import('./src/save.js').then((m) => { const p = ${play}; p.setSaveState(m.ensureId(m.saveLocal({ ...p.getSaveState(), name: 'TrialTester', top: [] }))); return p.save.id; })`);
       await evaluate(`(globalThis.__trRows = ${JSON.stringify(boardRows(10, 12))}, globalThis.__trStats = { trial: [{ id: 'fast_food', best: 9, place: 3, maxPipes: 9 }] }, ${play}.handleChrome('trials'), true)`);
       await until(`__flappy.scene.isActive('Trials')`, 40);

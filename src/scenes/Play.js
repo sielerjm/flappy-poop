@@ -6604,7 +6604,9 @@ export class Play extends Phaser.Scene {
     facts.fourOfAKind = Boolean(this.fourOfAKind);
     facts.adventTrees = this.adventTrees(day); // the 🎄 / 🌲 badges (plan 17, 2.6b)
     const now = Date.now();
-    const { prevRunAt, winTimes } = this.careerStore.markRun(now, mode === 'single' && Boolean(this.won));
+    // A 💪 trial leaves the run clock alone (stage review 4): 🧱's days away and 🏃's wins are single and Daily badges, so a
+    // trial flown first after a break neither earns 🧱 nor uses it up for the next run.
+    const { prevRunAt, winTimes } = mode === 'trial' ? { prevRunAt: null, winTimes: [] } : this.careerStore.markRun(now, mode === 'single' && Boolean(this.won));
     facts.daysSinceLastRun = daysBetween(prevRunAt, now); // 🧱 null on this device's first run
     facts.winsLast7Days = winsInWindow(winTimes, now); // 🏃
     this.careerStore.addRun(runDeltas(facts));

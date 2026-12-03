@@ -213,7 +213,7 @@ test('endRun: a trial records its best and ✓ in the trial store and its career
   assert.deepEqual(s.trialResult, { pipes: 30, best: 30, newBest: true, cleared: true, newCleared: true });
   assert.equal(store.best(P, 'squeeze', 1), 30);
   assert.equal(Boolean(store.cleared(P).squeeze), true);
-  assert.deepEqual(calls, ['summary', 'career', 'career', 'sync'], 'the summary, the career (markRun, addRun) and the sync; no best.save');
+  assert.deepEqual(calls, ['summary', 'career', 'sync'], 'the summary, the career\'s counters (addRun) and the sync; no best.save, and no markRun (stage review 4: a trial leaves 🧱\'s days-away clock and 🏃\'s wins as they were)');
   assert.deepEqual(added, { trialGames: 1, deaths: 1, pipes: 30 }, 'trialGames and the pipes it flew itself (not level 3\'s counted pairs)');
   assert.deepEqual(s.save.top, [], 'no top-list entry');
   assert.equal(Boolean(s.personalBest), false);
