@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs';
 import { playScene, absorb, fakeStorage, registry, toggleStub } from './support/scenes.js';
 import { LEADERBOARD, TUNING as T } from '../src/config.js';
 import { createSettingsStore, levelDiff, utcDayKey } from '../src/logic.js';
-import { createTrialStore, createDailyStore, createDailyQueue, createRunQueue, createStreakStore } from '../src/leaderboard.js';
+import { createTrialStore, createTrialQueue, createDailyStore, createDailyQueue, createRunQueue, createStreakStore } from '../src/leaderboard.js';
 import { trialById, trialSeed, trialDiff, trialsOpen } from '../src/trials.js';
 
 const P = 'TestPlayerAAAAAAAAAAAA';
@@ -173,17 +173,16 @@ test('createTrialStore: the best per player, trial and rev (kept larger), ✓ pe
 });
 
 /** A Play at a trial's game over: what endRun reads, a real trial store, spies for the rest. */
-function trialOver({ flown = 0, playerId = P, test = false, store = createTrialStore(fakeStorage()) } = {}) {
-  const storage = fakeStorage();
+function trialOver({ flown = 0, playerId = P, test = false, store = createTrialStore(fakeStorage()), storage = fakeStorage(), name = 'Tester' } = {}) {
   const calls = [];
   const NONE = { getChildren: () => [] };
   const s = playScene({
     match: null, runIsTest: test, runIsEducation: false, runIsDaily: false, runIsTrial: true, state: 'playing',
     trial: { id: 'squeeze', rev: 1, goal: 25, startPipes: 35, playerId, reached: flown >= 25 },
-    pipes: NONE, items: NONE, beans: NONE, save: { id: P, name: 'Tester', top: [] }, toilet: false,
+    pipes: NONE, items: NONE, beans: NONE, save: { id: P, name, top: [] }, toilet: false,
     best: { save: (n) => calls.push(['best.save', n]), load: () => 0 },
     careerStore: { markRun: () => calls.push('career'), addRun: () => calls.push('career'), totals: () => ({}), unlocked: () => ({}), unlock: () => [] },
-    streakStore: createStreakStore(storage), dailyStore: createDailyStore(storage), dailyQueue: createDailyQueue(storage), runQueue: createRunQueue(storage),
+    streakStore: createStreakStore(storage), dailyStore: createDailyStore(storage), dailyQueue: createDailyQueue(storage), runQueue: createRunQueue(storage), trialQueue: createTrialQueue(storage),
     trialStore: store, collected: {}, closeCallsByLevel: {}, score: flown, level: 3, pipesPassed: 35 + flown, won: false, runBadges: [],
     queueRunSummary: () => calls.push('summary'), syncLeaderboard: () => calls.push('sync'),
   });
@@ -203,12 +202,28 @@ test('endRun: a trial records its best and ✓ in the trial store only: no 🏆 
   assert.equal(Boolean(s.personalBest), false);
   assert.deepEqual(s.streakStore.load(), {}, 'a trial keeps no streak day');
   assert.equal(s.dailyStore.peek(), null);
+  assert.deepEqual(s.trialQueue.load(), [{ playerId: P, trial: 'squeeze', rev: 1, pipes: 30, name: 'Tester' }], 'the new best waits for its board (4.1)');
+});
+
+test('endRun queues a trial best only when it is new on this device: a lower run queues nothing, a higher one takes the queued one\'s place; an unnamed device queues it with no name (plan 33, 4.1)', () => {
+  const storage = fakeStorage();
+  const store = createTrialStore(storage);
+  const fly = (flown, name = 'Tester') => {
+    const { s } = trialOver({ flown, store, storage, name });
+    s.endRun();
+    return s.trialQueue.load().map((e) => [e.pipes, e.name]);
+  };
+  assert.deepEqual(fly(20, ''), [[20, null]], 'no username yet: queued under the id with no name (it posts once one is saved)');
+  assert.deepEqual(fly(12), [[20, null]], 'a lower run: nothing new to post');
+  assert.deepEqual(fly(27), [[27, 'Tester']], 'a new best in the place of the queued one');
+  assert.deepEqual(fly(0), [[27, 'Tester']], 'a run that flew no pipe of its own is nothing');
 });
 
 test('endRun: a test-mode trial (practice) records nothing at all', () => {
   const { s, calls, store } = trialOver({ flown: 40, test: true });
   s.endRun();
   assert.deepEqual(calls, []);
+  assert.deepEqual(s.trialQueue.load(), [], 'nothing queued');
   assert.equal(store.best(P, 'squeeze', 1), 0);
   assert.equal(s.trialResult ?? null, null);
 });

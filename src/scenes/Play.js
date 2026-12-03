@@ -173,7 +173,7 @@ import { perfMark, perfSteps, perfRunStart } from '../ui/perfMeter.js';
 import { createFinishTexture } from '../ui/finish.js';
 import { createLightTexture } from '../ui/pipeShade.js';
 import { createLevelBar } from '../ui/levelBar.js';
-import { enrolResearch, submitResearchEvents, deleteResearch, createEduShareStore, shareEducation, renameEducation, unshareEducation, submitEducationGrades, fetchEducationBoard, createSubmitStore, createMergeStore, createRenameStore, createTournamentQueue, clearRacePosts, createDailyStore, createDailyQueue, createTrialStore, createAdventStore, createAdventQueue, clearAdventStores, submitAdventPiece, fetchAdventProgress, adventQualityToFill, fillAdventQuality, waitsForDailyRun, createRunQueue, submitRuns, waitsForRun, submitDailyScore, fetchDailyBoard, submitPlans, submitScore, submitTournament, checkNameAvailable, mergePlayers, fetchPlayerName, fetchRetractions, fetchRank, nameAction, createCareerStore, createStreakStore, fetchPlayDays, submitCounters, claimAchievements, fetchPlayerStats } from '../leaderboard.js';
+import { enrolResearch, submitResearchEvents, deleteResearch, createEduShareStore, shareEducation, renameEducation, unshareEducation, submitEducationGrades, fetchEducationBoard, createSubmitStore, createMergeStore, createRenameStore, createTournamentQueue, clearRacePosts, createDailyStore, createDailyQueue, createTrialStore, createTrialQueue, submitTrialScore, fetchTrialBests, createAdventStore, createAdventQueue, clearAdventStores, submitAdventPiece, fetchAdventProgress, adventQualityToFill, fillAdventQuality, waitsForDailyRun, createRunQueue, submitRuns, waitsForRun, submitDailyScore, fetchDailyBoard, submitPlans, submitScore, submitTournament, checkNameAvailable, mergePlayers, fetchPlayerName, fetchRetractions, fetchRank, nameAction, createCareerStore, createStreakStore, fetchPlayDays, submitCounters, claimAchievements, fetchPlayerStats } from '../leaderboard.js';
 import { createButton } from '../ui/button.js';
 import { createToggle } from '../ui/toggle.js';
 import { createCoinText } from '../ui/coinText.js';
@@ -330,6 +330,7 @@ export class Play extends Phaser.Scene {
     this.dailyStore = createDailyStore(); // this device's Daily Dump (🌞) attempt: claimed at the start, final at the crash
     this.trialStore = createTrialStore(); // this device's 💪 Trials (plan 33): best per trial and rev, ✓ per trial, each per player
     this.trialPlaces = this.trialPlaces ?? null; // { id: place } on each trial's board, for the overlay and profile (filled from 4.3; kept across restarts)
+    this.trialQueue = createTrialQueue(); // 💪 trial bests the board has not taken yet (plan 33, 4.1), each behind its run row
     this.dailyQueue = createDailyQueue(); // daily scores the board has not confirmed yet
     this.adventQueue = createAdventQueue(); // December's Advent pieces the board has not stored yet (plan 17, 2.6)
     this.adventStores = new Map(); // season → this device's found-day store (adventStoreFor)
@@ -1287,11 +1288,12 @@ export class Play extends Phaser.Scene {
     return lip === null ? null : lip - this.poop.y;
   }
 
-  /** Is a queued run the one behind a best this device has not posted yet (a 🏆 plan or a queued 🌞 score)? The queue keeps it. An older client's queued race run (plan 39, 2.8) backs nothing now (plan 61) and goes with the next send. */
+  /** Is a queued run the one behind a best this device has not posted yet (a 🏆 plan, a queued 🌞 score or a queued 💪 best)? The queue keeps it. An older client's queued race run (plan 39, 2.8) backs nothing now (plan 61) and goes with the next send. */
   runBehindUnposted(q) {
     const r = q?.row;
     if (!r) return false;
     if (r.mode === 'daily') return (this.dailyQueue?.load?.() ?? []).some((e) => e.playerId === q.playerId && e.day === r.day && e.score === r.score);
+    if (r.mode === 'trial') return (this.trialQueue?.load?.() ?? []).some((e) => e.playerId === q.playerId && e.trial === r.trial && e.rev === r.trial_rev && e.pipes === r.score); // plan 33, 4.1
     if (r.mode === 'race') return false;
     const id = this.save?.id ?? null;
     return q.playerId === id && submitPlans(this.save, this.submitStore?.load?.() ?? {}).some((p) => Boolean(p.toilet) === Boolean(r.toilet) && p.score === r.score && p.level === r.level);
@@ -2401,6 +2403,7 @@ export class Play extends Phaser.Scene {
     this.boardBestsFor = null;
     this.retractionsFor = null;
     this.registry?.remove?.('playDaysFor'); // the same code loaded again on this page asks for its days again (34.14)
+    this.registry?.remove?.('trialBestsFor'); // and for its 💪 bests (plan 33, 4.1)
   }
 
   /**
@@ -2438,7 +2441,7 @@ export class Play extends Phaser.Scene {
     const research = tournaments.then(() => this.drainResearch());
     // Daily Dump scores carry their own id too; a device with no username sends them under the
     // name they were queued with (a named device sends after the name check below).
-    if (!this.save?.name) return research.then(() => this.drainRuns()).then(() => this.drainDaily()).then(() => this.drainAdvent()).then(() => this.pullAdventProgress()).catch(() => {});
+    if (!this.save?.name) return research.then(() => this.drainRuns()).then(() => this.drainDaily()).then(() => this.drainTrial()).then(() => this.drainAdvent()).then(() => this.pullAdventProgress()).catch(() => {});
     if (!this.save.id) this.save = ensureId(this.save);
     const id = this.save.id;
     const renamedHere = () => {
@@ -2455,6 +2458,8 @@ export class Play extends Phaser.Scene {
       .then(() => this.creditCareer()) // bests from other devices earn their score and level badges here
       .then(() => this.drainRuns()) // run summaries first, so the run behind each post below is stored (plan 30)
       .then(() => this.drainDaily())
+      .then(() => this.drainTrial()) // 💪 trial bests, each behind its run (plan 33, 4.1)
+      .then(() => this.pullTrialBests(id)) // and this player's bests from other devices, once a page load
       .then(() => this.drainAdvent()) // December's pieces after the Daily's scores and before the career's claims (plan 17, R6)
       .then(() => this.pullAdventProgress()) // the pieces found on other devices, once a page load
       .then(() => this.pullPlayDays(id)) // the day streaks, with the days played on other devices (34.13)
@@ -2521,6 +2526,48 @@ export class Play extends Phaser.Scene {
         return res;
       });
     });
+  }
+
+  /**
+   * Post the queued 💪 trial bests (trialQueue; plan 33, 4.1) as drainDaily posts the 🌞's: this player's under their
+   * current name, another player's left on this device under the name it was queued with, or dropped when it has none
+   * (a best flown before a username, then another player's code loaded: Q12, it stays that id's on this device). A post
+   * waits while its run is still queued (plan 30), so the server, which needs the run first, never holds it for want of
+   * one. What each answer does is createTrialQueue's ('too soon' and 'not_open' keep it for the next sync). Never rejects.
+   */
+  drainTrial() {
+    if (!this.trialQueue) return Promise.resolve();
+    return this.trialQueue.drain((e) => {
+      const name = (e.playerId === this.save?.id && this.save?.name) || e.name;
+      if (!name) return e.playerId === this.save?.id ? 'keep' : 'rejected';
+      const queued = !this.runsUnsent?.has(e.playerId) && waitsForRun(this.runQueue?.load?.() ?? [], { playerId: e.playerId, mode: 'trial', trial: e.trial, rev: e.rev, score: e.pipes });
+      if (this.postWaits(`t:${e.playerId}:${e.trial}:${e.rev}:${e.pipes}`, queued)) return 'keep'; // its run goes first (plan 30)
+      return submitTrialScore({ ...e, name }).then((res) => {
+        if (res === 'nameTaken' && e.playerId === this.save?.id) this.boardNameTaken = true;
+        return res;
+      });
+    });
+  }
+
+  /**
+   * This player's 💪 bests from any device (trial_bests; plan 33, 4.1) into the trial store, larger only, with the ✓ of a
+   * best at the goal: once a page load and player (registry trialBestsFor), and only while Trials are open (the board
+   * holds none before). Offline, or another player by the time it answers: nothing is filed and the next sync asks
+   * again. The home 💪's x/7 is redrawn. Never rejects or throws.
+   */
+  pullTrialBests(id) {
+    try {
+      if (!id || !this.trialStore?.mergeBests || this.registry?.get?.('trialBestsFor') === id || !this.trialsOpenNow()) return Promise.resolve();
+      return fetchTrialBests(id)
+        .then((list) => {
+          if (!list || this.save?.id !== id) return;
+          this.registry?.set?.('trialBestsFor', id);
+          if (this.trialStore.mergeBests(id, list, utcDayKey()) && !this.match) this.refreshTrialsButton?.(dailyDay(this.registry));
+        })
+        .catch(() => {});
+    } catch {
+      return Promise.resolve();
+    }
   }
 
   /** The 🌞 board for `day` as this player sees it (fetchDailyBoard), or null. A method so tests can stub it. */
@@ -6334,9 +6381,11 @@ export class Play extends Phaser.Scene {
       return;
     }
     // A 💪 trial (plan 33) records only itself: its best and ✓ in the trial store, never the 🏆 top list, best, career
-    // or a streak (its career counters and post come in plan 33, 4.1 and 4.2). One with no pipe of its own is nothing.
+    // or a streak (its career counters come in plan 33, 4.2). A new best on this device waits in the trial queue for its
+    // board (4.1). One with no pipe of its own is nothing.
     if (this.runIsTrial) {
       this.trialResult = this.runNotCounted ? null : this.recordTrial();
+      if (this.trialResult?.newBest) this.queueTrial(this.trialResult);
       this.syncLeaderboard();
       return;
     }
@@ -6371,6 +6420,20 @@ export class Play extends Phaser.Scene {
   recordTrial() {
     const t = this.trial;
     return this.trialStore.record(t.playerId, { id: t.id, rev: t.rev, pipes: this.runPipes(), goal: t.goal, day: utcDayKey() });
+  }
+
+  /**
+   * A trial run's new best (recordTrial's answer) into the trial queue (plan 33, 4.1), in the place of a lower one still
+   * waiting, with the username it has now (none yet: it waits for one; drainTrial). Its run row, queued first, stays
+   * pinned while it waits (runBehindUnposted). Never throws: the post never stops a run.
+   */
+  queueTrial(result) {
+    const t = this.trial;
+    try {
+      if (t?.playerId && result?.best > 0) this.trialQueue?.addBetter({ playerId: t.playerId, trial: t.id, rev: t.rev, pipes: result.best, name: this.save?.name ?? null });
+    } catch {
+      /* storage trouble: the best stays on the device */
+    }
   }
 
   /**

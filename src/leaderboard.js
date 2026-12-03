@@ -6,12 +6,12 @@
 // false / null (submitScore: { ok: false, reason }): the game treats the
 // leaderboard as garnish and never waits on it. Writes go through the SQL
 // functions in db/schema.sql (submit_score, merge_players, submit_tournament,
-// submit_daily_score, submit_counters, claim_achievements, the 📚 board's
+// submit_daily_score, submit_trial_score, submit_counters, claim_achievements, the 📚 board's
 // share_education, submit_education_grades, rename_education, unshare_education,
 // and the tester pilot's enrol_research, submit_research_events, delete_research);
 // reads are a plain select on the columns the publishable key is allowed to see,
 // plus the name_available, player_rank, player_name, tournament_board,
-// daily_board, player_stats and education_board functions.
+// daily_board, trial_board, trial_bests, player_stats and education_board functions.
 
 import { LEADERBOARD, TUNING } from './config.js';
 import { recordScore, bestByToilet, validateName } from './save.js';
@@ -948,12 +948,14 @@ export function createRunQueue(storage = browserStorage(), { key = LEADERBOARD.r
 
 /**
  * Is the run behind this post still waiting in the run queue (plan 30)? want: { playerId, mode:
- * 'single', toilet, score, level } for a 🏆 post, { playerId, mode: 'daily', day, score } for a 🌞 one.
+ * 'single', toilet, score, level } for a 🏆 post, { playerId, mode: 'daily', day, score } for a 🌞 one,
+ * { playerId, mode: 'trial', trial, rev, score } for a 💪 one (plan 33, 4.1: score is its pipes, as the row's).
  */
 export function waitsForRun(entries, want) {
   return (Array.isArray(entries) ? entries : []).some((q) => {
     const r = q?.row;
     if (!r || q.playerId !== want.playerId || r.mode !== want.mode || r.score !== want.score) return false;
+    if (want.mode === 'trial') return r.trial === want.trial && r.trial_rev === want.rev;
     return want.mode === 'daily' ? r.day === want.day : Boolean(r.toilet) === Boolean(want.toilet) && r.level === want.level;
   });
 }
@@ -1425,9 +1427,10 @@ function cleanTrialPlayer(rec) {
 }
 
 /**
- * The 💪 trial store (`flappyPoop.trial`): best(), cleared() and record(), each for one player. record() keeps the
- * larger best per trial and rev and marks the trial's ✓ (permanent, per trial id, never per rev, its first day kept)
- * once a run reaches the goal. Nothing here posts; the queue joins it in plan 33, 4.1.
+ * The 💪 trial store (`flappyPoop.trial`): best(), cleared(), record() and mergeBests(), each for one player. record()
+ * keeps the larger best per trial and rev and marks the trial's ✓ (permanent, per trial id, never per rev, its first
+ * day kept) once a run reaches the goal. Nothing here posts: a new best goes to the trial queue (createTrialQueue, plan
+ * 33, 4.1), and the board's bests come back through mergeBests.
  */
 export function createTrialStore(storage = browserStorage(), key = LEADERBOARD.trialKey) {
   const clean = (raw) => {
@@ -1465,7 +1468,133 @@ export function createTrialStore(storage = browserStorage(), key = LEADERBOARD.t
       box.write({ players: { ...all.players, [pid]: next } });
       return { pipes, best, newBest: pipes > prev, cleared: had || reached, newCleared: reached && !had };
     },
+    /**
+     * The board's bests for this player (trial_bests: [{ id, rev, best }], from any device; plan 33, 4.1): each raises
+     * the stored best of a trial this build knows, never lowers one, and a best at the trial's goal on any rev is its
+     * ✓, dated `day` unless it already has one. Returns whether anything changed; junk changes nothing.
+     */
+    mergeBests(pid, list, day) {
+      if (!TRIAL_PLAYER_RE.test(pid ?? '') || !Array.isArray(list) || !DAY_RE.test(day ?? '')) return false;
+      const all = box.read();
+      const rec = all.players[pid] ?? { best: {}, cleared: {} };
+      const best = { ...rec.best };
+      const cleared = { ...rec.cleared };
+      let changed = false;
+      for (const e of list) {
+        const tr = trialById(e?.id);
+        if (!tr || !Number.isInteger(e.rev) || e.rev < 1 || e.rev > 999999 || !Number.isInteger(e.best) || e.best < 1 || e.best > TRIAL_PIPES_MAX) continue;
+        const k = `${e.id}:${e.rev}`;
+        if (e.best > (best[k] ?? 0)) {
+          best[k] = e.best;
+          changed = true;
+        }
+        if (e.best >= tr.goal && !cleared[e.id]) {
+          cleared[e.id] = day;
+          changed = true;
+        }
+      }
+      if (changed) box.write({ players: { ...all.players, [pid]: { best, cleared } } });
+      return changed;
+    },
   };
+}
+
+/** A queued 💪 trial best, or null: { playerId, trial, rev, pipes, name }; `name` as queued (null with no username yet). */
+function normalizeTrialEntry(raw) {
+  if (!raw || typeof raw !== 'object' || typeof raw.playerId !== 'string' || !ID_RE.test(raw.playerId)) return null;
+  const { trial, rev, pipes } = raw;
+  // A trial id by shape, not by this build's list: a newer build's queued best still posts from an older one.
+  if (typeof trial !== 'string' || !TRIAL_KEY_RE.test(trial) || !Number.isInteger(rev) || rev < 1 || rev > 999999) return null;
+  if (!Number.isInteger(pipes) || pipes < 1 || pipes > TRIAL_PIPES_MAX) return null;
+  const name = typeof raw.name === 'string' && validateName(raw.name).ok ? raw.name : null;
+  return { playerId: raw.playerId, trial, rev, pipes, name };
+}
+
+const trialEntryId = (e) => `${e.playerId}:${e.trial}:${e.rev}`;
+
+/**
+ * 💪 trial bests waiting for submit_trial_score (plan 33, 4.1), one per player, trial and rev (`player:trial:rev`), at
+ * most `max` (the oldest go first). addBetter() puts a higher best in the place of the queued one. drain(submit) posts
+ * them in order with submit(entry) → submitTrialScore's words: 'ok' and 'kept' (the board has a best at least as high,
+ * or holds this one) take the entry out, 'rejected' too; 'nameTaken' keeps it and stops; 'notOpen' (before the
+ * Trials open), 'keep' ('too soon': the server paces a player's trial raises 5 s apart, on any trial; offline) keep it
+ * and stop, so the next sync sends it. Its run row goes first: the caller holds a post back while its run waits.
+ */
+export function createTrialQueue(storage = browserStorage(), { key = LEADERBOARD.trialQueueKey, max = LEADERBOARD.trialQueueMax } = {}) {
+  const q = createPostQueue(storage, { key, max, normalize: normalizeTrialEntry, idOf: trialEntryId });
+  return {
+    load: q.load,
+    add: q.add,
+    /** Queue a best, in place of the one waiting for that player, trial and rev only when higher. Returns the entry that stays queued, or null. */
+    addBetter: (raw) => q.replace(raw, (queued, e) => e.pipes > queued.pipes),
+    outcome: q.outcome,
+    retain: q.retain,
+    drain(submit) {
+      return q.drain(async (e) => {
+        const res = await submit(e);
+        if (res === 'ok' || res === 'kept') return 'ok';
+        return res === 'rejected' || res === 'nameTaken' ? res : 'keep';
+      });
+    },
+  };
+}
+
+/**
+ * Post one 💪 trial best (submit_trial_score; plan 33, 3.3) under `entry.name`: 'ok' (the board has it), 'kept' (it
+ * raises nothing, or the server holds it: plan 30), 'notOpen' (before TUNING.trials.from: nothing written), 'nameTaken'
+ * (another player holds the name), 'rejected' (a "bad …" refusal, or a malformed entry: never sent), else 'keep'
+ * ('too soon', offline, a server without the function).
+ */
+export async function submitTrialScore(entry, opts = {}) {
+  const e = normalizeTrialEntry(entry);
+  if (!e || !e.name) return 'rejected';
+  const body = { p_player_id: e.playerId, p_name: e.name, p_trial: e.trial, p_rev: e.rev, p_pipes: e.pipes };
+  const out = await request('/rpc/submit_trial_score', { method: 'POST', errors: true, body }, opts);
+  if (out?.error) {
+    if (/name taken/i.test(out.message)) return 'nameTaken';
+    return out.status === 400 && /bad (player id|name|trial|rev|pipes)/i.test(out.message) ? 'rejected' : 'keep';
+  }
+  if (out === 'ok' || out === 'kept') return out;
+  return out === 'not_open' ? 'notOpen' : 'keep';
+}
+
+/** A 💪 board row { rank, name, pipes, me, total } from trial_board, or null. */
+function normalizeTrialRow(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const { rank, name, pipes, total } = raw;
+  if (!Number.isInteger(rank) || rank < 1 || typeof name !== 'string' || !validateName(name).ok) return null;
+  if (!COUNT(pipes) || pipes > TRIAL_PIPES_MAX || !COUNT(total)) return null;
+  return { rank, name, pipes, me: Boolean(raw.me), total };
+}
+
+/**
+ * A 💪 trial's board on its current rev (trial_board; plan 33, 3.5): the top LEADERBOARD.trialLimit by pipes, plus this
+ * player's row (me, with its rank and the board's total) when it is below them; [] for a board nobody is on yet; null
+ * for a junk trial id (never sent), junk rows or no answer. opts.offset: a later page (none in push 1).
+ */
+export async function fetchTrialBoard(playerId, trial, opts = {}) {
+  if (typeof trial !== 'string' || !TRIAL_KEY_RE.test(trial)) return null;
+  const limit = opts.config?.trialLimit ?? LEADERBOARD.trialLimit;
+  const id = typeof playerId === 'string' && ID_RE.test(playerId) ? playerId : null;
+  const out = await request('/rpc/trial_board', { method: 'POST', body: { p_player_id: id, p_trial: trial, p_limit: limit, ...offsetField(opts.offset) } }, opts);
+  if (!Array.isArray(out)) return null;
+  const rows = out.map(normalizeTrialRow);
+  if (rows.some((r) => r === null)) return null;
+  return rows.sort((a, b) => a.rank - b.rank);
+}
+
+/**
+ * This player's own 💪 bests on the board (trial_bests; plan 33, 3.5), every trial and rev, from any device: [{ id, rev,
+ * best }] (junk entries dropped; a newer build's trial kept, the store records only known ones), or null for a junk id
+ * (never sent) or no answer.
+ */
+export async function fetchTrialBests(playerId, opts = {}) {
+  if (typeof playerId !== 'string' || !ID_RE.test(playerId)) return null;
+  const out = await request('/rpc/trial_bests', { method: 'POST', body: { p_player_id: playerId } }, opts);
+  if (!Array.isArray(out)) return null;
+  return out
+    .filter((e) => e && typeof e.id === 'string' && TRIAL_KEY_RE.test(e.id) && Number.isInteger(e.rev) && e.rev >= 1 && e.rev <= 999999 && COUNT(e.best) && e.best <= TRIAL_PIPES_MAX)
+    .map((e) => ({ id: e.id, rev: e.rev, best: e.best }));
 }
 
 /**
@@ -1665,7 +1794,21 @@ function normalizeProfile(raw) {
     tags: cleanTags(raw.tags),
     education: cleanEducation(raw.education),
     streaks: cleanStreaks(raw.streaks),
+    trial: cleanTrialStats(raw.trial),
   };
+}
+
+/**
+ * A profile's 💪 Trials (player_stats.trial; plan 33, 3.5 and 4.1): [{ id, best, place, maxPipes }] per trial, best and
+ * place null on a rev not flown yet (maxPipes, across revs, gives the ✓ count; trialProfileRows drops ids this build does
+ * not know); null when the server sends none (a schema from before plan 33).
+ */
+function cleanTrialStats(raw) {
+  if (!Array.isArray(raw)) return null;
+  const pos = (v) => (Number.isInteger(v) && v >= 1 ? v : null);
+  return raw
+    .filter((e) => e && typeof e === 'object' && typeof e.id === 'string' && TRIAL_KEY_RE.test(e.id))
+    .map((e) => ({ id: e.id, best: COUNT(e.best) ? e.best : null, place: pos(e.place), maxPipes: whole(e.maxPipes) }));
 }
 
 /** A profile's day streaks (player_stats, plan 34, 34.14): { single, daily }, each { now, best } in whole days (now never above best); null when the server sends none (a schema from before 34.14). */

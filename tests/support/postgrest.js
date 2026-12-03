@@ -52,7 +52,7 @@ export async function asAnon(db, sql, params = []) {
 }
 
 /** Functions that return a table (PostgREST answers an array of rows). */
-const TABLE_FNS = new Set(['education_board', 'tournament_board', 'daily_board', 'score_board']);
+const TABLE_FNS = new Set(['education_board', 'tournament_board', 'daily_board', 'score_board', 'trial_board']);
 /** Functions that return nothing (PostgREST answers 204 with no body). */
 const VOID_FNS = new Set(['merge_players', 'submit_score', 'submit_runs']);
 /** Argument types PostgREST would take from the function's signature (the rest are text). */
@@ -78,6 +78,7 @@ const CASTS = {
   p_pieces: '::jsonb', // submit_advent_piece's batch (plan 17, 2.6)
   p_season: '::int', // advent_progress, advent_board, fill_advent_quality
   p_scores: '::jsonb', // fill_advent_quality's batch (plan 54, Stage 3)
+  p_rev: '::int', // submit_trial_score's trial rev (plan 33, 4.1)
 };
 
 /**

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { LEADERBOARD, TUNING } from '../src/config.js';
-import { createSubmitStore, createMergeStore, createRenameStore, createTournamentQueue, nameAction, submitPlan, submitPlans, withOwnRows, boardPage, submitScore, submitTournament, checkNameAvailable, mergePlayers, fetchPlayerName, fetchTop, fetchRank, fetchTournamentBoard, submitDailyScore, fetchDailyBoard, createCareerStore, submitCounters, claimAchievements, fetchPlayerStats, createEduShareStore, shareEducation, renameEducation, unshareEducation, submitEducationGrades, fetchEducationBoard, enrolResearch, submitResearchEvents, deleteResearch } from '../src/leaderboard.js';
+import { createSubmitStore, createMergeStore, createRenameStore, createTournamentQueue, nameAction, submitPlan, submitPlans, withOwnRows, boardPage, submitScore, submitTournament, checkNameAvailable, mergePlayers, fetchPlayerName, fetchTop, fetchRank, fetchTournamentBoard, submitDailyScore, fetchDailyBoard, createCareerStore, submitCounters, claimAchievements, fetchPlayerStats, createEduShareStore, shareEducation, renameEducation, unshareEducation, submitEducationGrades, fetchEducationBoard, enrolResearch, submitResearchEvents, deleteResearch, submitTrialScore, createTrialQueue, fetchTrialBoard, fetchTrialBests, createTrialStore } from '../src/leaderboard.js';
 
 const config = { dataApi: 'https://x.example/rest/v1', publishableKey: 'sb_publishable_test', timeoutMs: 50, limit: 10, maxScore: 200 };
 
@@ -722,6 +722,7 @@ test('fetchPlayerStats asks by id or by name, and cleans the answer', async () =
     tags: ['dev', 'new'],
     education: { grade: 92.5, runs: 4, badges: { edu_grade_a: '2026-11-12' } },
     streaks: null,
+    trial: null,
   });
   // streaks (plan 34, 34.14): whole days, now never above best; null from a server before 34.14.
   const streaksOf = async (streaks) => (await fetchPlayerStats({ name: 'Alice' }, { fetch: fakeFetch({ status: 200, body: { ...body, streaks } }), config })).streaks;
@@ -1154,3 +1155,122 @@ test('the board scene asks one row past the page on every tab and calls 🏆\'s 
   assert.match(play, /fetchEducationBoard\(id, \{ offset, peek: true \}\)/, '📚 too (Play.fetchEduBoard)');
 });
 
+
+// ---------------------------------------------------------------------------
+// 💪 Trials (plan 33, 4.1): submit_trial_score, the trial queue, trial_board, trial_bests, player_stats.trial and the
+// store's merge of the board's bests. The same calls against db/schema.sql are in tests/trialSync.test.js.
+
+const TRIAL_E = { playerId: ID, trial: 'squeeze', rev: 1, pipes: 30, name: 'Alice' };
+const said = (word) => fakeFetch({ status: 200, body: JSON.stringify(word) });
+
+test('submitTrialScore posts the entry to submit_trial_score as p_* arguments and reads its answer (plan 33, 4.1)', async () => {
+  const ok = said('ok');
+  assert.equal(await submitTrialScore(TRIAL_E, { fetch: ok, config }), 'ok');
+  assert.equal(ok.calls[0].url, 'https://x.example/rest/v1/rpc/submit_trial_score');
+  assert.deepEqual(ok.calls[0].body, { p_player_id: ID, p_name: 'Alice', p_trial: 'squeeze', p_rev: 1, p_pipes: 30 });
+  assert.equal(await submitTrialScore(TRIAL_E, { fetch: said('kept'), config }), 'kept', 'raises nothing, or held');
+  assert.equal(await submitTrialScore(TRIAL_E, { fetch: said('not_open'), config }), 'notOpen', 'before TUNING.trials.from');
+  assert.equal(await submitTrialScore(TRIAL_E, { fetch: said('later'), config }), 'keep', 'an answer it does not know');
+  const err = (message, status = 400) => submitTrialScore(TRIAL_E, { fetch: fakeFetch({ status, body: { message } }), config });
+  assert.equal(await err('name taken'), 'nameTaken');
+  for (const m of ['bad player id', 'bad name', 'bad trial', 'bad rev', 'bad pipes']) assert.equal(await err(m), 'rejected', m);
+  assert.equal(await err('too soon'), 'keep', 'paced: sent again by a later sync');
+  assert.equal(await err('Could not find the function public.submit_trial_score', 404), 'keep', 'a server without it');
+  assert.equal(await submitTrialScore(TRIAL_E, { fetch: async () => { throw new Error('offline'); }, config }), 'keep');
+  const none = fakeFetch({ status: 200, body: '"ok"' });
+  for (const bad of [{ ...TRIAL_E, name: null }, { ...TRIAL_E, name: '' }, { ...TRIAL_E, pipes: 0 }, { ...TRIAL_E, pipes: 10001 }, { ...TRIAL_E, rev: 0 }, { ...TRIAL_E, trial: 'Squeeze!' }, { ...TRIAL_E, playerId: 'short' }, null]) {
+    assert.equal(await submitTrialScore(bad, { fetch: none, config }), 'rejected', JSON.stringify(bad));
+  }
+  assert.equal(none.calls.length, 0, 'a malformed entry is never sent');
+});
+
+test('the trial queue: one entry per player, trial and rev, a better score in its place; drain drops on ok and kept, keeps and stops on notOpen, too soon or offline (plan 33, 4.1)', async () => {
+  const q = createTrialQueue(fakeStorage());
+  q.addBetter(TRIAL_E);
+  assert.equal(q.addBetter({ ...TRIAL_E, pipes: 18 }).pipes, 30, 'a lower score leaves the queued one');
+  q.addBetter({ ...TRIAL_E, pipes: 31, name: 'Al' });
+  q.addBetter({ ...TRIAL_E, trial: 'tailgate', pipes: 12 });
+  q.addBetter({ ...TRIAL_E, rev: 2, pipes: 5 });
+  q.addBetter({ ...TRIAL_E, trial: 'colonoscopy', pipes: 9 }); // a newer build's trial (push 2): kept, so it still posts
+  assert.deepEqual(q.load().map((e) => [e.trial, e.rev, e.pipes, e.name]), [['squeeze', 1, 31, 'Al'], ['tailgate', 1, 12, 'Alice'], ['squeeze', 2, 5, 'Alice'], ['colonoscopy', 1, 9, 'Alice']]);
+  for (const bad of [{ ...TRIAL_E, pipes: 0 }, { ...TRIAL_E, rev: 0 }, { ...TRIAL_E, trial: 'Bad' }, { ...TRIAL_E, playerId: 'x' }, { ...TRIAL_E, pipes: 10001 }]) assert.equal(q.add(bad), null);
+  assert.equal(q.add({ ...TRIAL_E, trial: 'fast_food', name: 'x'.repeat(40) }).name, null, 'a junk name is dropped, not the score');
+  const answers = ['kept', 'notOpen'];
+  const sent = [];
+  assert.equal(await q.drain((e) => (sent.push(e.trial), answers.shift())), 1);
+  assert.deepEqual(sent, ['squeeze', 'tailgate'], 'stops at the first it keeps');
+  assert.equal(q.outcome(`${ID}:squeeze:1`), 'sent', "'kept' drops the entry: the board has a best at least as high");
+  assert.equal(q.outcome(`${ID}:tailgate:1`), 'queued', "'notOpen' keeps it");
+  assert.equal(await q.drain(() => 'keep'), 0, "'too soon' or offline keeps it");
+  assert.equal(await q.drain(() => 'nameTaken'), 0);
+  assert.equal(q.outcome(`${ID}:tailgate:1`), 'nameTaken');
+  assert.equal(await q.drain(() => 'rejected'), 4, 'a refusal drops each');
+  assert.deepEqual(q.load(), []);
+  assert.equal(q.outcome(`${ID}:tailgate:1`), 'rejected');
+  const small = createTrialQueue(fakeStorage(), { max: 2 });
+  for (const trial of ['high_low', 'fast_food', 'squeeze']) small.addBetter({ ...TRIAL_E, trial });
+  assert.deepEqual(small.load().map((e) => e.trial), ['fast_food', 'squeeze'], 'the oldest goes when full');
+  assert.equal(LEADERBOARD.trialQueueMax >= 2 * 7, true, 'room for every trial of two players on one device');
+  assert.deepEqual(createTrialQueue(boom).load(), []);
+  assert.equal(createTrialQueue(boom).addBetter(TRIAL_E).pipes, 30, 'blocked storage never throws');
+});
+
+test('fetchTrialBoard: trial_board for the trial with the caller, the top LEADERBOARD.trialLimit in rank order with me and the total, or null (plan 33, 4.1)', async () => {
+  const rows = [
+    { rank: 12, name: 'Alice', pipes: 3, me: true, total: 12 },
+    { rank: 1, name: 'Bob', pipes: 41, me: false, total: 12 },
+  ];
+  const fetch = fakeFetch({ status: 200, body: rows });
+  assert.deepEqual(await fetchTrialBoard(ID, 'squeeze', { fetch, config }), [rows[1], rows[0]]);
+  assert.equal(fetch.calls[0].url, 'https://x.example/rest/v1/rpc/trial_board');
+  assert.deepEqual(fetch.calls[0].body, { p_player_id: ID, p_trial: 'squeeze', p_limit: LEADERBOARD.trialLimit });
+  assert.equal(LEADERBOARD.trialLimit, 10, 'the Trials overlay shows a top 10');
+  await fetchTrialBoard(null, 'squeeze', { fetch, config, offset: 10 });
+  assert.deepEqual(fetch.calls[1].body, { p_player_id: null, p_trial: 'squeeze', p_limit: 10, p_offset: 10 }, 'no player: the visible rows; a later page sends p_offset');
+  assert.equal(await fetchTrialBoard(ID, 'Bad!', { fetch, config }), null);
+  assert.equal(fetch.calls.length, 2, 'a junk trial id is never asked for');
+  assert.deepEqual(await fetchTrialBoard(ID, 'squeeze', { fetch: fakeFetch({ status: 200, body: [] }), config }), [], 'nobody yet');
+  assert.equal(await fetchTrialBoard(ID, 'squeeze', { fetch: fakeFetch({ status: 200, body: [{ ...rows[0], pipes: -1 }] }), config }), null, 'a junk row');
+  assert.equal(await fetchTrialBoard(ID, 'squeeze', { fetch: fakeFetch({ status: 200, body: { rows } }), config }), null);
+  assert.equal(await fetchTrialBoard(ID, 'squeeze', { fetch: fakeFetch({ status: 500 }), config }), null, 'offline');
+});
+
+test('fetchTrialBests: trial_bests for the player, [{ id, rev, best }] cleaned, or null (plan 33, 4.1)', async () => {
+  const fetch = fakeFetch({ status: 200, body: [{ id: 'squeeze', rev: 1, best: 30 }, { id: 'colonoscopy', rev: 2, best: 4 }, { id: 'Bad', rev: 1, best: 3 }, { id: 'tailgate', rev: 0, best: 3 }, { id: 'high_low', rev: 1, best: 10001 }, 'x'] });
+  assert.deepEqual(await fetchTrialBests(ID, { fetch, config }), [{ id: 'squeeze', rev: 1, best: 30 }, { id: 'colonoscopy', rev: 2, best: 4 }], "junk dropped; a newer build's trial kept (the store records only known ones)");
+  assert.deepEqual(fetch.calls[0].body, { p_player_id: ID });
+  assert.equal(fetch.calls[0].url, 'https://x.example/rest/v1/rpc/trial_bests');
+  assert.equal(await fetchTrialBests('short', { fetch, config }), null);
+  assert.equal(fetch.calls.length, 1, 'a junk id is never sent');
+  assert.equal(await fetchTrialBests(ID, { fetch: fakeFetch({ status: 200, body: 'null' }), config }), null);
+  assert.equal(await fetchTrialBests(ID, { fetch: fakeFetch({ status: 500 }), config }), null);
+});
+
+test("fetchPlayerStats passes player_stats.trial (plan 33, 4.1): [{ id, best, place, maxPipes }] cleaned, best and place null on a rev not flown; null from an older server", async () => {
+  const of = async (trial) => (await fetchPlayerStats({ name: 'Alice' }, { fetch: fakeFetch({ status: 200, body: { found: true, name: 'Alice', trial } }), config })).trial;
+  assert.deepEqual(
+    await of([{ id: 'squeeze', best: 30, place: 2, maxPipes: 31 }, { id: 'tailgate', best: null, place: null, maxPipes: null }, { id: 'Bad!', best: 3, place: 1, maxPipes: 3 }, 'x', { id: 'high_low', best: -1, place: 0, maxPipes: 'x', extra: 1 }]),
+    [{ id: 'squeeze', best: 30, place: 2, maxPipes: 31 }, { id: 'tailgate', best: null, place: null, maxPipes: 0 }, { id: 'high_low', best: null, place: null, maxPipes: 0 }],
+  );
+  assert.equal(await of(undefined), null, 'an older server sends no trial key: no section');
+  assert.equal(await of('x'), null);
+  assert.deepEqual(await of([]), []);
+});
+
+test("the trial store merges the board's bests (trial_bests): larger only, per player, a ✓ for a best at the goal on any rev, its first day kept; only trials this build knows (plan 33, 4.1)", () => {
+  const s = createTrialStore(fakeStorage());
+  const Q = 'BBBBBBBBBBBBBBBBBBBBBB';
+  s.record(ID, { id: 'squeeze', rev: 1, pipes: 12, goal: 25, day: '2027-01-02' });
+  s.record(ID, { id: 'high_low', rev: 1, pipes: 26, goal: 25, day: '2027-01-02' });
+  const list = [{ id: 'squeeze', rev: 1, best: 30 }, { id: 'tailgate', rev: 1, best: 10 }, { id: 'high_low', rev: 1, best: 40 }, { id: 'fast_food', rev: 3, best: 25 }, { id: 'colonoscopy', rev: 1, best: 40 }, { id: 'rush_hour', rev: 1, best: 0 }, null];
+  assert.equal(s.mergeBests(ID, list, '2027-01-03'), true);
+  assert.deepEqual([s.best(ID, 'squeeze', 1), s.best(ID, 'tailgate', 1), s.best(ID, 'high_low', 1), s.best(ID, 'fast_food', 3), s.best(ID, 'rush_hour', 1)], [30, 10, 40, 25, 0]);
+  assert.deepEqual(s.cleared(ID), { high_low: '2027-01-02', squeeze: '2027-01-03', fast_food: '2027-01-03' }, "the ✓ already here keeps its day; another rev's best at the goal is a ✓ too");
+  assert.equal(s.best(ID, 'colonoscopy', 1), 0, 'a trial this build does not know is not recorded');
+  assert.equal(s.mergeBests(ID, [{ id: 'squeeze', rev: 1, best: 20 }], '2027-01-04'), false, 'a lower best changes nothing');
+  assert.equal(s.best(ID, 'squeeze', 1), 30);
+  assert.deepEqual([s.best(Q, 'squeeze', 1), s.cleared(Q)], [0, {}], 'another player on this device is untouched');
+  assert.equal(s.mergeBests(null, list, '2027-01-03'), false);
+  assert.equal(s.mergeBests(ID, 'x', '2027-01-03'), false);
+  assert.equal(s.mergeBests(ID, list, 'soon'), false, 'a junk day records nothing');
+});

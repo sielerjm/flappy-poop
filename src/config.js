@@ -786,6 +786,7 @@ export const LEADERBOARD = {
   timeoutMs: 4000, // ms before a request is abandoned (the game never waits on it)
   resyncHiddenMs: 30000, // a page shown again after a hide this long (or longer) sends its queues again (plan 35, 1.4: createResync)
   limit: 25, // rows fetched and shown on the board (Top 25)
+  trialLimit: 10, // rows of a 💪 trial board the Trials overlay shows (its top 10; trial_board's own default; plan 33)
   visibleRows: 14, // rows inside the board's window at once; the rest of the page scrolls (finger, wheel, d-pad); the ‹ 26-50 › row sits under them (plan 28, 5.2: was 15)
   storageKey: 'flappyPoop.leaderboard', // localStorage key for the last confirmed submit
   mergesKey: 'flappyPoop.merges', // localStorage key for account merges still to send (merge_players after a Load user code)
@@ -799,6 +800,8 @@ export const LEADERBOARD = {
   dailyKey: 'flappyPoop.daily', // localStorage key for this device's Daily Dump (🌞) attempt: claimed at the start, rewritten as the score grows
   dailyQueueKey: 'flappyPoop.dailyQueue', // localStorage key for Daily Dump scores the board has not confirmed yet (submit_daily_score)
   trialKey: 'flappyPoop.trial', // localStorage key for this device's 💪 Trials (plan 33): { players: { <id>: { best: { '<trial>:<rev>': pipes }, cleared: { <trial>: day } } } }, keyed by player so another player here starts clean
+  trialQueueKey: 'flappyPoop.trialQueue', // localStorage key for 💪 trial bests the board has not taken yet (submit_trial_score; plan 33, 4.1): one per player, trial and rev
+  trialQueueMax: 20, // trial bests kept for a later post: push 2's ten trials for two players on one device; the oldest goes first when full
   dailyQueueMax: 3, // daily scores kept for a later post (one per player and day); the oldest goes first when full
   adventKey: 'flappyPoop.advent', // localStorage key prefix for this device's Advent pieces (plan 17, 2.6): '<prefix>.<season>' holds { found: { piece: day }, miss: { day, n } }; the book is the device's own record
   adventQueueKey: 'flappyPoop.adventQueue', // localStorage key for Advent pieces the board has not stored yet (submit_advent_piece), one per player, season and piece

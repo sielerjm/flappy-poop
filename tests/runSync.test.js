@@ -10,7 +10,7 @@ import { playScene, fakeStorage, registry } from './support/scenes.js';
 import { freshDb, installPostgrest, id } from './support/postgrest.js';
 import { LEADERBOARD, TUNING } from '../src/config.js';
 import { levelEnd } from '../src/logic.js';
-import { createRunQueue, submitRuns, waitsForRun, createSubmitStore, createDailyQueue, createDailyStore } from '../src/leaderboard.js';
+import { createRunQueue, submitRuns, waitsForRun, createSubmitStore, createDailyQueue, createDailyStore, createTrialQueue } from '../src/leaderboard.js';
 import { createRunStats } from '../src/runStats.js';
 
 const timeoutMs = LEADERBOARD.timeoutMs;
@@ -72,6 +72,11 @@ test('the run queue: once per run; the oldest go first when full, never a pinned
   assert.equal(r.add({ playerId: 'p', row: { score: 1 } }), null, 'a row with no run id is not queued');
 });
 
+/** A 💪 trial run's row as the server takes it (plan 33, 3.2; the game's summary arrives in 4.2): score = its pipes, level TUNING.trials.level. */
+function trialRunRow(tag, { trial = 'squeeze', rev = 1, pipes = 30 } = {}) {
+  return { run_id: id(tag), session: 'sessionAB12', mode: 'trial', trial, trial_rev: rev, score: pipes, level: TUNING.trials.level, data: { pipes } };
+}
+
 test('waitsForRun matches a 🏆 post on 🚽, score and level and a 🌞 post on day and score, for the same player', () => {
   const entries = [
     { playerId: 'p', row: runRow('W1', { score: 30, level: 3, toilet: true }) },
@@ -85,9 +90,29 @@ test('waitsForRun matches a 🏆 post on 🚽, score and level and a 🌞 post o
   assert.equal(waitsForRun(null, { playerId: 'p', mode: 'daily', day: '2026-11-16', score: 200 }), false);
 });
 
+test('waitsForRun matches a 💪 post on its trial, rev and pipes, for the same player (plan 33, 4.1)', () => {
+  const entries = [{ playerId: 'p', row: trialRunRow('WT1', { pipes: 30 }) }, { playerId: 'p', row: runRow('WT2', { score: 30, level: 3 }) }];
+  const want = { playerId: 'p', mode: 'trial', trial: 'squeeze', rev: 1, score: 30 };
+  assert.equal(waitsForRun(entries, want), true);
+  assert.equal(waitsForRun(entries, { ...want, rev: 2 }), false, 'another rev is another board');
+  assert.equal(waitsForRun(entries, { ...want, trial: 'tailgate' }), false);
+  assert.equal(waitsForRun(entries, { ...want, score: 31 }), false);
+  assert.equal(waitsForRun(entries, { ...want, playerId: 'q' }), false);
+  assert.equal(waitsForRun([entries[0]], { playerId: 'p', mode: 'single', toilet: false, score: 30, level: 3 }), false, 'a trial run backs no 🏆 post of the same numbers');
+  assert.equal(waitsForRun([entries[1]], want), false, 'nor a single run a trial post');
+});
+
 test('a post waits only while its player\'s last run send had an answer', () => {
   const body = PLAY.slice(PLAY.indexOf('  syncLeaderboard() {'), PLAY.indexOf('  fetchBoardBests(id) {'));
-  assert.equal((body.match(/!this\.runsUnsent\?\.has\(/g) ?? []).length, 2, 'the 🏆 and the 🌞 waits both check it (the race post\'s went with plan 61)');
+  assert.equal((body.match(/!this\.runsUnsent\?\.has\(/g) ?? []).length, 3, 'the 🏆, the 🌞 and the 💪 (plan 33) waits all check it (the race post\'s went with plan 61)');
+});
+
+test('syncLeaderboard sends the 💪 trial posts after the Daily posts in both paths, then pulls the board\'s trial bests (named only) before the score posts (plan 33, 4.1)', () => {
+  const body = PLAY.slice(PLAY.indexOf('  syncLeaderboard() {'), PLAY.indexOf('  drainDaily() {'));
+  assert.match(body, /if \(!this\.save\?\.name\) return research\.then\(\(\) => this\.drainRuns\(\)\)\.then\(\(\) => this\.drainDaily\(\)\)\.then\(\(\) => this\.drainTrial\(\)\)/, 'unnamed: runs, Daily, then trials');
+  const named = body.slice(body.indexOf('return research'));
+  const at = (s) => named.indexOf(s);
+  assert.ok(at('this.drainDaily()') > 0 && at('this.drainDaily()') < at('this.drainTrial()') && at('this.drainTrial()') < at('this.pullTrialBests(id)') && at('this.pullTrialBests(id)') < at('submitPlans('), 'named: Daily, trials, the bests pull, then the 🏆 posts');
 });
 
 test('syncLeaderboard sends the runs before the Daily posts in both paths, and before the score posts', () => {
@@ -150,6 +175,25 @@ test('end to end: drainRuns stores the rows and empties the queue; a second send
   } finally {
     net.restore();
   }
+});
+
+test('the queue keeps the run behind a 💪 best this device has not posted yet, on its trial, rev and pipes, and lets it go once posted (plan 33, 4.1)', () => {
+  const storage = fakeStorage();
+  const P = id('PinT');
+  const scene = playScene({ save: { id: P, name: 'Pinner', top: [] }, submitStore: createSubmitStore(storage), dailyQueue: createDailyQueue(storage), trialQueue: createTrialQueue(storage) });
+  const run = { playerId: P, row: trialRunRow('BT1', { pipes: 30 }) };
+  assert.equal(scene.runBehindUnposted(run), false, 'nothing queued for its board');
+  scene.trialQueue.addBetter({ playerId: P, trial: 'squeeze', rev: 1, pipes: 30, name: 'Pinner' });
+  assert.equal(scene.runBehindUnposted(run), true, "the trial best's run, not yet posted");
+  assert.equal(scene.runBehindUnposted({ playerId: P, row: trialRunRow('BT2', { pipes: 30, rev: 2 }) }), false, 'another rev');
+  assert.equal(scene.runBehindUnposted({ playerId: P, row: trialRunRow('BT3', { pipes: 29 }) }), false, 'a lower run');
+  assert.equal(scene.runBehindUnposted({ playerId: id('PinU'), row: trialRunRow('BT4', { pipes: 30 }) }), false, 'another player');
+  const q = createRunQueue(fakeStorage(), { max: 2 });
+  q.add(run, { pinned: (e) => scene.runBehindUnposted(e) });
+  for (const tag of ['BT5', 'BT6', 'BT7']) q.add({ playerId: P, row: trialRunRow(tag, { pipes: 3 }) }, { pinned: (e) => scene.runBehindUnposted(e) });
+  assert.deepEqual(q.load().map((e) => e.row.run_id), [id('BT1'), id('BT7')], 'pinned while the overflow drops the rest');
+  scene.trialQueue.retain(() => false); // the post went
+  assert.equal(scene.runBehindUnposted(run), false, 'once posted, it may go');
 });
 
 test('the queue keeps the run behind a best this device has not posted yet', () => {
