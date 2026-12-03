@@ -133,11 +133,25 @@ test('start(): everything a trial turns off: 🚽, 📚, the guaranteed box, the
   assert.equal(s.superQ, null, 'no challenge bubble');
   assert.equal(s.advent, null, 'no Advent piece');
   assert.equal(s.stormRun, null, 'no storm');
-  assert.equal(s.runSummaryMode(), null, 'no summary in Stage 1 (plan 33, 4.2 keeps a trial one)');
+  assert.equal(s.runSummaryMode(), null, 'a practice trial (test mode) keeps no summary; a normal one does (4.2, below)');
   // A December Pretend date: the storms and Advent rolls of a Daily never reach a trial.
   const dec = starter({ trialId: 'squeeze', reg: { testMode: true, testPretendDay: '2026-12-10' } }).s;
   dec.start();
   assert.deepEqual([dec.stormRun, dec.advent], [null, null], 'calm and giftless in December');
+});
+
+test('4.2: a normal trial keeps its run summary, mode \'trial\' with its trial and rev on level 3; a practice one keeps none', () => {
+  const { s } = starter({ trialId: 'squeeze', reg: {} });
+  let begun = null;
+  s.runStats = { begin: (info) => (begun = info) };
+  s.start();
+  assert.equal(s.runSummaryMode(), 'trial');
+  assert.equal(s.runStatsOn, true);
+  assert.deepEqual([begun.mode, begun.trial, begun.trialRev, begun.level, begun.day], ['trial', 'squeeze', trialById('squeeze').rev, T.trials.level, null]);
+  const practice = starter({ trialId: 'squeeze', reg: OPEN }).s;
+  practice.runStats = { begin: () => assert.fail('no summary for practice') };
+  practice.start();
+  assert.equal(practice.runStatsOn, false);
 });
 
 test('start(): a normal trial run keeps the player\'s id; an unnamed device gets one (ensureId), which a saved name keeps', () => {
@@ -190,14 +204,17 @@ function trialOver({ flown = 0, playerId = P, test = false, store = createTrialS
   return { s, calls, store };
 }
 
-test('endRun: a trial records its best and ✓ in the trial store only: no 🏆 best, top list, career, streak or Daily', () => {
+test('endRun: a trial records its best and ✓ in the trial store and its career counters (4.2): no 🏆 best, top list, streak or Daily', () => {
   const { s, calls, store } = trialOver({ flown: 30 });
+  let added = null;
+  s.careerStore.addRun = (d) => (calls.push('career'), (added = d));
   s.endRun();
   assert.equal(s.runNotCounted, false);
   assert.deepEqual(s.trialResult, { pipes: 30, best: 30, newBest: true, cleared: true, newCleared: true });
   assert.equal(store.best(P, 'squeeze', 1), 30);
   assert.equal(Boolean(store.cleared(P).squeeze), true);
-  assert.deepEqual(calls, ['summary', 'sync'], 'the (empty) summary hook and the sync for what was queued; no best.save, no career');
+  assert.deepEqual(calls, ['summary', 'career', 'career', 'sync'], 'the summary, the career (markRun, addRun) and the sync; no best.save');
+  assert.deepEqual(added, { trialGames: 1, deaths: 1, pipes: 30 }, 'trialGames and the pipes it flew itself (not level 3\'s counted pairs)');
   assert.deepEqual(s.save.top, [], 'no top-list entry');
   assert.equal(Boolean(s.personalBest), false);
   assert.deepEqual(s.streakStore.load(), {}, 'a trial keeps no streak day');
@@ -217,6 +234,13 @@ test('endRun queues a trial best only when it is new on this device: a lower run
   assert.deepEqual(fly(12), [[20, null]], 'a lower run: nothing new to post');
   assert.deepEqual(fly(27), [[27, 'Tester']], 'a new best in the place of the queued one');
   assert.deepEqual(fly(0), [[27, 'Tester']], 'a run that flew no pipe of its own is nothing');
+});
+
+test('endRun: a trial that flew no pipe of its own adds no career counter (plan 47); its summary still goes', () => {
+  const { s, calls } = trialOver({ flown: 0 });
+  s.endRun();
+  assert.equal(s.runNotCounted, true);
+  assert.deepEqual(calls, ['summary', 'sync']);
 });
 
 test('endRun: a test-mode trial (practice) records nothing at all', () => {

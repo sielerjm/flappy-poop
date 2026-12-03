@@ -71,7 +71,7 @@ export function createRunStats() {
   const presses = new Float64Array(PRESS_KINDS.length);
   // Scalars live in one object made once; begin() resets them.
   const c = {
-    active: false, runId: '', session: '', mode: 'single', day: null, toilet: false, version: '',
+    active: false, runId: '', session: '', mode: 'single', day: null, trial: '', trialRev: 0, toilet: false, version: '',
     startNow: 0, startWall: 0, level: 1,
     frameMs: 0, distance: 0, pipes: 0, falls: 0, closeCalls: 0, deaths: 0,
     gapN: 0, gapMin: 0, lastFlapNow: -1, fartPipes: 0, skipPipes: 0,
@@ -84,12 +84,13 @@ export function createRunStats() {
   const lv = () => Math.min(Math.max(c.level, 1), LEVELS) - 1;
 
   return {
-    /** Start a run. info: { runId, session, mode ('single' | 'daily' | 'race'; anything else is 'single'), day (a Daily's only), toilet, level, version, now, wall, webdriver, touch, fieldW }. */
+    /** Start a run. info: { runId, session, mode ('single' | 'daily' | 'race' | 'trial'; anything else is 'single'), day (a Daily's only), trial and trialRev (a 💪 trial's only, plan 33), toilet, level, version, now, wall, webdriver, touch, fieldW }. */
     begin(info = {}) {
       for (const a of [lvPipes, lvFalls, lvClose, lvDeaths, lvMs, lipHist, gapHist, taps, breaks, lip, gap, hold, frameW, presses]) a.fill(0);
       Object.assign(c, {
-        active: true, runId: String(info.runId ?? ''), session: String(info.session ?? ''), mode: info.mode === 'daily' || info.mode === 'race' ? info.mode : 'single',
+        active: true, runId: String(info.runId ?? ''), session: String(info.session ?? ''), mode: ['daily', 'race', 'trial'].includes(info.mode) ? info.mode : 'single',
         day: info.mode === 'daily' ? info.day ?? null : null, toilet: Boolean(info.toilet), version: String(info.version ?? ''),
+        trial: info.mode === 'trial' ? String(info.trial ?? '') : '', trialRev: info.mode === 'trial' && Number.isInteger(info.trialRev) ? info.trialRev : 0,
         startNow: finite(info.now) ? info.now : 0, startWall: finite(info.wall) ? info.wall : 0, level: Number.isInteger(info.level) ? info.level : 1,
         frameMs: 0, distance: 0, pipes: 0, falls: 0, closeCalls: 0, deaths: 0,
         gapN: 0, gapMin: 0, lastFlapNow: -1, fartPipes: 0, skipPipes: 0,
@@ -286,6 +287,9 @@ export function createRunStats() {
         data,
       };
       if (c.mode === 'daily') row.day = c.day;
+      // A 💪 trial's row (plan 33, 4.2): its trial and rev as row fields beside mode (a row of any other mode names
+      // neither: a key set to null is refused), and its score the pairs it flew, as run_row_problem asks.
+      if (c.mode === 'trial') Object.assign(row, { trial: c.trial, trial_rev: c.trialRev, score: c.pipes });
       return row;
     },
   };

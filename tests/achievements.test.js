@@ -74,6 +74,8 @@ test('runDeltas: a single-player run, a Daily Dump, and nothing for anything els
   assert.deepEqual(runDeltas({ mode: 'daily', pipes: 37 }), { dailyGames: 1, deaths: 1, pipes: 37 }, "a Daily Dump's pipes (the pairs flown that day)");
   assert.deepEqual(runDeltas({ mode: 'daily', falls: 3, closeCalls: 2 }), { dailyGames: 1, deaths: 1, falls: 3, closeCalls: 2 }, 'long falls and close calls');
   assert.deepEqual(runDeltas(single({ falls: 0, closeCalls: 0 })), { games: 1, sumLevel: 1, maxLevel: 1, deaths: 1 }, 'none: left out');
+  assert.deepEqual(runDeltas({ mode: 'trial', score: 30, level: 3, won: false, pipes: 30, falls: 2, closeCalls: 1, ceilingHits: 1 }), { trialGames: 1, deaths: 1, pipes: 30, falls: 2, closeCalls: 1, ceilingHits: 1 }, 'a 💪 trial (plan 33, 4.2): trialGames and the lifetime counters, no score or level sums');
+  assert.deepEqual(evaluate({ facts: { mode: 'trial', score: 300, level: 7, won: true, pipes: 300, closeCalls: 50 } }).filter((x) => achievementById(x)?.kind === 'run'), [], 'a trial earns no run badge');
   assert.deepEqual(runDeltas({ mode: 'test' }), {});
   assert.deepEqual(runDeltas(null), {});
   // The server's per-run caps: a score past maxScore and a level past the last are clamped.

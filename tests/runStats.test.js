@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createRunStats, stubRow, RUN_DATA_KEYS, LEVELS, GAP_KEEP } from '../src/runStats.js';
 import { TUNING } from '../src/config.js';
-import { freshDb, asAnon, id } from './support/postgrest.js';
+import { freshDb, asAnon, id, pinServerDay } from './support/postgrest.js';
 
 const SQL = readFileSync(new URL('../db/schema.sql', import.meta.url), 'utf8');
 const T0 = 1_000_000; // a monotonic start
@@ -151,6 +151,18 @@ test('the environment is taken at the start; a Daily row carries its day; a seco
   assert.equal(s.active, false);
 });
 
+test('a 💪 trial row (plan 33, 4.2) carries mode \'trial\', its trial and rev beside mode, and its pipes as its score; other modes name neither', () => {
+  const s = begun({ mode: 'trial', trial: 'squeeze', trialRev: 1, level: TUNING.trials.level, day: '2027-01-02' });
+  for (let i = 0; i < 7; i += 1) s.pipe();
+  const row = s.end({ now: T0 + 20_000, wall: W0 + 20_000, score: 99, level: TUNING.trials.level });
+  assert.deepEqual([row.mode, row.trial, row.trial_rev, row.score, row.level, row.data.pipes], ['trial', 'squeeze', 1, 7, TUNING.trials.level, 7], 'the score is the pipes flown (run_row_problem: score = data.pipes)');
+  assert.equal('day' in row, false, 'a trial names no day');
+  for (const mode of ['single', 'daily', 'race']) {
+    const other = begun({ mode, day: '2026-11-16', trial: 'squeeze', trialRev: 1 }).end({ now: T0, wall: W0, score: 3, level: 1 });
+    assert.equal('trial' in other || 'trial_rev' in other, false, `a ${mode} row leaves both keys out (a key set to null is refused)`);
+  }
+});
+
 test('a row at its fullest stays under the 4 KB the server takes', () => {
   const s = begun();
   for (let i = 0; i < 5000; i += 1) {
@@ -186,6 +198,24 @@ test('the server stores the rows as made, a full run and a stub alike', async ()
   const got = (await db.query('select run_id, stub, data from public.run_log order by run_id')).rows;
   assert.deepEqual(got.map((r) => [r.run_id, r.stub]), [[id('S1'), false], [id('S9'), true]]);
   assert.deepEqual(got[0].data, row.data);
+});
+
+test('the server stores a trial row as made, and it backs the trial\'s post on the launch day (plan 33, 4.2)', async () => {
+  const db = await freshDb();
+  pinServerDay(db, '2027-01-01');
+  const s = begun({ mode: 'trial', trial: 'squeeze', trialRev: 1, level: TUNING.trials.level });
+  for (let i = 0; i < 30; i += 1) {
+    s.frame(16.7, 3);
+    s.flap({ now: T0 + i * 300, pressed: true, trusted: true, fresh: true, lip: i - 15 });
+    s.pipe();
+  }
+  const row = s.end({ now: T0 + 40_000, wall: W0 + 40_000, score: 30, level: TUNING.trials.level });
+  await asAnon(db, 'select public.submit_runs($1, $2::bigint, $3::jsonb)', [id('SP'), Date.now(), JSON.stringify([row])]);
+  assert.deepEqual((await db.query('select reason from public.run_rejects')).rows, [], 'nothing refused');
+  assert.deepEqual((await db.query('select mode, trial, trial_rev, score from public.run_log')).rows, [{ mode: 'trial', trial: 'squeeze', trial_rev: 1, score: 30 }]);
+  const post = await asAnon(db, 'select public.submit_trial_score($1, $2, $3, $4, $5) as r', [id('SP'), 'Tester', 'squeeze', 1, 30]);
+  assert.equal(post.rows[0].r, 'ok', 'the run row backs the post (require_run on)');
+  assert.deepEqual((await db.query('select pipes from public.trial_scores')).rows, [{ pipes: 30 }]);
 });
 
 test('no call made while a run flies allocates: the lists keep their size through a long run', () => {

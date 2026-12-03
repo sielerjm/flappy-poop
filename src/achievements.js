@@ -142,11 +142,12 @@ export function countsAsRun(facts) {
 }
 
 /**
- * One finished run's counters. facts: { mode: 'single' | 'daily', score, level, won, collected,
+ * One finished run's counters. facts: { mode: 'single' | 'daily' | 'trial', score, level, won, collected,
  * farts, superFarts, pipes, falls, closeCalls, ceilingHits, boxesBought } (run badges also read
  * closeShave, fourOfAKind, winsLast7Days, daysSinceLastRun). A single-player run adds games / wins / sumScore / sumLevel / maxLevel
  * (score capped at LEADERBOARD.maxScore, level at the last level, as submit_counters checks);
- * a Daily Dump adds dailyGames. Both add deaths (a run that did not win), pipes passed, long falls,
+ * a Daily Dump adds dailyGames, a 💪 trial trialGames (plan 33, 4.2; no score or level sums, and no run badge:
+ * evaluate's run badges name their modes). Each adds deaths (a run that did not win), pipes passed, long falls,
  * close calls, farts, super farts and the pickups. Zero counts are left out.
  */
 export function runDeltas(facts, { maxScore = LEADERBOARD.maxScore, lastLevel = TUNING.levels.lastLevel } = {}) {
@@ -164,6 +165,8 @@ export function runDeltas(facts, { maxScore = LEADERBOARD.maxScore, lastLevel = 
     add('maxLevel', lv);
   } else if (f.mode === 'daily') {
     add('dailyGames', 1);
+  } else if (f.mode === 'trial') {
+    add('trialGames', 1);
   } else {
     return out;
   }

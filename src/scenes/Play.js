@@ -1228,6 +1228,8 @@ export class Play extends Phaser.Scene {
       session: this.runSession(),
       mode: summary,
       day: daily?.day ?? null,
+      trial: this.trial?.id ?? null, // a 💪 trial's row names its trial and rev (plan 33, 4.2)
+      trialRev: this.trial?.rev ?? null,
       toilet: this.toilet,
       level: this.level,
       version: APP_VERSION,
@@ -1240,14 +1242,14 @@ export class Play extends Phaser.Scene {
   }
 
   /**
-   * The summary this run keeps (plan 30): 'single' or 'daily'; null for a test run, an education run,
-   * or a race's half. A split-screen half kept one (mode 'race', plan 39 2.8) only to back its racer's
+   * The summary this run keeps (plan 30): 'single', 'daily' or 'trial' (plan 33, 4.2: the run row a trial's post
+   * needs first); null for a test run (a practice trial too), an education run, or a race's half. A split-screen half kept one (mode 'race', plan 39 2.8) only to back its racer's
    * 🏆 post; since plan 61 a race score posts nothing to 🏆, so it keeps none. An online race's rows
    * are the server's (finish_match).
    */
   runSummaryMode(daily = null) {
     if (this.runIsTest || this.runIsEducation || this.match) return null;
-    if (this.runIsTrial) return null; // a trial keeps its own summary from plan 33, 4.2 (the run row the server asks for first)
+    if (this.runIsTrial) return 'trial';
     return daily ? 'daily' : 'single';
   }
 
@@ -6380,12 +6382,13 @@ export class Play extends Phaser.Scene {
       this.dailySync = this.syncLeaderboard();
       return;
     }
-    // A 💪 trial (plan 33) records only itself: its best and ✓ in the trial store, never the 🏆 top list, best, career
-    // or a streak (its career counters come in plan 33, 4.2). A new best on this device waits in the trial queue for its
-    // board (4.1). One with no pipe of its own is nothing.
+    // A 💪 trial (plan 33) records its best and ✓ in the trial store, never the 🏆 top list or best, and its career
+    // counters (4.2: trialGames and the lifetime ones, no badge and no streak day). A new best on this device waits in the
+    // trial queue for its board (4.1), behind the run row queued above. One with no pipe of its own is nothing.
     if (this.runIsTrial) {
       this.trialResult = this.runNotCounted ? null : this.recordTrial();
       if (this.trialResult?.newBest) this.queueTrial(this.trialResult);
+      if (!this.runNotCounted) this.recordCareer('trial');
       this.syncLeaderboard();
       return;
     }
@@ -6501,8 +6504,8 @@ export class Play extends Phaser.Scene {
   }
 
   /**
-   * One finished run into the career (plan 08): a normal single-player run or a Daily Dump, never a
-   * test run or a match half (endRun returns before). Its counters wait in the career store for the
+   * One finished run into the career (plan 08): a normal single-player run, a Daily Dump or a 💪 trial (plan 33, 4.2;
+   * no streak day: only 'single' keeps one), never a test run or a match half (endRun returns before). Its counters wait in the career store for the
    * next sync; the badges it earns (judged on this device's totals) are unlocked here and listed on
    * Over (this.runBadges), their claims queued. A run that crossed no pipe adds nothing (plan 47).
    */
