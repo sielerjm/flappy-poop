@@ -382,6 +382,60 @@ is one attempt as before. `dailyPlayedToday` keeps its meaning (flown today: the
 `Play.dailyOpen()` is what lets the popup and Over start another December Daily. The practice Daily follows Pretend date
 (`dailyDay`: course, level, the popup's day); a test run still posts and stores nothing.
 
+**💪 Trials** (plan 33, `.claude/plans/33-challenge-mode.plan.md`; open from 2027-01-01, `TUNING.trials.from`): seven hand-built,
+endless, escalating courses, the same for every player and every attempt, scored by pipes flown. Push 1 holds tiers 1 and 2: High Road, Low Road
+(`high_low`: gaps alternate high and low, the swing widens every 5 pipes), Fast Food (`fast_food`: 420 px/s from pipe 1), Squeeze (`squeeze`:
+gaps shrink 10 px every 5 pairs, 340 to 230), Rush Hour (`rush_hour`: +15 px/s every 10 pipes, 300 to 520) in tier 1; Tailgate (`tailgate`:
+spacing 412 to 300 px), Peristalsis (`peristalsis`: every pair moves) and Heavy Load (`heavy_load`: gravity x1.3, flap x1.15, gaps shrink
+slowly) in tier 2. The numbers are `TUNING.trials` (ramps `{ from, step, every, to }`, one `rev` per trial; a retune after launch bumps that
+trial's `rev`, so its board starts again); the rules are `src/trials.js` (pure): `trialById`, `trialSeed(id, rev)` (FNV-1a, as `dailySeed`),
+`trialCourse` (the `createCourse` hooks: a gap's centre and a pair's swing), `trialDiff(trial, k, p)` (gap, spacing, speed, `gravityMul`,
+`flapMul` at pair k and pipes passed p), `trialRunStart`, `gapFloor` and `reachableDy` / `stepReach` (closed forms: the smallest gap a perfect
+flap arc clears, how far the poop can move between two pairs; a gap is drawn inside the band that reach allows, so a harder trial varies its
+gaps less; `tests/trials.test.js` walks 500 pairs of each for gap >= floor + `slackPx` and a change <= reach - `marginPx`; never a solver),
+`unlockedTiers`, `trialRows`, `trialProfileRows`, `trialPlacesFrom`, `trialsOpen(day)` and `trialsDevSwitch`. The date gate is
+`trialsOpen` on the game's day (`dailyDay`, so test mode's Pretend date can show it early) and the server's `trials_from()`; the dev-host-only
+`?trials=open` switch (`trialsDevSwitch`, honored on `localHost` only) lets one real run happen before the date. `Play.trialsOpenNow()` is what the home 💪 and `startTrial` both ask, so the switch opens both.
+Push 2 (tier 3, the 💪 medal table, 🏋️ Heavyweight Champion) is not built.
+**A run** (`Play.startTrial({ id })`, then `start()` latches `runIsTrial` and `this.trial = { id, rev, goal, startPipes, playerId, reached }`):
+level 3's numbers, `createCourse(trialSeed(id, rev), tune, { shared: true })` with `trialRunStart` (its pairs counted as passed, score 0),
+never leaves level 3, endless: no finish line, no skip. Spacing, gravity, both flaps and speed ride `this.diff` (`Play.pairSpacing()`: a trial's own
+spacing, every other run's `pipeSpacing` live). Score = pipes flown (`runPipes`, from `startPipes`). A run that flies no pipe counts as nothing
+(the zero-run rule, plan 48: `runNotCounted` comes first in `endRun`). Off in a trial: items, beans, boxes, coins and kernels, the shop, the
+toilet, 📚, storms, Advent piece rolls, the Share button. The background color steps every 25 pipes (a cue; the HUD carries the count). At
+the goal (25) the trial gets its **✓** (a "✓ Cleared!" popup and `NewLevel.mp3`; the run keeps going). A ✓ is kept per trial id, never per
+`rev`, and is permanent; it is stored with the run's best at the crash (a tab killed first loses it). Tier 2 opens after any three ✓
+(`unlockedTiers`); test mode opens all seven as practice and stores and posts nothing.
+**The device** (`createTrialStore`, `flappyPoop.trial`, keyed by player id as the daily store is: ✓ per trial, a best per `id:rev`; a second
+player on the device starts clean, a sign-in with another player's code leaves this device's unposted records under the earlier id) and the
+post queue (`createTrialQueue`, `flappyPoop.trialQueue`, `trialQueueMax` 20, entry `player:trial:rev`, a better score replacing a queued one).
+The run row (`runStats`: `mode` 'trial', `trial` and `trial_rev` as row fields beside `mode`, score = `data.pipes`) is queued first and its
+queue entry pinned until the trial's post goes (`waitsForRun` learns 'trial'; `Play.runBehindUnposted`), as the single and daily rows are.
+`syncLeaderboard` runs `drainTrial` after `drainDaily` and its answers, then `pullTrialBests` and `pullTrialPlaces` once a page load.
+`Play.trialBoard(id)` (the top 10 and the player's own row, also refreshing the place), `fetchTrialRows`, `fetchTrialStats` and `postTrialScore`
+are the methods the smoke stubs; `Play.trialPlaceAfter(sync, trial)` gives Over's place cell once the post settles (null when the board has
+no row of the player's, undefined when it could not be read). Career: `trialGames` joins the counters (`runDeltas`, `countsAsRun`: no run badge,
+no streak day; the 🎮 Games 1000 badge still counts `games` + `dailyGames` only).
+**The screens.** From the date, 💪 (with "x/7") takes the Advent button's slot on the ready screen and the Advent button is hidden
+(`refreshAdventButton`); the Advent book stays reachable from the save panel's 🧩 Advent. A TEST badge sits under the 💪 in test mode.
+`src/scenes/Trials.js` (overlay `'trials'`): seven numbered rows over the chosen trial's detail (rule, "Off: items, farts, shop", the goal, your
+best and place, the top 10 and your own place, no pages yet), tier 2 shown 🔒 "Locked" until three ✓, a footer "Completed x/7", Play (Practice
+in test mode). The HUD line "💪 3 · Squeeze · Best 41" takes the level bar's place. Over shows the trial's name as its headline, pipes, best,
+✓ and the place cell, with Retry | 💪 Trials | Home (`Play.startAgain('trial:<id>')`) and no Share. The profile has a 💪 section between
+Tournament and Career ("Completed x/7", one row per trial from `trialProfileRows`; another player's from `player_stats.trial`).
+**The server** (`db/schema.sql`): `trial_scores (player_id, trial, rev, name, pipes, posted_at, updated_at)` (primary key `(player_id, trial,
+rev)`, owner-only like the other score tables); `trial_catalog()` (the `(id, rev)` list, pinned to `TRIALS` by a test);
+`submit_trial_score` (the run's row must exist first and its hold must pass; keeps the larger: 'ok' or 'kept', both drop the queued entry;
+'not_open' before 2027-01-01; raises 'too soon' within 5 s of the player's last trial post on any trial, 'name taken', and 'bad ...' on bad
+input); `trial_board(p_player_id, p_trial, p_limit 10, p_offset 0)` (the current `rev`, hidden players left out, the caller's own row kept
+and flagged `me`); `trial_bests` (every rev, held bests included); `player_stats.trial` (`id`, `best`, `place`, `maxPipes`);
+`run_row_problem`'s trial branch (the catalog id, level 3, score = `data.pipes`) and `run_limits`' `trial_pair_ms` and `trial_level`;
+`hold_run` / `release_run` trial branches (a held run takes the player's row off that trial's board and stays off until a release or a
+higher run); `fold_player` (keeps the larger per `(trial, rev)`) and `player_by_name` (reaches a player who only flew trials). Every
+trial branch is explicit; a trial row never falls into a Daily `else`. The schema paste is held to the push week (once pasted, a push from `main` needs
+`--no-schema-check` until plan 33 lands). Tests: `levelDiff`, `trials`, `playTrial`, `trialProfile`, `trialSchema`, `trialSync`, `trialWire`,
+and the smoke's `trials` section.
+
 **Christmas** (December, plan 17, Stage 1, v0.32.0): decoration only. No SQL, no new server call, no change to a hitbox,
 a rule or a score. (Stage 2a and 2b, v0.36.0, add the Advent pieces, the trees, the open December Daily and the storms,
 below; storms change a run's feel, on the Daily and, since T16, in every match.) The season is all of December UTC (`TUNING.advent`: `seasonMonth` 12, `seasonLastDay` 31;
@@ -617,7 +671,7 @@ square `crop`; the emoji if it fails), else the emoji; a note about something th
 that badge's glyph via `achievementById` (the hints include 🔋 battery saver / low power mode, for every
 device: plan 28, 4.7). Cards are dealt from a shuffled deck kept in `flappyPoop.splash`
 (`nextNote`: a feature this device never showed comes first; every card once per cycle; a reshuffle
-never repeats the last card; `splashPool(notes, t, education, day)` keeps the newest `splash.featureMax` (5) features, then drops 🎁 outside its window (`splashGiftDealt`: any December, and this year `TUNING.splash.giftFrom` '2026-11-29' to that month's end; after the slice, so no older card returns); the newest are 🎁 the Advent gift (plan 57, D6, `adventGift`: dealt first as NEW on every device; its art is Play's `ADVENT_ART.files.advent`, not a Boot file), 🌐 online races (plan 39, `online`, 24 Nov: dealt first as NEW; it aged 👤 profile out), 📅🔥 day streaks (plan 36: reworded for streaks on every profile and dealt as NEW again under the id `streaksAll`, it was `streaks`), ❓ challenge questions, plan 34, then 📚 education, plan 28; the ❓ card leaves the pool with education). The player
+never repeats the last card; `splashPool(notes, t, education, day)` keeps the newest `splash.featureMax` (6 since plan 33, so 📚 stays when the 💪 card joins) features, then drops the dated cards outside their windows: 🎁 (`splashGiftDealt`: any December, and this year `TUNING.splash.giftFrom` '2026-11-29' to that month's end) and 💪 (from `TUNING.trials.from`, 2027-01-01; plan 33, 2.3d); both after the slice, so no older card returns. The newest are 💪 Trials (plan 33, `trials`: dealt first as NEW from 1 Jan), 🎁 the Advent gift (plan 57, D6, `adventGift`: dealt first as NEW on every device; its art is Play's `ADVENT_ART.files.advent`, not a Boot file), 🌐 online races (plan 39, `online`, 24 Nov: dealt first as NEW; it aged 👤 profile out), 📅🔥 day streaks (plan 36: reworded for streaks on every profile and dealt as NEW again under the id `streaksAll`, it was `streaks`), ❓ challenge questions, plan 34, then 📚 education, plan 28; the ❓ card leaves the pool with education). The player
 browses at any time (swipe or mouse drag, ‹ ›, ← →, the d-pad by its own `getGamepads` poll, since
 Phaser's pad plugin is bound only in Play); the first browse stops the `hintMs` auto-advance. Boot
 drives the ring (`load.on('progress', setSplashProgress)`) and its `create()` hands
@@ -635,7 +689,7 @@ and Esc: Play's `onlineRepeat(event)`, plan 39 5.2b, AUD-149 / AUD-144), tests/r
 **Service worker** (plan 35, Stage 3, 0.29.0): `sw.js` at the root, scope the game's folder
 (`registration.scope`). It gives an offline launch, and a launch more than 10 minutes after the last
 (GitHub Pages' `max-age=600`) no longer revalidates every module and asset one by one; only index.html
-goes to the network. About 6.45 MB per build in Cache Storage (152 files, 6,447,501 bytes in 0.39.1, 52 KB under the cap; December's 0.47 MB jigsaw picture, the 57 KB fairy lights, plan 59's three files (about 118 KB: the ornaments and the two floor-snow tiles) and sounds are in it, and `tests/swStamp.test.js` caps a build at 6.5 MB, raised from 6 MB in 0.36.0; Michael kept that cap at the push, 27 Nov). Its page side is `src/swClient.js`.
+goes to the network. About 6.45 MB per build in Cache Storage (152 files, 6,447,501 bytes in 0.39.1, 52 KB under the cap; December's 0.47 MB jigsaw picture, the 57 KB fairy lights, plan 59's three files (about 118 KB: the ornaments and the two floor-snow tiles) and sounds are in it, and `tests/swStamp.test.js` caps a build at 6.6 MB, raised from 6.5 MB at plan 33, step 2.3c for 💪 Trials' scene, strings and rules (my call at the Stage 2 stop, his to overrule; unanswered, so the default stands); the cap was raised from 6 MB in 0.36.0). Its page side is `src/swClient.js`.
 - **Stamp.** `npm run push` writes `BUILD` and `FILES` into `sw.js` (`tools/sw_stamp.mjs`): `FILES` pairs
   every URL exactly as the page asks for it with the SHA-256 of its bytes: index.html, every module
   (`?h=<content hash>`, through the import map `index.html` also gets), art and sounds (`?v=<VERSION>`),
@@ -1309,7 +1363,9 @@ src/
                             revivePenaltyPerLevel. EDUCATION.enabled = the off switch
                             (plan 28); EDUCATION.words = the old unlock word (poopschool),
                             still refused as a name; EDUCATION.backupMaxBytes = the
-                            largest backup a restore reads (plan 28, 3.1b). TUNING.splash = the
+                            largest backup a restore reads (plan 28, 3.1b). TUNING.trials = 💪 Trials (plan 33: from 2027-01-01, level 3, goal 25, tiers,
+                            slackPx / marginPx, clearedY / clearedHoldMs, list = the seven's ramps and revs);
+                            LEADERBOARD.trialKey / trialQueueKey / trialQueueMax; TUNING.splash = the
                             loading splash (hintMs, slideMs, fadeMs, swipePx,
                             featureMax, storageKey; the ring: ringEaseMs,
                             ringMaxPerSec, ringMinPerSec, ringFrameCapMs, waitCap,
@@ -2000,6 +2056,15 @@ src/
                             submit_counters(), claim_achievements(), the 📚 board's
                             and the pilot's SQL functions.
                             Fully unit-tested with a fake fetch.
+  trials.js                 💪 Trials (plan 33) rules, NO Phaser/DOM: rampAt, buildTrials / TRIALS (the seven
+                            from TUNING.trials), trialById, trialSeed (FNV-1a), trialRunStart,
+                            trialCourse (createCourse's gap and swing hooks), trialDiff (gap, spacing,
+                            speed, gravity and flap per pair), gapFloor / reachableDy / stepReach (the
+                            closed-form reach every gap stays inside), trialsOpen (the date gate),
+                            trialsDevSwitch (?trials=open, a dev host only), unlockedTiers,
+                            trialUnlocked, clearedCount, trialRows, trialProfileRows,
+                            trialPlacesFrom, placeGlyph. Unit-tested (trials, levelDiff,
+                            trialProfile).
   share.js                  Sharing a file, NO Phaser; navigator / document / URL
                             injected: shareMode ('share' when
                             canShare({ files }), else 'download'), shareFile
@@ -2220,7 +2285,7 @@ src/
                             Settings' hand row (the off-side glyph lit) from
                             settingsLayout().hand; setOn(). No pointer handlers.
     overlayStack.js         The overlay stack: OVERLAY_SCENES (chromeIntent id →
-                            scene key), activeOverlays() bottom to top by scene
+                            scene key; 'trials' joined at plan 33), activeOverlays() bottom to top by scene
                             order, isTopOverlay() (every overlay's Esc / ✕ / close()
                             guard, so one Esc closes only the top panel),
                             hasOverlayUnder(), and openChangelog() for the version
@@ -3082,6 +3147,13 @@ src/
                             from About/HowTo). Buttons open GitHub issue forms via
                             issueUrl() + openExternalUrl(); closing leaves any
                             parent overlay open.
+    Trials.js               Overlay (plan 33; chromeIntent 'trials'; in OVERLAY_SCENES and smoke
+                            OVERLAYS; no version line): the seven trials as numbered rows (name, ✓,
+                            place or 🔒 Locked) over the chosen trial's detail (rule, what is off, the
+                            goal, your best and place, the top 10 from Play.trialBoard, no pages), a
+                            footer "Completed x/7" and Play (Practice in test mode). Reads rows from
+                            trialRows; its Play calls Play.startTrial. tests/playTrial.test.js and
+                            the smoke's trials section.
     Daily.js                Overlay (the ready screen's 🌞; chromeIntent 'daily' from
                             the ready screen only): what the Daily Dump is, today's
                             level, one button by mode() (Create user / Play / See
@@ -3612,7 +3684,7 @@ tests/                      node --test (schema.test.js, schemaOnline.test.js, s
                             no borrowed ones), the sprites (files Boot loads by that
                             path, the coin's frames, crops inside the image), the
                             ring (creep, monotonic, capped per frame, 0.6–1.1 s
-                            empty to full; ringFast and ringCachedLoad, ~300 ms), splashPool (featureMax 5, the 🎁 card's December window and `day` argument, plan 57), the deck (features first and
+                            empty to full; ringFast and ringCachedLoad, ~300 ms), splashPool (featureMax 6, the 🎁 card's December window and the 💪 card's date, `day` argument, plans 57 and 33), the deck (features first and
                             NEW once, every card once per cycle, no repeat across a
                             reshuffle, pool changes), createBrowser, swipeIntent,
                             the store, the inert DOM part in Node
@@ -3645,6 +3717,23 @@ tests/                      node --test (schema.test.js, schemaOnline.test.js, s
                             Play.startAgain (Over's Play again after an empty
                             Daily Dump); Over's note itself is checked by the
                             smoke's daily and streaks sections
+  levelDiff.test.js         plan 33, 1.1: the run's per-level numbers ride this.diff (spacing, gravity,
+                            both flaps), and every level's diff is what the bare helpers gave
+  trials.test.js            plan 33: the seven trials' rules (gap, spacing, speed, swing, physics per
+                            pair), gapFloor / reachableDy / stepReach, the 500-pair walk of each
+                            trial, trialSeed, unlockedTiers, the date gate and ?trials=open
+  playTrial.test.js         plan 33: Play's trial run (frame, off-list, the zero-run rule, ✓, the
+                            store and queue writes, the pinned run row, Over, Retry, the
+                            overlay and HUD, the home 💪 and the Advent button's date)
+  trialProfile.test.js      plan 33: trialProfileRows and the profile's 💪 section
+  trialSchema.test.js       plan 33: trial_scores, submit_trial_score, trial_board, trial_bests,
+                            player_stats.trial, the run row's trial contract, holds, fold_player
+                            (db/schema.sql in PGlite as the anon role)
+  trialSync.test.js         plan 33, 4.1: the game's real calls against db/schema.sql through the
+                            PostgREST stand-in: run row then post, 'kept' / 'not_open' / 'too soon',
+                            the board, bests and profile read back, the bests pull, Q12
+  trialWire.test.js         plan 33, 4.3: Play.trialBoard, pullTrialPlaces and Over's trialPlaceAfter
+                            over stubbed calls
   playDays.test.js          The day streaks from the server (plan 34, 34.13, 34.14,
                             Checkpoint 34c; plan 48 call S: a 0-pipe row gives no
                             Singleplayer day): play_days and player_stats' streaks in
@@ -4647,7 +4736,11 @@ tools/
                             the wait, a no and Resend in the same room. Plan 39's online-join-link (4.3): the
                             real page opened at ?join= takes the code out of the address, opens 🌐, keeps it
                             through a failed sign-in, joins on Retry; a gone room says the link expired.
-                            Full smoke: 46 sections, 1114 checks.
+                            Plan 33's trials section (4.4): each date on a fresh page with the board's
+                            calls stubbed (31 Dec no 💪; 1 Jan the 💪, no Advent button, the locks, the
+                            top 10, a normal Squeeze run to Over's place, Retry, 💪 Trials, the profile,
+                            then all seven in test mode storing nothing; 15 Jan still open).
+                            Full smoke: 47 sections (the check count, 1114 before plan 33, is not re-counted).
                             Zero dependencies (fetch + WebSocket).
 
 docs/                       Living specs kept with the code: save-code-spec.md (the
