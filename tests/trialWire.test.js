@@ -78,8 +78,10 @@ test('Play.trialBoard: no row of the player\'s takes the place away; no answer (
   assert.deepEqual(unnamed.calls, [['board', null, 'squeeze']], 'a device with no id yet still sees the board');
 });
 
-test('Play.trialBoard reads fetchTrialBoard (fetchTrialRows, a method the smoke can stub); orphans no longer allowlists it', () => {
+test('Play.trialBoard reads fetchTrialBoard (fetchTrialRows) and drainTrial posts through postTrialScore, methods the smoke stubs; orphans no longer allowlists fetchTrialBoard', () => {
   assert.match(PLAY, /fetchTrialRows\(pid, id\) \{\s+return fetchTrialBoard\(pid, id\);/);
+  assert.match(PLAY, /postTrialScore\(entry\) \{\s+return submitTrialScore\(entry\);/, 'drainTrial posts through a method the smoke stubs (4.4)');
+  assert.match(PLAY, /return this\.postTrialScore\(\{ \.\.\.e, name \}\)/);
   const orphans = readFileSync(new URL('./orphans.test.js', import.meta.url), 'utf8');
   assert.doesNotMatch(orphans, /fetchTrialBoard:/);
 });

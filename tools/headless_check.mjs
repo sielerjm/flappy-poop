@@ -150,6 +150,7 @@ export const SECTIONS = [
   { name: 'skip-splash', needs: [], about: "Skip to home when loaded (plan 35, 4.2): the Settings row (off by default) flips and stores the setting; the page reloaded with it on goes from the splash to Play's ready screen with no Continue press; reloaded with it off, Continue lit still waits for a press" },
   { name: 'christmas', needs: [], about: "🎅 December (plan 17, 1.16), each half on a fresh page: on a 5 Dec pin the home screen's 🎅, Happy Bowelidays! over the title, the countdown line under it and the snowfall, every December file in the one lazy flight, the ready poop's hatted bubble frame with the stock key as the state, a run's hatted frames (the fart's two twins alternating) under the same snowfall, the snow on each bottom pipe's cap, the twinned pickups, the hatted dead frame, Over's cells, a cell's card and the share card wearing the twins (1c.8), the hatted home again, How to play's twins, a reload that never repeats the 🎅 (the plain 🎅 🤶 🧑‍🎄 only), the holly bean (bean-holly on the stock hitbox, the HUD bean stock), the 🎅 picker (both red dots until it is first opened, kept over a reload; the (?) card; a real tap and the pad, Save, B keeps the saved one; the title, body and home show it; both keys removed at the end), and the floor snow (plan 59: the blanket under the ground strip, the puffs over it, scrolled with the ground, in both race halves) and the postbiotic's ornaments in the HUD, a ?perf read of a December run and of a two-player race (snow and fairy lights in both halves); on the 15 Nov pin (the default) none of it: no December file, no lights, no floor snow, the stock frames, the 🌞, no line, no snow, How to play's stock icons, and the same two ?perf reads" },
   { name: 'advent', needs: [], about: "🧩 December's Advent pieces and storms (plan 17, 2.10), each part on a fresh page: on a 5 Dec pin a real Daily (the Advent button's count, the Daily popup's two lines, the day's piece shown, caught, stored with its Quality score (1c.Q) and queued with the 🌞 post, Over's \"Found today's gift!\" and new best, then a lower second run whose page draw is past the run gate (no gift this run, plan 57 D4), one pipe so no miss, its piece unseen (the Quality clock runs on), queuing nothing better; the book (2.18): the glowing button opens it, the piece flies into its cell (plan 56: drawn at its jigsaw frame, the locks fill-tinted silhouettes, the flight's glow texture dropped), the glow is off after it closes, the Daily window's 🧩 line opens it and closes back, the 🧩 board tab on a stubbed advent_board); on a 7 Dec pin a Daily's storm (the banner one pair ahead, the pull on the flap and the scroll, the storm's flakes, calm after) and a two-player race's (T16: one schedule for both halves from level 3, each storm inside one level, both halves meet it under one blizzard loop, a level break calms the air); test mode on a Pretend 5 Dec (the piece and its score in the sandbox only, none in the real record); plan 54: the caught gift as the HUD's next row (none before the catch or in the no-gift run), the caught piece's Quality star, the stars' toggle by a real tap and the pad (held across a reopen, gone after a reload), an on-day piece with no score in gold, the (?) card inside y 40 to 1240 in en and zh-Hans; plan 54 Stage 3: the caught piece's queue entry carries its score, and the page load's pull on a stubbed advent_progress restores a score this device lacks (gold to its look) and back-fills its own with one fill_advent_quality; plan 54 Stage 4: a real tap on the caught piece opens its card (its tier, day, run and pipes, the share from a stubbed advent_quality_share), a tap on the dim closes it" },
+  { name: 'trials', needs: [], about: "💪 Trials (plan 33, 4.4), each date on a fresh page with the board's calls stubbed: on 31 Dec no 💪 and no trial starts; on 1 Jan the 💪 with its x/7 and no Advent button, the overlay's tier-2 locks and its top 10 with the player's own place, a normal Squeeze run (its HUD line, Over's headline, the best stored, its run row and post, Over's place once the post lands, trialGames), Over's Retry and 💪 Trials, the profile's 💪 section, then all seven in test mode with Invincible (each pair's gap and spacing, the speed, gravity, the moving pairs, High Road's alternation, the ✓ popup at the goal) storing nothing; on 15 Jan still open" },
 ];
 
 /** What a section needs: its own list, or (omitted) every section before it. */
@@ -9033,6 +9034,199 @@ export async function run(url = DEFAULT_URL, { only = null, date = null } = {}) 
       await evaluate(`(() => { const p = ${play}; p.graceLeftMs = 0; p.setTestMode(false); __flappy.scene.stop('Over'); p.scene.restart(); return true; })()`);
       await until(`${play}.state === 'ready' && !${play}.launching`, 60);
       await evaluate(`(${JSON.stringify(KEYS)}.forEach((k) => localStorage.removeItem(k)), true)`);
+      ok(exceptions.length === ex0, exceptions.length > ex0 ? `page exceptions: ${exceptions.slice(ex0).join(' | ')}` : 'no page exceptions');
+    });
+
+    // 💪 Trials (plan 33, 4.4), each date on a fresh page with the board's calls stubbed in the page: 31 Dec (no 💪, the
+    // Advent button, no trial starts), 1 Jan (the 💪 and its x/7, the Advent button gone; the overlay's locks and its board
+    // with the player's own place; a normal run's HUD, its crash, Over's headline and place once the post lands, the
+    // stored best, the queued run row and post, the career's trialGames; Over's Retry and its 💪 Trials; the profile's
+    // section; then every trial in test mode with Invincible, its rule read off each pair as it spawns, the ✓ popup at the
+    // goal, nothing stored or queued), 15 Jan (still open).
+    await section('trials', async () => {
+      if (date) {
+        console.log(`note: --date=${date}: the trials section runs on its own pins only; skipped`);
+        return;
+      }
+      const ex0 = exceptions.length;
+      const TR = TT.trials;
+      const until = async (expr, tries = 60, ms = 100) => {
+        for (let i = 0; i < tries; i += 1) {
+          if (await evaluate(expr).catch(() => false)) return true;
+          await sleep(ms);
+        }
+        return false;
+      };
+      const KEYS = [LEADERBOARD.trialKey, LEADERBOARD.trialQueueKey, LEADERBOARD.runQueueKey];
+      const load = async ({ clear = false } = {}) => {
+        if (clear) await evaluate(`(${JSON.stringify(KEYS)}.forEach((k) => localStorage.removeItem(k)), true)`);
+        await cdp.send('Page.navigate', { url: `${url}/?r=${Date.now()}` });
+        let sp = null;
+        for (let i = 0; i < 120 && !sp?.enabled; i += 1) {
+          await sleep(500);
+          sp = await splashNow().catch(() => null);
+        }
+        if (sp?.enabled) {
+          await splashKey('keydown', ' ');
+          await splashKey('keyup', ' ');
+        }
+        for (let i = 0; i < 120 && (await playState().catch(() => null)) !== 'ready'; i += 1) await sleep(250);
+        await until(`(() => { const p = ${play}; return p.state === 'ready' && !p.launching && !__flappy.registry.get('lazyAudio'); })()`, 100);
+        // The board's calls, stubbed: posts answer __trAnswer, the board __trRows, the player's own profile __trStats.
+        // The run-first wait (postWaits) is off: the run rows cannot post here (no board), and that order runs against
+        // db/schema.sql in tests/trialSync.test.js.
+        await evaluate(`(() => { const p = ${play}; globalThis.__tr = { posts: [], boards: [], stats: [], cleared: 0, spawns: [] }; globalThis.__trAnswer = 'keep'; globalThis.__trRows = null; globalThis.__trStats = null;
+          p.postTrialScore = (e) => (__tr.posts.push(e), Promise.resolve(globalThis.__trAnswer));
+          p.fetchTrialRows = (pid, id) => (__tr.boards.push([pid, id]), Promise.resolve(globalThis.__trRows));
+          p.fetchTrialStats = (pid) => (__tr.stats.push(pid), Promise.resolve(globalThis.__trStats));
+          p.postWaits = () => false;
+          const cleared = p.showTrialCleared.bind(p); p.showTrialCleared = () => (__tr.cleared += 1, cleared());
+          const spawn = p.spawnPipePair.bind(p);
+          p.spawnPipePair = (shift) => {
+            const out = spawn(shift);
+            if (p.runIsTrial && p.trial) {
+              const tops = p.pipes.getChildren().filter((c) => c.getData('scoring'));
+              const top = tops.reduce((a, b) => (b.x > a.x ? b : a), tops[0]);
+              __tr.spawns.push({ k: p.pipesSpawned - p.trial.startPipes, gap: p.diff.gapHeight, spacing: p.diff.spacing, centre: top ? top.y + p.diff.gapHeight / 2 : null, moving: top?.texture?.key === 'pipe-moving' });
+            }
+            return out;
+          };
+          return true; })()`);
+      };
+      const home = () => evaluate(`(() => { const p = ${play}; return JSON.stringify({ day: new Date().toISOString().slice(0, 10), trials: Boolean(p.trialsShown), count: p.trialsCount?.visible ? p.trialsCount.text : null, advent: Boolean(p.adventShown) }); })()`).then(JSON.parse);
+      const stored = () => evaluate(`JSON.stringify({ trial: JSON.parse(localStorage.getItem('${LEADERBOARD.trialKey}') || 'null'), queue: JSON.parse(localStorage.getItem('${LEADERBOARD.trialQueueKey}') || '[]'), runs: JSON.parse(localStorage.getItem('${LEADERBOARD.runQueueKey}') || '[]').map((e) => e.row) })`).then(JSON.parse);
+      const overTexts = () => evaluate(`JSON.stringify(__flappy.scene.isActive('Over') ? __flappy.scene.getScene('Over').children.list.filter((c) => c.type === 'Text' && c.text).map((c) => c.text) : null)`).then(JSON.parse);
+      const boardRows = (n, mine) => [...Array.from({ length: n }, (_, i) => ({ rank: i + 1, name: `Rival${i + 1}`, pipes: 90 - i, me: false, total: 40 })), ...(mine ? [{ rank: mine, name: 'TrialTester', pipes: 5, me: true, total: 40 }] : [])];
+      // A trial from the ready screen, flown until `pipes` of its own: held mid-field on grace (through the pipes) in a
+      // normal run; in test mode Invincible carries it.
+      const flyTrial = async (id, pipes, { maxMs = 25000 } = {}) => {
+        await evaluate(`(__tr.spawns = [], ${play}.startTrial({ id: '${id}' }))`);
+        await until(`${play}.state === 'playing' && ${play}.runIsTrial`, 80);
+        await evaluate(`${play}.graceLeftMs = ${maxMs + 5000}, true`);
+        const t0 = Date.now();
+        let last = null;
+        while (Date.now() - t0 < maxMs) {
+          await sleep(100);
+          last = await evaluate(`(() => { const p = ${play}; if (p.poop?.body) { p.poop.y = 640; p.poop.body.setVelocityY(0); } return JSON.stringify({ state: p.state, id: p.trial?.id ?? null, own: p.runPipes(), hud: p.dailyHud.visible ? p.dailyHud.text : null, speed: p.diff.pipeSpeed, scroll: p.scrollSpeed(), vx: p.pipes.getChildren().map((c) => c.body?.velocity?.x).filter((v) => v !== undefined), gravity: p.poop?.body?.gravity?.y ?? null, levelBar: Boolean(p.levelBar?.visible), reached: Boolean(p.trial?.reached) }); })()`).then(JSON.parse);
+          if (last.state !== 'playing' || last.own >= pipes) break;
+        }
+        return last;
+      };
+      const crash = async () => {
+        await evaluate(`(() => { const p = ${play}; p.graceLeftMs = 0; p.die(); return true; })()`);
+        await until(`__flappy.scene.isActive('Over')`, 100);
+        await sleep(900);
+      };
+
+      // --- 31 Dec: no 💪, the Advent button, no trial starts ---
+      await pinClock('2026-12-31');
+      await load({ clear: true });
+      const dec = await home();
+      const decStart = await evaluate(`(() => { const p = ${play}; const ok = p.startTrial({ id: 'squeeze' }); return JSON.stringify({ ok, state: p.state }); })()`).then(JSON.parse);
+      ok(dec.day === '2026-12-31' && !dec.trials && dec.count === null && dec.advent && decStart.ok === false && decStart.state === 'ready', `31 Dec: no 💪 on the home screen, the Advent button shows, and startTrial refuses (${JSON.stringify({ ...dec, ...decStart })})`);
+
+      // --- 1 Jan: the 💪, a named player, the overlay and its board ---
+      await pinClock('2027-01-01');
+      await load();
+      const jan = await home();
+      ok(jan.day === '2027-01-01' && jan.trials && jan.count === `0/${TR.list.length}` && !jan.advent, `1 Jan: the 💪 in the Advent button's slot with ${jan.count}, the Advent button gone (${JSON.stringify(jan)})`);
+      const pid = await evaluate(`import('./src/save.js').then((m) => { const p = ${play}; p.setSaveState(m.ensureId(m.saveLocal({ ...p.getSaveState(), name: 'TrialTester', top: [] }))); return p.save.id; })`);
+      await evaluate(`(globalThis.__trRows = ${JSON.stringify(boardRows(10, 12))}, globalThis.__trStats = { trial: [{ id: 'fast_food', best: 9, place: 3, maxPipes: 9 }] }, ${play}.handleChrome('trials'), true)`);
+      await until(`__flappy.scene.isActive('Trials')`, 40);
+      await until(`__flappy.scene.getScene('Trials').boardRows?.[0]?.name?.text === 'Rival1'`, 40);
+      const ov = await evaluate(`(() => { const s = __flappy.scene.getScene('Trials'); return JSON.stringify({ sel: s.sel, rows: s.view.rows.map((r) => [r.id, r.locked]), tails: s.rowObjs.map((o) => o.tailText.text), mine: s.dMine.text, board: s.boardRows.map((r) => r.name.text).filter(Boolean), asked: __tr.boards }); })()`).then(JSON.parse);
+      const tier2 = ov.rows.filter(([, locked]) => locked).map(([id]) => id);
+      ok(ov.rows.length === TR.list.length && JSON.stringify(tier2) === JSON.stringify(['tailgate', 'peristalsis', 'heavy_load']) && ov.tails.slice(4).every((x) => x.includes('Locked')), `the overlay: seven rows, tier 2 locked with the word beside 🔒 (${tier2.join(', ')})`);
+      ok(ov.sel === 0 && ov.board.length === 10 && ov.board[0] === 'Rival1' && JSON.stringify(ov.asked[0]) === JSON.stringify([pid, 'high_low']), `its board: the top 10 for the chosen trial, asked with the player's id (${ov.board.length} rows, ${JSON.stringify(ov.asked[0])})`);
+      ok(ov.mine.includes('#12') && ov.tails[0].includes('#12'), `the player's own row (12th, off the page) shows as their place in the detail and on the row ("${ov.mine}", "${ov.tails[0]}")`);
+      await evaluate(`(__flappy.scene.getScene('Trials').close(), true)`);
+      await until(`!__flappy.scene.isActive('Trials') && ${play}.state === 'ready'`, 40);
+
+      // A normal run: the HUD, the crash, Over, the post and the place.
+      await evaluate(`(globalThis.__trAnswer = 'ok', globalThis.__trRows = ${JSON.stringify(boardRows(3, 4))}, true)`);
+      const careerBefore = (await careerNow()).trialGames ?? 0;
+      const run = await flyTrial('squeeze', 3);
+      ok(run.state === 'playing' && run.id === 'squeeze' && run.own >= 3 && run.hud === '\u{1F4AA} 3 · Squeeze' && !run.levelBar, `a normal Squeeze run flies its pipes with the HUD line "${run.hud}" in the level bar's place (${run.own} pipes)`);
+      await crash();
+      await until(`__flappy.scene.getScene('Over').rankText?.text === '#4'`, 40);
+      const o1 = await overTexts();
+      const s1 = await stored();
+      const flown = run.own;
+      const p1 = await evaluate(`JSON.stringify({ rank: __flappy.scene.getScene('Over').rankText?.text ?? null, places: ${play}.trialPlaces, posts: __tr.posts, stats: __tr.stats })`).then(JSON.parse);
+      ok(Boolean(o1?.includes('\u{1F4AA} 3 · Squeeze')) && Boolean(o1?.some((x) => x.includes('New best!'))) && !o1.some((x) => /share/i.test(x)), `Over: the trial's name as its headline and "New best!", no Share (${JSON.stringify(o1)})`);
+      ok(s1.trial?.players?.[pid]?.best?.['squeeze:1'] >= flown && s1.queue.length === 0 && p1.posts.length === 1 && p1.posts[0].trial === 'squeeze' && p1.posts[0].rev === 1 && p1.posts[0].name === 'TrialTester' && p1.posts[0].pipes === s1.trial.players[pid].best['squeeze:1'], `the best stored on the device (${s1.trial?.players?.[pid]?.best?.['squeeze:1']}) and posted once under the name, its queue empty after 'ok' (${JSON.stringify(p1.posts)})`);
+      const row = s1.runs.find((r) => r?.mode === 'trial');
+      ok(Boolean(row) && row.trial === 'squeeze' && row.trial_rev === 1 && row.level === TR.level && row.score === row.data.pipes && row.score >= flown && !('day' in row), `its run row queued: mode trial, squeeze rev 1, level ${row?.level}, score = its pipes (${row?.score})`);
+      ok(p1.rank === '#4' && p1.places?.squeeze === 4 && p1.places?.fast_food === 3 && p1.stats.length === 1, `Over's rank cell reads the board's place once the post lands (${p1.rank}); the places from the player's profile, asked once (${JSON.stringify(p1.places)})`);
+      ok(((await careerNow()).trialGames ?? 0) === careerBefore + 1, 'the career counts one trialGames');
+      // Retry: the same trial again, with the quick slide; the HUD now carries the best.
+      await sleep(TT.retryLockoutMs + 200);
+      await evaluate(`(__flappy.scene.getScene('Over').playAgain(), true)`);
+      await until(`${play}.state === 'playing' && ${play}.runIsTrial && ${play}.trial?.id === 'squeeze'`, 80);
+      const again = await evaluate(`JSON.stringify({ state: ${play}.state, id: ${play}.trial?.id, hud: ${play}.dailyHud.text })`).then(JSON.parse);
+      ok(again.id === 'squeeze' && again.hud.includes(`Best ${s1.trial.players[pid].best['squeeze:1']}`), `Over's Retry starts Squeeze again; the HUD shows the best ("${again.hud}")`);
+      await crash();
+      await sleep(TT.retryLockoutMs + 200);
+      await evaluate(`(__flappy.scene.getScene('Over').openTrials(), true)`);
+      const toTrials = await until(`__flappy.scene.isActive('Trials') && ${play}.state === 'ready' && !__flappy.scene.isActive('Over')`, 80);
+      ok(toTrials, "Over's 💪 Trials goes home with the Trials overlay open");
+      await evaluate(`(__flappy.scene.getScene('Trials').close(), true)`);
+      await until(`!__flappy.scene.isActive('Trials')`, 40);
+      // The own profile's 💪 section.
+      await evaluate(`(${play}.openStats(), true)`);
+      await until(`__flappy.scene.isActive('Stats')`, 40);
+      await sleep(600);
+      const prof = await evaluate(`JSON.stringify(__flappy.scene.getScene('Stats').children.list.flatMap((c) => (c.list ?? [c])).filter((c) => c.type === 'Text' && c.text).map((c) => c.text))`).then(JSON.parse);
+      ok(prof.includes('\u{1F4AA} Trials') && prof.includes(`0/${TR.list.length}`) && prof.some((x) => x.includes('Squeeze')), `the own profile's 💪 section: its heading, Completed 0/${TR.list.length} and the trial rows (${prof.filter((x) => /Trials|Squeeze|\/7/.test(x)).join(' | ')})`);
+      await evaluate(`(__flappy.scene.getScene('Stats').close(), true)`);
+      await until(`!__flappy.scene.isActive('Stats') && ${play}.state === 'ready'`, 40);
+
+      // --- test mode, still 1 Jan: every trial, Invincible; nothing stored or queued ---
+      const before = await stored();
+      const postsBefore = await evaluate('__tr.posts.length');
+      await evaluate(`(() => { const p = ${play}; p.setTestMode(true); p.setTestSettings({ invincible: true }); __flappy.scene.stop('Over'); p.scene.restart(); return true; })()`);
+      await until(`${play}.state === 'ready' && !${play}.launching && ${play}.isTestMode()`, 80);
+      for (const e of TR.list) {
+        const tr = await evaluate(`import('./src/trials.js').then((m) => { const t = m.trialById('${e.id}'); return JSON.stringify({ n: t.n, gravityMul: t.gravityMul }); })`).then(JSON.parse);
+        const r = await flyTrial(e.id, 5);
+        const rules = await evaluate(`import('./src/trials.js').then((m) => { const t = m.trialById('${e.id}'); const p = ${play}; const own = p.runPipes(); return JSON.stringify({ bad: __tr.spawns.filter((s) => s.gap !== t.gap(s.k) || s.spacing !== t.spacing(s.k)), spawns: __tr.spawns, speedWant: t.speed(own), speed: p.diff.pipeSpeed }); })`).then(JSON.parse);
+        const name = `${e.id} (test mode)`;
+        ok(r.state === 'playing' && r.id === e.id && r.own >= 5 && r.hud?.startsWith(`\u{1F4AA} ${tr.n} · `), `${name}: starts and flies ${r.own} pipes under its HUD line "${r.hud}"`);
+        ok(rules.spawns.length >= 5 && rules.bad.length === 0, `${name}: each pair spawns at the trial's gap and spacing (${rules.spawns.length} pairs, ${rules.bad.length} off: ${JSON.stringify(rules.bad.slice(0, 2))})`);
+        ok(rules.speed === rules.speedWant && r.vx.length > 0 && r.vx.every((v) => Math.abs(v + r.scroll) < 1), `${name}: scrolls at its speed for the pipes passed (${rules.speed}, want ${rules.speedWant}), every pipe at it`);
+        ok(Math.abs(r.gravity - TT.gravity * tr.gravityMul) < 1e-6, `${name}: gravity ${r.gravity} (×${tr.gravityMul})`);
+        const moving = rules.spawns.filter((s) => s.moving).length;
+        ok(e.id === 'peristalsis' ? moving === rules.spawns.length : moving === 0, `${name}: ${e.id === 'peristalsis' ? 'every pair moves' : 'no pair moves'} (${moving} of ${rules.spawns.length})`);
+        if (e.id === 'high_low') {
+          const c = rules.spawns.map((s) => s.centre);
+          const alt = c.slice(2).every((y, i) => Math.sign(c[i + 1] - c[i]) === -Math.sign(y - c[i + 1]) && y !== c[i + 1]);
+          ok(alt, `${name}: the gaps alternate high and low (${c.map(Math.round).join(', ')})`);
+        }
+        if (e.id === 'squeeze') {
+          // The goal without flying 25 pairs: the pipes passed moved to one short of it, then one more pair.
+          await evaluate(`(() => { const p = ${play}; p.pipesPassed = p.trial.startPipes + ${TR.goal} - 1; return true; })()`);
+          const hit = await until(`${play}.trial?.reached === true`, 80);
+          ok(hit && (await evaluate('__tr.cleared')) === 1 && (await playState()) === 'playing', `${name}: "✓ Cleared!" once at the goal (${TR.goal}), and the run goes on`);
+        }
+        await crash();
+        await evaluate(`(__flappy.scene.stop('Over'), ${play}.scene.restart(), true)`);
+        await until(`${play}.state === 'ready' && !${play}.launching`, 80);
+      }
+      const after = await stored();
+      ok(JSON.stringify(after) === JSON.stringify(before) && (await evaluate('__tr.posts.length')) === postsBefore, 'practice stores nothing: no best, ✓, queued post or run row');
+      await evaluate(`(() => { const p = ${play}; p.setTestMode(false); p.scene.restart(); return true; })()`);
+      await until(`${play}.state === 'ready' && !${play}.launching && !${play}.isTestMode()`, 80);
+
+      // --- 15 Jan: still open ---
+      await pinClock('2027-01-15');
+      await load();
+      const mid = await home();
+      ok(mid.day === '2027-01-15' && mid.trials && !mid.advent, `15 Jan: the 💪 still shows, no Advent button (${JSON.stringify(mid)})`);
+
+      // Leave a clean page on the smoke's own day: no name, no trial records.
+      await evaluate(`import('./src/save.js').then((m) => (${play}.setSaveState(m.saveLocal({})), true))`);
+      await pinClock(SMOKE_PIN_DAY);
+      await load({ clear: true });
       ok(exceptions.length === ex0, exceptions.length > ex0 ? `page exceptions: ${exceptions.slice(ex0).join(' | ')}` : 'no page exceptions');
     });
 

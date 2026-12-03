@@ -2286,6 +2286,11 @@ export class Play extends Phaser.Scene {
       .catch(() => null);
   }
 
+  /** One queued trial best to its board (submitTrialScore: 'ok', 'kept', 'notOpen', 'nameTaken', 'rejected' or 'keep'). A method so the smoke can stub it. */
+  postTrialScore(entry) {
+    return submitTrialScore(entry);
+  }
+
   /** A trial's board rows as player `pid` sees them (fetchTrialBoard), or null. A method so tests and the smoke can stub it. */
   fetchTrialRows(pid, id) {
     return fetchTrialBoard(pid, id);
@@ -2616,7 +2621,7 @@ export class Play extends Phaser.Scene {
       if (!name) return e.playerId === this.save?.id ? 'keep' : 'rejected';
       const queued = !this.runsUnsent?.has(e.playerId) && waitsForRun(this.runQueue?.load?.() ?? [], { playerId: e.playerId, mode: 'trial', trial: e.trial, rev: e.rev, score: e.pipes });
       if (this.postWaits(`t:${e.playerId}:${e.trial}:${e.rev}:${e.pipes}`, queued)) return 'keep'; // its run goes first (plan 30)
-      return submitTrialScore({ ...e, name }).then((res) => {
+      return this.postTrialScore({ ...e, name }).then((res) => {
         if (res === 'nameTaken' && e.playerId === this.save?.id) this.boardNameTaken = true;
         return res;
       });
