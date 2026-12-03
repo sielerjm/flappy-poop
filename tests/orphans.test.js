@@ -26,7 +26,6 @@ const ALLOWED_EXPORTS = {
   adventSpawnPair: "test reference: adventSpawnRoll's pair alone; tests/adventPieces.test.js reads Michael's odds through it (Play keeps the whole roll since plan 17, 1c.Q2)",
   // 💪 Trials (plan 33): src/trials.js and 4.1's calls land before their callers; drop each entry when its caller lands.
   gapFloor: "test guard: tests/trials.test.js's walk keeps every trial gap TUNING.trials.slackPx above this closed form (never a runtime clamp, so a mistuned gap fails loudly)",
-  fetchTrialBoard: 'lands before its caller: 4.3 wires the Trials overlay\'s board to it (tests/trialSync.test.js runs it against db/schema.sql)',
 };
 
 /** UI string keys no source names literally: prefix → why (they are built at run time). */

@@ -17,7 +17,7 @@ const CLEARED = '#9be89b';
  * The 💪 Trials overlay (plan 33, 2.3b; Preview A: list over detail, the board inside it, Q2 / Q3), from the home
  * screen's 💪 or Over's 💪 Trials. "Completed x/7" under the title; seven numbered rows (name; ✓ and your place, or
  * 🔒 Locked for tier 2 until three ✓); the chosen trial's rule, what is off, the goal, your best and place, its top 10
- * (Play.trialBoard; none until 4.3), and Play (Practice in test mode). The note under Play: test mode's, or that a
+ * (Play.trialBoard, which also refreshes the place: plan 33, 4.3), and Play (Practice in test mode). The note under Play: test mode's, or that a
  * best stays on the device until a username is saved. ✕ / Esc / a tap outside / B: the home screen. No text input.
  */
 export class Trials extends Phaser.Scene {
@@ -52,11 +52,10 @@ export class Trials extends Phaser.Scene {
       const dim = r.locked ? 0.55 : 1;
       this.add.text(left, box.y, String(r.n), { ...STYLE, fontSize: '28px', color: GOLD }).setOrigin(0, 0.5).setAlpha(dim);
       const name = this.add.text(left + 44, box.y, t(locale, `trialName_${r.id}`), { ...STYLE, fontSize: '28px', align: 'left' }).setOrigin(0, 0.5).setAlpha(dim);
-      const tail = r.locked ? `\u{1F512} ${t(locale, 'trialsLocked')}` : [r.cleared ? '✓' : null, placeGlyph(r.place)].filter(Boolean).join('  ');
-      const tailText = this.add.text(right, box.y, tail, { ...STYLE, fontSize: r.locked ? '24px' : '28px', color: r.locked ? MUTED : r.cleared ? CLEARED : '#ffffff' }).setOrigin(1, 0.5);
+      const tailText = this.add.text(right, box.y, this.rowTail(r), { ...STYLE, fontSize: r.locked ? '24px' : '28px', color: r.locked ? MUTED : r.cleared ? CLEARED : '#ffffff' }).setOrigin(1, 0.5);
       name.setScale(fitScale(name.width, right - (left + 44) - tailText.width - 16, 0));
       const zone = this.add.zone(box.x, box.y, box.width, box.height).setInteractive({ useHandCursor: true }).on('pointerdown', () => this.tapRow(i));
-      return { bg, zone };
+      return { bg, zone, name, tailText };
     });
 
     // The chosen trial's detail.
@@ -111,20 +110,53 @@ export class Trials extends Phaser.Scene {
     this.dName.setText(`${r.n} · ${t(loc, `trialName_${r.id}`)}`);
     this.dRule.setText(t(loc, `trialRule_${r.id}`));
     this.dGoal.setText(t(loc, 'trialsGoal').replace('{n}', String(r.goal)));
-    const mine = [t(loc, 'trialsBest').replace('{n}', r.best > 0 ? String(r.best) : '–')];
-    if (placeGlyph(r.place)) mine.push(t(loc, 'trialsPlace').replace('{place}', placeGlyph(r.place)));
-    this.dMine.setScale(1).setText(mine.join('  ·  '));
-    this.dMine.setScale(fitScale(this.dMine.width, this.L.panel.width - 60, 0));
+    this.showMine(r);
     this.showBoard(null);
     const gen = ++this.boardGen;
     Promise.resolve(this.scene.get('Play')?.trialBoard?.(r.id))
       .catch(() => null)
       .then((board) => {
-        if (gen === this.boardGen && this.sys.isActive()) this.showBoard(board);
+        if (gen === this.boardGen && this.sys.isActive()) {
+          this.showBoard(board);
+          this.showPlace(i, board);
+        }
       });
     this.button.setText(t(loc, this.view.test ? 'trialsPractice' : 'trialsPlay')).setVisible(!r.locked);
     this.buttonZone.setVisible(!r.locked);
     this.lockText.setVisible(r.locked);
+  }
+
+  /** A row's right-hand text: ✓ and the place, or 🔒 Locked. */
+  rowTail(r) {
+    return r.locked ? `\u{1F512} ${t(this.locale, 'trialsLocked')}` : [r.cleared ? '✓' : null, placeGlyph(r.place)].filter(Boolean).join('  ');
+  }
+
+  /** The detail's "Best n · Place" line for row r. */
+  showMine(r) {
+    const loc = this.locale;
+    const mine = [t(loc, 'trialsBest').replace('{n}', r.best > 0 ? String(r.best) : '–')];
+    if (placeGlyph(r.place)) mine.push(t(loc, 'trialsPlace').replace('{place}', placeGlyph(r.place)));
+    this.dMine.setScale(1).setText(mine.join('  ·  '));
+    this.dMine.setScale(fitScale(this.dMine.width, this.L.panel.width - 60, 0));
+  }
+
+  /**
+   * Row i's place from its board's answer (plan 33, 4.3): the player's own row's rank, or none without one; the row's
+   * text and the detail line are redrawn when it changed. No answer (null) changes nothing; practice shows no place.
+   */
+  showPlace(i, board) {
+    const r = this.view.rows[i];
+    if (!r || !board || this.view.test) return;
+    const place = Number.isInteger(board.me?.rank) ? board.me.rank : null;
+    if (place === r.place) return;
+    r.place = place;
+    const o = this.rowObjs[i];
+    if (o?.tailText) {
+      o.tailText.setText(this.rowTail(r));
+      o.name.setScale(1);
+      o.name.setScale(fitScale(o.name.width, this.L.right - (this.L.left + 44) - o.tailText.width - 16, 0));
+    }
+    if (this.sel === i) this.showMine(r);
   }
 
   /** The top 10 rows, or the empty line when there are none. */

@@ -150,6 +150,17 @@ export function trialsOpen(day, t = TUNING) {
   return isDayKey(day) && day >= t.trials.from;
 }
 
+/**
+ * This player's places from their own player_stats.trial ([{ id, best, place, maxPipes }]; plan 33, 4.3): { id: place } for
+ * the trials this build knows that have one (a rev not yet flown has none). {} for anything else.
+ */
+export function trialPlacesFrom(list) {
+  const out = {};
+  if (!Array.isArray(list)) return out;
+  for (const e of list) if (e && trialById(e.id) && Number.isInteger(e.place) && e.place >= 1) out[e.id] = e.place;
+  return out;
+}
+
 /** A board place as the Trials lists show it (plan 33): 🥇 🥈 🥉 for the top three, "#n" after; null for none. */
 export function placeGlyph(place) {
   if (!Number.isInteger(place) || place < 1) return null;

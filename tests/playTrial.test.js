@@ -581,7 +581,7 @@ test('2.3c: a trial shows no coin or bean rows (test mode\'s ×∞ beans include
   assert.deepEqual(rows(false), [true, true]);
 });
 
-test('2.3c: Over is handed the trial: its id and number, the store\'s best and ✓, and the place (none until 4.3)', () => {
+test('2.3c: Over is handed the trial: its id, number and rev, the store\'s best and ✓, the place known so far and the run\'s sync (4.3)', () => {
   const launched = [];
   const s = playScene({
     match: null, runIsTrial: true, runIsTest: false, runIsDaily: false, runIsEducation: false, score: 31, toilet: false, level: 3, pipesPassed: 66, collected: {}, runBadges: [],
@@ -591,7 +591,7 @@ test('2.3c: Over is handed the trial: its id and number, the store\'s best and �
   s.showOver();
   const [key, data] = launched[0];
   assert.equal(key, 'Over');
-  assert.deepEqual(data.trial, { id: 'squeeze', n: 3, best: 31, newBest: true, cleared: true, newCleared: true, place: null });
+  assert.deepEqual(data.trial, { id: 'squeeze', n: 3, rev: 1, sync: null, best: 31, newBest: true, cleared: true, newCleared: true, place: null });
   assert.equal(data.pipes, 31);
   s.runIsTrial = false;
   s.trial = null;

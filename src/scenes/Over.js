@@ -198,9 +198,15 @@ export class Over extends Phaser.Scene {
     }
     this.cellCounts = counts;
     if (trial) {
-      // No coins in a trial: the rank cell holds its place once the board has it (4.3), else stays blank; practice posts nothing.
+      // No coins in a trial: the rank cell holds its place, the one known so far and then the board's once this run's
+      // sync settles (Play.trialPlaceAfter, 4.3; unchanged while the post still waits); practice posts nothing.
       this.rankText = inBand(this.add.text(cx + T.over.rankBox.dx, cy + T.over.rankBox.dy, '', { ...style, fontSize: '36px', color: '#ffd700' }).setOrigin(0.5));
       this.setRank(testRun ? '' : trialPlaceCell(trial.place));
+      if (!testRun && !notCounted) {
+        Promise.resolve(play?.trialPlaceAfter?.(trial.sync, trial)).then((place) => {
+          if (place !== undefined && this.rankText) this.setRank(trialPlaceCell(place));
+        });
+      }
     }
     if (daily) {
       // No coins in a Daily Dump: the cell holds the day's rank (loadDailyRank fills it in), and the

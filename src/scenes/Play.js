@@ -1,7 +1,7 @@
 import '../phaserReady.js'; // first: Phaser exists before this module runs (plan 35, 1.2)
 import { GAME_HEIGHT, FIELD, TUNING as T, LEVELS, LEVEL_COLORS, BACKGROUND, TEST_MODE, EDUCATION, LEADERBOARD } from '../config.js';
 import { ADVENT_ART } from '../advent.js';
-import { TRIALS, trialById, trialCourse, trialDiff, trialRunStart, trialsOpen, trialUnlocked, clearedCount, trialRows } from '../trials.js';
+import { TRIALS, trialById, trialCourse, trialDiff, trialRunStart, trialsOpen, trialUnlocked, clearedCount, trialRows, trialPlacesFrom } from '../trials.js';
 import {
   createRng,
   createCourse,
@@ -173,7 +173,7 @@ import { perfMark, perfSteps, perfRunStart } from '../ui/perfMeter.js';
 import { createFinishTexture } from '../ui/finish.js';
 import { createLightTexture } from '../ui/pipeShade.js';
 import { createLevelBar } from '../ui/levelBar.js';
-import { enrolResearch, submitResearchEvents, deleteResearch, createEduShareStore, shareEducation, renameEducation, unshareEducation, submitEducationGrades, fetchEducationBoard, createSubmitStore, createMergeStore, createRenameStore, createTournamentQueue, clearRacePosts, createDailyStore, createDailyQueue, createTrialStore, createTrialQueue, submitTrialScore, fetchTrialBests, createAdventStore, createAdventQueue, clearAdventStores, submitAdventPiece, fetchAdventProgress, adventQualityToFill, fillAdventQuality, waitsForDailyRun, createRunQueue, submitRuns, waitsForRun, submitDailyScore, fetchDailyBoard, submitPlans, submitScore, submitTournament, checkNameAvailable, mergePlayers, fetchPlayerName, fetchRetractions, fetchRank, nameAction, createCareerStore, createStreakStore, fetchPlayDays, submitCounters, claimAchievements, fetchPlayerStats } from '../leaderboard.js';
+import { enrolResearch, submitResearchEvents, deleteResearch, createEduShareStore, shareEducation, renameEducation, unshareEducation, submitEducationGrades, fetchEducationBoard, createSubmitStore, createMergeStore, createRenameStore, createTournamentQueue, clearRacePosts, createDailyStore, createDailyQueue, createTrialStore, createTrialQueue, submitTrialScore, fetchTrialBoard, fetchTrialBests, createAdventStore, createAdventQueue, clearAdventStores, submitAdventPiece, fetchAdventProgress, adventQualityToFill, fillAdventQuality, waitsForDailyRun, createRunQueue, submitRuns, waitsForRun, submitDailyScore, fetchDailyBoard, submitPlans, submitScore, submitTournament, checkNameAvailable, mergePlayers, fetchPlayerName, fetchRetractions, fetchRank, nameAction, createCareerStore, createStreakStore, fetchPlayDays, submitCounters, claimAchievements, fetchPlayerStats } from '../leaderboard.js';
 import { createButton } from '../ui/button.js';
 import { createToggle } from '../ui/toggle.js';
 import { createCoinText } from '../ui/coinText.js';
@@ -1105,6 +1105,7 @@ export class Play extends Phaser.Scene {
     this.runIsTrial = Boolean(trial);
     this.trial = null; // set below, once the run's start is known
     this.trialResult = null;
+    this.trialSync = null; // endRun's sync, which Over waits on for the place (plan 33, 4.3)
     this.personalBest = false; // endRun decides
     this.dailyRunDay = daily?.day ?? null; // the day on the result panel (practice too)
     this.dailySync = null;
@@ -2251,8 +2252,8 @@ export class Play extends Phaser.Scene {
 
   /**
    * What the Trials overlay draws (plan 33, 2.3b): trialRows over this player's store (test mode: all open, nothing
-   * stored shown), whether a username is saved (bests post only once one is), and the places: trialPlaces, which
-   * 4.3 fills from the board (until then none).
+   * stored shown), whether a username is saved (bests post only once one is), and the places: trialPlaces (4.3: from
+   * player_stats once a page load, pullTrialPlaces, and from each board read since, trialBoard).
    */
   trialsView() {
     const pid = this.save?.id ?? null;
@@ -2261,9 +2262,77 @@ export class Play extends Phaser.Scene {
     return { ...view, test, named: Boolean(this.save?.name) };
   }
 
-  /** A trial's board for the overlay: { rows: [{ rank, name, pipes }], me }, or null. Null until 4.3 wires fetchTrialBoard (plan 33). */
-  trialBoard(_id) {
-    return Promise.resolve(null);
+  /**
+   * A trial's board for the overlay and Over (plan 33, 4.3): { rows: the top LEADERBOARD.trialLimit [{ rank, name, pipes,
+   * me, total }], me: this player's row (on the page, or appended when off it) or null }, or null with no answer (offline,
+   * a dev host with the board off). The answer files this player's place on it (trialPlaces): none without a row (a held
+   * run, or nothing posted yet). Never rejects.
+   */
+  trialBoard(id) {
+    const pid = this.save?.id ?? null;
+    return Promise.resolve()
+      .then(() => this.fetchTrialRows(pid, id))
+      .then((rows) => {
+        if (!Array.isArray(rows)) return null;
+        const me = rows.find((r) => r.me) ?? null;
+        if ((this.save?.id ?? null) === pid) {
+          const places = { ...(this.trialPlaces ?? {}) };
+          if (me) places[id] = me.rank;
+          else delete places[id];
+          this.trialPlaces = places;
+        }
+        return { rows: rows.slice(0, LEADERBOARD.trialLimit), me };
+      })
+      .catch(() => null);
+  }
+
+  /** A trial's board rows as player `pid` sees them (fetchTrialBoard), or null. A method so tests and the smoke can stub it. */
+  fetchTrialRows(pid, id) {
+    return fetchTrialBoard(pid, id);
+  }
+
+  /** This player's own profile, for its trial places (fetchPlayerStats). A method so tests and the smoke can stub it. */
+  fetchTrialStats(pid) {
+    return fetchPlayerStats({ id: pid });
+  }
+
+  /**
+   * This player's place on every trial (plan 33, 4.3), from their own player_stats.trial (trialPlacesFrom): once a page
+   * load and player (registry trialPlacesFor), only while Trials are open; each board read later keeps a place current
+   * (trialBoard). No answer: the next sync asks again. Never rejects.
+   */
+  pullTrialPlaces(id) {
+    try {
+      if (!id || this.registry?.get?.('trialPlacesFor') === id || !this.trialsOpenNow()) return Promise.resolve();
+      return Promise.resolve(this.fetchTrialStats(id))
+        .then((profile) => {
+          if (!Array.isArray(profile?.trial) || this.save?.id !== id) return;
+          this.registry?.set?.('trialPlacesFor', id);
+          this.trialPlaces = trialPlacesFrom(profile.trial);
+        })
+        .catch(() => {});
+    } catch {
+      return Promise.resolve();
+    }
+  }
+
+  /**
+   * Over's place cell for a trial run (plan 33, 4.3): once the run's sync (`sync`, endRun's) settles, its place read fresh
+   * off the trial's board (trialBoard, which files it), or null when the board has no row of this player's. Undefined
+   * (the cell keeps what it shows) while the post still waits (no username, a 'too soon', before 1 Jan, offline, a name
+   * taken) or with no answer. Never rejects.
+   */
+  trialPlaceAfter(sync, trial) {
+    const pid = this.save?.id ?? null;
+    return Promise.resolve(sync)
+      .catch(() => {})
+      .then(() => {
+        if (!trial?.id || !pid || !this.save?.name || this.save.id !== pid) return undefined;
+        const out = this.trialQueue?.outcome?.(`${pid}:${trial.id}:${trial.rev}`);
+        if (out === 'queued' || out === 'nameTaken') return undefined;
+        return this.trialBoard(trial.id).then((board) => (board ? (board.me?.rank ?? null) : undefined));
+      })
+      .catch(() => undefined);
   }
 
   /** This player's ✓ per trial ({ id: day }) from the trial store; {} with none. */
@@ -2406,6 +2475,8 @@ export class Play extends Phaser.Scene {
     this.retractionsFor = null;
     this.registry?.remove?.('playDaysFor'); // the same code loaded again on this page asks for its days again (34.14)
     this.registry?.remove?.('trialBestsFor'); // and for its 💪 bests (plan 33, 4.1)
+    this.registry?.remove?.('trialPlacesFor'); // and its places (4.3)
+    this.trialPlaces = null;
   }
 
   /**
@@ -2462,6 +2533,7 @@ export class Play extends Phaser.Scene {
       .then(() => this.drainDaily())
       .then(() => this.drainTrial()) // 💪 trial bests, each behind its run (plan 33, 4.1)
       .then(() => this.pullTrialBests(id)) // and this player's bests from other devices, once a page load
+      .then(() => this.pullTrialPlaces(id)) // and their places on every trial, once a page load (4.3)
       .then(() => this.drainAdvent()) // December's pieces after the Daily's scores and before the career's claims (plan 17, R6)
       .then(() => this.pullAdventProgress()) // the pieces found on other devices, once a page load
       .then(() => this.pullPlayDays(id)) // the day streaks, with the days played on other devices (34.13)
@@ -6389,7 +6461,7 @@ export class Play extends Phaser.Scene {
       this.trialResult = this.runNotCounted ? null : this.recordTrial();
       if (this.trialResult?.newBest) this.queueTrial(this.trialResult);
       if (!this.runNotCounted) this.recordCareer('trial');
-      this.syncLeaderboard();
+      this.trialSync = this.syncLeaderboard(); // Over reads the place once it settles (trialPlaceAfter, 4.3)
       return;
     }
     // No best, top-list entry or career for a run with no pipe crossed (points picked up before the
@@ -7044,10 +7116,11 @@ export class Play extends Phaser.Scene {
       const education = this.runIsEducation ? { ...this.runQuiz } : null; // the 📚 tally (plan 21)
       // Kept: the bonus quiz draws the panel again with the run's new numbers (refreshOverEducation).
       // notCounted: the run crossed no pipe (endRun, plan 47); Over says so (a Daily Dump: the day is still open).
-      // A 💪 trial (plan 33, 2.3c): its id and number, this run's store answer (best, ✓; recordTrial), and its place on the
-      // board once 4.3 fills trialPlaces (until then none). Practice has no store answer: the ✓ reached in the run shows nothing.
+      // A 💪 trial (plan 33, 2.3c): its id, number and rev, this run's store answer (best, ✓; recordTrial), the place known
+      // so far (trialPlaces) and the run's sync, after which Over reads the place afresh (trialPlaceAfter, 4.3). Practice
+      // has no store answer: the ✓ reached in the run shows nothing.
       const tr = this.runIsTrial && this.trial ? trialById(this.trial.id) : null;
-      const trial = tr ? { id: tr.id, n: tr.n, best: this.trialResult?.best ?? null, newBest: Boolean(this.trialResult?.newBest), cleared: Boolean(this.trialResult?.cleared), newCleared: Boolean(this.trialResult?.newCleared), place: this.trialPlaces?.[tr.id] ?? null } : null;
+      const trial = tr ? { id: tr.id, n: tr.n, rev: tr.rev, sync: this.trialSync ?? null, best: this.trialResult?.best ?? null, newBest: Boolean(this.trialResult?.newBest), cleared: Boolean(this.trialResult?.cleared), newCleared: Boolean(this.trialResult?.newCleared), place: this.trialPlaces?.[tr.id] ?? null } : null;
       this.overData = { score: this.score, won, test: this.runIsTest, toilet: this.toilet, level: this.level, pipes, collected: { ...this.collected }, daily, trial, personalBest, badges, falls: this.runFalls ?? 0, closeCalls: this.runCloseCalls ?? 0, education, notCounted: Boolean(this.runNotCounted) };
       this.scene.launch('Over', this.overData);
     });
