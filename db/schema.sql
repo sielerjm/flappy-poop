@@ -251,8 +251,9 @@
 --     fold_player from git (0.39.1, 16f678c) and run this file; then drop function
 --     public.own_retractions(text), public.post_is_race(text, boolean, int, int);
 --     drop table public.score_retractions.
---   undo plan 63 (a waiting device paired when no paired device was seen in 7 days): restore
---     link_online_player from git (0.39.2, 42394a0) and run this file.
+--   undo plan 63 (a waiting device paired when no paired device was seen in 7 days; the online name
+--     follows the board name): restore link_online_player and fold_player from git (0.39.2, 42394a0)
+--     and run this file.
 --   undo the boards' races (plan 39, 2.4b), before online races' undo: restore finish_match, submit_score,
 --     submit_tournament, run_row_problem, post_must_hold, post_run, hold_run and release_run from git
 --     (2.4a) and run this file; then drop function public.online_count_race(bigint),
@@ -1307,7 +1308,8 @@ revoke execute on function public.player_by_name(text) from public, anon, authen
 -- new, empty round instead (the kept name stays) and every device sends its
 -- whole record again when it next syncs. A research participant moves to the kept
 -- id; when both joined, the merged one's answers move under the kept research id
--- (one person, one participant). Online devices follow to the kept id (plan 39). Internal.
+-- (one person, one participant). Online devices follow to the kept id (plan 39), and the online
+-- name is the kept board name when there is one (plan 63). Internal.
 create or replace function public.fold_player(v_keep text, v_merge text)
 returns void
 language plpgsql
@@ -1449,10 +1451,15 @@ begin
   -- still senior to a made-up player linked since: AUD-103, plan 39 3.1). So a made-up player merged
   -- with a stolen id, either way round, gains nothing, however long its device sat idle (AUD-094).
   -- When neither has one, every device keeps its trust and the 7-day rule decides the next link (M1's
-  -- accepted residual). The online name is the side's that keeps trust (the kept player's when nobody
-  -- loses it, or the merged one's when the kept player has none), so a made-up player's name never
-  -- goes out as the owner's to their friends; the pairing codes of the merged player, and of a side
-  -- that lost trust, go. Rooms follow, so a merge mid-race keeps both racers seated.
+  -- accepted residual). The online name is the board name every kept row now carries (v_name; plan 63,
+  -- D2: before it, a merge that kept a throwaway's id kept its online name over the board name),
+  -- when either side has board rows; under D2 (a), accepted, a made-up player kept with a board row
+  -- and merged with a stolen id shows its own name online, as the board already does, until the
+  -- owner renames (their post takes the board back, their paired link then online; a merge needs both
+  -- secret ids, and the stolen one already lets its holder post as the owner). With no board rows
+  -- on either side it is the side's that keeps trust (the kept player's when nobody loses it, or the
+  -- merged one's when the kept player has none). The pairing codes of the merged player, and of a
+  -- side that lost trust, go. Rooms follow, so a merge mid-race keeps both racers seated.
   select case when count(*) > 0 then least(min(o.linked_at), (select t.since from public.online_trust t where t.player_id = v_keep)) end
     into v_keep_first from public.online_players o
    where o.player_id = v_keep and o.trusted and o.seen_at > now() - interval '7 days';
@@ -1473,6 +1480,10 @@ begin
   on conflict (player_id) do update set name = excluded.name, updated_at = excluded.updated_at
     where v_lost = v_keep;
   delete from public.online_profiles where player_id = v_merge;
+  if v_name is not null then -- the board name, when either side has board rows (plan 63, D2)
+    update public.online_profiles set name = v_name, updated_at = now()
+     where player_id = v_keep and name is distinct from v_name;
+  end if;
   -- A player's first trust goes with trust: the merged side's when the kept side lost it, the older of
   -- the two when nobody did; the kept side keeps its own when the merged side lost it.
   if v_lost = v_keep then
@@ -4112,9 +4123,10 @@ grant  execute on function public.advent_board(text, int, int, int) to anon;
 -- client never makes raises, as the board functions do; an outcome a player can cause that the server
 -- counts (a wrong code) is answered as { ok: false, error }, because a raise would undo the count.
 
--- A player's online name, one per (resolved) player. Checked against the boards' claim when set, and a
--- claim itself (name_blocked): a name shown online is held on the boards for everyone else, and the
--- reverse. The last device unlinking deletes it. Readable by no role.
+-- A player's online name, one per (resolved) player: their board name when they have board rows
+-- (plan 63, D2), written by a trusted link (or a first one) and by a merge. Checked against the boards'
+-- claim when set, and a claim itself (name_blocked): a name shown online is held on the boards for
+-- everyone else, and the reverse. The last device unlinking deletes it. Readable by no role.
 create table if not exists public.online_profiles (
   player_id  text primary key check (player_id ~ '^[A-Za-z0-9_-]{22}$'),
   name       text not null check (name ~ '^[^[:cntrl:]]{1,16}$'),
@@ -4202,9 +4214,12 @@ as $$
 $$;
 
 -- Link this device to the player whose id it holds (an old id links as the player it was merged
--- into), with the player's online name: the board name when they have one, else the name they chose,
--- checked against the claim. Called on every entry into online play, so it also refreshes seen_at
--- and, from a trusted device, the name; a pending device gets the stored name back. A pending device
+-- into), with the player's online name: the board name when they have one (player_name; plan 63, D2:
+-- a name typed on a device shows online once its post reaches the board), else the name they chose;
+-- the name sent is checked against the claim. Called on every entry into online play, so it also
+-- refreshes seen_at and, from a trusted device, the name; a pending device gets the stored name back
+-- (the write stays a trusted device's, so a stolen id's waiting device cannot rename the player
+-- online by renaming the board, plan 63 D2 (b)). A pending device
 -- is trusted when none of the player's trusted devices was seen in 7 days, as a new one is (plan 63,
 -- D1). A device already linked to another player (Load user code) moves, and is judged as a new
 -- device. Returns { trusted, name }. Past three pending devices the new one replaces the pending
@@ -4311,7 +4326,7 @@ begin
   end if;
 
   if v_trusted or not exists (select 1 from public.online_profiles p where p.player_id = v_id) then
-    insert into public.online_profiles (player_id, name) values (v_id, v_name)
+    insert into public.online_profiles (player_id, name) values (v_id, coalesce(public.player_name(v_id), v_name))
     on conflict (player_id) do update set name = excluded.name, updated_at = now()
       where public.online_profiles.name is distinct from excluded.name;
   end if;
@@ -6603,7 +6618,7 @@ returns text
 language sql
 immutable
 as $$
-  select '2acf887475734ccd'::text; -- schema stamp
+  select 'a335b743494d649a'::text; -- schema stamp
 $$;
 revoke execute on function public.schema_version() from public, authenticated;
 grant  execute on function public.schema_version() to anon;

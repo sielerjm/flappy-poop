@@ -416,7 +416,7 @@ test('plan 63 D2 (a), accepted: a made-up id with a board row kept and a stolen 
     'and so does online play (D2 (a): accepted)');
   await postPaced(db, X);
   await anonCall(db, 'select public.submit_score($1, $2, 20, false, 1)', [V, 'Vicky']);
-  assert.equal((await link(db, owner, V, 'Vicky')).name, 'Vicky', 'the owner\'s post takes the board name back, and their paired device\'s next link the online one');
+  assert.equal((await link(db, owner, V, 'Vicky')).name, 'Vicky', 'a rename the owner posts takes the board name back, and their paired device\'s next link the online one');
 });
 
 test('plan 63 D2 (b): a waiting device cannot rename the player online by renaming the board while a paired device was seen in 7 days', async () => {
