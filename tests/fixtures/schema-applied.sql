@@ -254,6 +254,8 @@
 --   undo plan 63 (a waiting device paired when no paired device was seen in 7 days; the online name
 --     follows the board name): restore link_online_player and fold_player from git (0.39.2, 42394a0)
 --     and run this file.
+--   undo plan 64 (a removed device told so; the player's own room told apart): restore
+--     link_online_player and join_room from git (0.39.2, 00fcdc9) and run this file.
 --   undo the boards' races (plan 39, 2.4b), before online races' undo: restore finish_match, submit_score,
 --     submit_tournament, run_row_problem, post_must_hold, post_run, hold_run and release_run from git
 --     (2.4a) and run this file; then drop function public.online_count_race(bigint),
@@ -4223,7 +4225,10 @@ $$;
 -- is trusted when none of the player's trusted devices was seen in 7 days, as a new one is (plan 63,
 -- D1). A device already linked to another player (Load user code) moves, and is judged as a new
 -- device. Returns { trusted, name }. Past three pending devices the new one replaces the pending
--- device seen longest ago (2.4e). Raises 'not signed in', 'bad player id', 'bad name', 'name taken', 'too many devices
+-- device seen longest ago (2.4e). Raises 'not signed in', 'device removed' (this device's auth user
+-- is gone while its page still holds the token, plan 64: another device removed it, a fourth waiting
+-- device took its place, admin_reset_online, online_cleanup, or another tab of this browser left
+-- online play), 'bad player id', 'bad name', 'name taken', 'too many devices
 -- waiting' only when all three pending devices are seated in a race, and 'rate limited' when this
 -- device has linked 10 players it was not linked to within the hour (online_links; plan 39, 5.2b,
 -- AUD-138: each could leave an online_trust row for 90 days); a refresh of its own player is never paced.
@@ -4246,6 +4251,14 @@ declare
 begin
   if v_uid is null then
     raise exception 'not signed in';
+  end if;
+  -- This device's auth user is gone, yet its open page still holds the token: another device removed
+  -- it (remove_online_device), a fourth waiting device took its place (below), admin_reset_online,
+  -- online_cleanup, or unlink_online_player from another tab of this browser. Told so before anything
+  -- is written, never online_players' foreign-key error; the client signs in anew once on this answer
+  -- (plan 64, D1).
+  if not exists (select 1 from auth.users u where u.id = v_uid) then
+    raise exception 'device removed';
   end if;
   if p_player_id is null or p_player_id !~ '^[A-Za-z0-9_-]{22}$' then
     raise exception 'bad player id';
@@ -5191,9 +5204,12 @@ $$;
 
 -- Take the guest's seat of an open room by its code: { ok: true, code, status: 'asked', host_name };
 -- the host is told ('guest', with the guest's online name) and accepts or declines. Every refusal is
--- the same { ok: false, error: 'no room' } (no such code, a seat taken, the player's own room), so a
--- guess learns nothing. Failed joins are capped before the code is even looked at (an IP and the
--- whole game are capped as well as a device, since a new anonymous device costs nothing):
+-- the same { ok: false, error: 'no room' } (no such code, a seat taken, a room idle 15 minutes),
+-- so a guess learns nothing, and counts as a failed join. The one exception is the player's own open
+-- room (hosted by this device or another device of its player): { ok: false, error: 'own room' }, not
+-- counted (plan 64, D2). Only the player's own devices can get that answer, and they know the code
+-- already, so it tells a guesser nothing. Failed joins are capped before the code is even looked at
+-- (an IP and the whole game are capped as well as a device, since a new anonymous device costs nothing):
 -- { ok: false, error: 'rate limited' } past 5 failures from this device or 20 from its IP in 10
 -- minutes, 'busy' past 200 in all in a minute. Seated joins are paced too (plan 39, 5.2b, AUD-136: each
 -- one makes the server send to the room, so a colluding pair looping join and decline would send at
@@ -5259,6 +5275,12 @@ begin
      and r.host_uid <> v_uid and r.host_player <> v_me.player_id
    for update;
   if v_room.code is null then
+    -- The player's own open room, which the query above leaves out: told apart, no try spent (plan 64, D2).
+    if exists (select 1 from public.rooms r
+                where r.code = v_code and r.status = 'open' and r.updated_at > now() - interval '15 minutes'
+                  and (r.host_uid = v_uid or r.host_player = v_me.player_id)) then
+      return jsonb_build_object('ok', false, 'error', 'own room');
+    end if;
     insert into public.join_attempts (uid, ip_hash, ok) values (v_uid, v_ip, false);
     return jsonb_build_object('ok', false, 'error', 'no room');
   end if;
@@ -6618,7 +6640,7 @@ returns text
 language sql
 immutable
 as $$
-  select 'a335b743494d649a'::text; -- schema stamp
+  select '4b1104739dff8d49'::text; -- schema stamp
 $$;
 revoke execute on function public.schema_version() from public, authenticated;
 grant  execute on function public.schema_version() to anon;
