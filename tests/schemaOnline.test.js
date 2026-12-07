@@ -414,9 +414,31 @@ test('plan 63 D2 (a), accepted: a made-up id with a board row kept and a stolen 
   assert.equal(await boardNameOf(db, X), 'Xan', 'the board already shows the kept name on the merged rows');
   assert.deepEqual((await db.query('select player_id, name from public.online_profiles')).rows, [{ player_id: X, name: 'Xan' }],
     'and so does online play (D2 (a): accepted)');
+  assert.deepEqual(await link(db, owner, V, 'Vicky'), { trusted: true, name: 'Xan' },
+    'the owner\'s paired link alone does not take it back: it writes the board name (stage review, case A)');
   await postPaced(db, X);
   await anonCall(db, 'select public.submit_score($1, $2, 20, false, 1)', [V, 'Vicky']);
   assert.equal((await link(db, owner, V, 'Vicky')).name, 'Vicky', 'a rename the owner posts takes the board name back, and their paired device\'s next link the online one');
+});
+
+test('plan 63 D2 (a), the mirror (stage review, case B): an online-only owner kept and a made-up id with a board row merged in shows the made-up board name online until the owner renames', async () => {
+  const db = await freshDb();
+  const [V, X] = [id('VicOn63'), id('MadeOn63')];
+  const [owner, thief] = [await addUser(db), await addUser(db)];
+  await link(db, owner, V, 'Vicky');
+  await db.query("update public.online_players set linked_at = now() - interval '30 days' where uid = $1", [owner]);
+  await db.query("update public.online_trust set since = now() - interval '30 days' where player_id = $1", [V]);
+  await anonCall(db, 'select public.submit_score($1, $2, 5, false, 1)', [X, 'Xan']);
+  await link(db, thief, X, 'Xan');
+  await anonCall(db, 'select public.merge_players($1, $2)', [V, X]);
+  assert.deepEqual([(await rowOf(db, owner)).trusted, (await rowOf(db, thief)).trusted], [true, false], 'the owner keeps trust (AUD-094, unchanged)');
+  assert.equal(await boardNameOf(db, V), 'Xan', 'the merged rows carry the merged side\'s name, as before plan 63 (the kept side had none)');
+  assert.deepEqual((await db.query('select player_id, name from public.online_profiles')).rows, [{ player_id: V, name: 'Xan' }],
+    'online play shows the board name (D2 (a))');
+  assert.equal((await link(db, owner, V, 'Vicky')).name, 'Xan', 'the owner\'s paired link alone does not take it back');
+  await postPaced(db, V);
+  await anonCall(db, 'select public.submit_score($1, $2, 20, false, 1)', [V, 'Vicky']);
+  assert.equal((await link(db, owner, V, 'Vicky')).name, 'Vicky', 'a rename the owner posts heals the board and, on the next paired link, online play');
 });
 
 test('plan 63 D2 (b): a waiting device cannot rename the player online by renaming the board while a paired device was seen in 7 days', async () => {
