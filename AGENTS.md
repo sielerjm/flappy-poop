@@ -1748,8 +1748,9 @@ src/
                             limited); races() (2.5: online_history → historyRows, the
                             🏁 Recent races). leave() signs in with create: false, so a
                             dead stored session is not replaced by a new user only to sign out.
-                            Plan 64: on 'device removed' enter() clears the trust, signs
-                            out locally, signs in anew and links once more.
+                            Plan 64: on 'device removed', or a 401 'signed out' whose
+                            session Auth dropped (net.sessionGone(), D6), enter() clears
+                            the trust, signs out locally, signs in anew and links once more.
                             tests/onlineAccount.test.js.
   onlineLobby.js            Online race (🌐, plan 39, 1.6c) the lobby controller, NO
                             Phaser/DOM: createOnlineLobby({ net, name, width, onBothReady })
@@ -3969,7 +3970,8 @@ tests/                      node --test (schema.test.js, schemaOnline.test.js, s
                             load is out, signIn({ create: false })), and the real
                             vendored bundle on a fake fetch (online RPCs carry the Bearer
                             token; leaderboard, daily and tournament calls never do;
-                            plan 64: 'device removed' passes through SERVER_ERRORS)
+                            plan 64: 'device removed' passes through SERVER_ERRORS;
+                            sessionGone() after a 401, D6)
   onlineFriends.test.js     src/onlineFriends.js: the lists and their sort, the opponents (a
                             null peer, blocked, asked), offer(), ask / accept / block errors,
                             createStatusBeat (start, stop quiet and loud, hide, show, 'not
@@ -3995,7 +3997,8 @@ tests/                      node --test (schema.test.js, schemaOnline.test.js, s
   onlineAccount.test.js     src/onlineAccount.js: enter / claim / devices / remove /
                             pairCode / pair / leave on a fake net, every error key;
                             plan 64: the one-shot re-link after 'device removed', `removed`
-                            only when the retry is waiting, a 401 never retries
+                            only when the retry is waiting; a 401 retries only when
+                            Auth dropped the session (D6)
   onlineAccountViews.test.js src/ui/onlineAccountViews.js: each screen, its errors and
                             strings; plan 64: onlineRemovedNote in place of onlineDemoted
   onlineLobby.test.js       src/onlineLobby.js: create / join / ask / answer / ready on a
@@ -4930,8 +4933,13 @@ Commits follow `type(scope): summary` (`feat`, `fix`, `docs`, `chore`, `test`, `
   `src/onlineAccount.js`, on that answer only and once, clears the stored trust, signs out
   locally, signs in anew and links again. It returns `removed: true` only when the retry comes
   back waiting (D5 (a)); the online home and the waiting Devices view then show `onlineRemovedNote`
-  in place of `onlineDemoted` (pairing clears it). A 401 `signed out` never triggers it, since a
-  failed token refresh on a healthy paired device answers 401 too. `join_room` answers
+  in place of `onlineDemoted` (pairing clears it). `device removed` reaches the client only while
+  the removed device's access token lives (about an hour); after that its refresh is refused, the
+  bundle drops the session and the link answers 401 `signed out`. So a link's `signed out` gets the
+  same one retry only when the net's `sessionGone()` says Auth dropped the session for good (no
+  session, and no error or a 4xx); a session still held or a network / 5xx failure keeps today's
+  generic line, since a healthy paired device can get a 401 from a passing refresh failure (D6).
+  `join_room` answers
   `{ ok: false, error: 'own room' }`, uncounted (no `join_attempts` row), only for an open room
   under 15 minutes idle hosted by the caller's own player; the caps are checked first and every
   other refusal stays `no room`, counted. The lobby maps it to `onlineErrOwnRoom` (typed, or from

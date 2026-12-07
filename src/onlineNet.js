@@ -336,7 +336,8 @@ function randomSid() {
  *   { kind: 'presence', event: 'join' | 'leave', peer }, { kind: 'channel', state, reason };
  *   peer() → the other seat's presence; channelState(); closeRoom().
  * - close() leaves online play (channel, token ticker, socket); signOut() also forgets the session
- *   on this device. stats() → the numbers ?netsim prints.
+ *   on this device; sessionGone() → whether Auth dropped it for good after a 401 (plan 64, D6).
+ *   stats() → the numbers ?netsim prints.
  *
  * @param {object} [deps] injected for tests: load (the loader), config (LEADERBOARD), storage,
  *   fetch (for supabase-js), now (wall-clock ms), timers ({ setTimeout, clearTimeout }), tune,
@@ -953,6 +954,25 @@ export function createOnlineNet({
     if (client) await client.auth.signOut({ scope: 'local' }).catch(() => {});
   }
 
+  /**
+   * Plan 64, D6: after a 401, has Auth dropped this device's session for good? The bundle drops it
+   * when a refresh is refused (a deleted user's token outlived: the call then goes out with the anon
+   * key and answers 401). Gone: no session and no error, or a 4xx refusal; then our copy goes too.
+   * A session still held, or a network / 5xx failure, is not (a healthy device keeps its session, D1).
+   */
+  async function sessionGone() {
+    if (!client || !session) return false;
+    const r = await client.auth.getSession().catch((error) => ({ error }));
+    const s = r?.data?.session ?? null;
+    if (s) {
+      session = s;
+      return false;
+    }
+    if (r?.error && !refusedByAuth(r.error)) return false;
+    session = null;
+    return true;
+  }
+
   return {
     signIn,
     warm,
@@ -976,6 +996,7 @@ export function createOnlineNet({
     lease,
     close,
     signOut,
+    sessionGone,
     stats: () => ({ ...stats }),
   };
 }

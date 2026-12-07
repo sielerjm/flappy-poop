@@ -84,7 +84,7 @@ const digitsOf = (raw) =>
 
 /**
  * @param {object} deps
- * @param {object} deps.net createOnlineNet's { signIn, rpc, signOut }
+ * @param {object} deps.net createOnlineNet's { signIn, rpc, signOut, sessionGone }
  * @param {() => object} deps.getSave the save as it is now ({ id, name, … })
  * @param {() => object} deps.saveWithId the save, given an id (stored) when it has none
  * @param {(name: string) => void} deps.storeName store a newly claimed username (the save panel's path: save, noteRename, sync)
@@ -117,8 +117,9 @@ export function createOnlineAccount({ net, getSave, saveWithId, storeName, check
    * deleted (another device removed this one, a reset, the housekeeping). Only on that answer, and
    * once: forget the trust, sign out locally, sign in anew and link again. The device comes back
    * waiting (`removed: true`, the D4 line) or, after a reset or under plan 63's 7-day rule, paired
-   * (`removed: false`, no line). A 401 'signed out' never gets here: a failed token refresh on a
-   * healthy paired device answers that too, and signing out would drop its refresh token.
+   * (`removed: false`, no line). A 401 'signed out' gets the same retry only when Auth has dropped
+   * the session for good (D6: the removed device's token outlived, so 'device removed' cannot reach
+   * it); a 401 on a healthy paired device whose refresh failed in passing keeps its session.
    */
   async function enter() {
     const signed = await net.signIn();
@@ -126,7 +127,7 @@ export function createOnlineAccount({ net, getSave, saveWithId, storeName, check
     const name = getSave()?.name ?? '';
     if (!name) return { ok: true, view: 'noname', blocked: blocked() };
     let r = await link(name);
-    if (!r.ok && r.error === 'device removed') {
+    if (!r.ok && (r.error === 'device removed' || (r.error === 'signed out' && (await net.sessionGone?.())))) {
       trust.set(null); // the old device's trust: the retry is a new device (no demotion note)
       await net.signOut();
       const again = await net.signIn();

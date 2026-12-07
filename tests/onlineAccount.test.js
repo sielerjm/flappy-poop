@@ -32,6 +32,12 @@ function fakeNet(answers = {}) {
     async signOut() {
       calls.push(['signOut']);
     },
+    gone: false, // plan 64, D6: what sessionGone() answers
+    goneAsked: 0,
+    async sessionGone() {
+      net.goneAsked += 1;
+      return net.gone;
+    },
   };
   return net;
 }
@@ -388,4 +394,32 @@ test('plan 64 enter (guard): a 401 "signed out" and the other link refusals neve
   }
   const s = setup({ answers: { link_online_player: { ok: false, error: 'signed out' } } });
   assert.deepEqual(await s.account.enter(), { ok: false, errorKey: 'onlineErrGeneric' });
+});
+
+test('plan 64, D6: a 401 "signed out" whose session Auth has dropped (the token outlived) gets the same one retry, and the removed line when waiting', async () => {
+  const s = setup({ answers: linkSeq({ ok: false, error: 'signed out' }, WAITING).answers, trusted: true });
+  s.net.gone = true;
+  const r = await s.account.enter();
+  assert.deepEqual(r, { ok: true, view: 'home', name: 'PlopMaster', trusted: false, demoted: false, removed: true, blocked: false });
+  assert.deepEqual(steps(s.net), ['signIn', 'link_online_player', 'signOut', 'signIn', 'link_online_player']);
+  assert.equal(s.net.goneAsked, 1);
+  const twice = setup({ answers: linkSeq({ ok: false, error: 'signed out' }).answers, trusted: true });
+  twice.net.gone = true;
+  assert.deepEqual(await twice.account.enter(), { ok: false, errorKey: 'onlineErrGeneric' });
+  assert.deepEqual(steps(twice.net), ['signIn', 'link_online_player', 'signOut', 'signIn', 'link_online_player'], 'one retry only');
+});
+
+test('plan 64, D6 (guard): a 401 while Auth still holds the session (a passing refresh failure, D1) keeps the session; only "signed out" asks', async () => {
+  const s = setup({ answers: { link_online_player: { ok: false, error: 'signed out' } }, trusted: true });
+  assert.deepEqual(await s.account.enter(), { ok: false, errorKey: 'onlineErrGeneric' });
+  assert.deepEqual(steps(s.net), ['signIn', 'link_online_player']);
+  assert.equal(s.net.goneAsked, 1);
+  assert.equal(s.state.trust, true);
+  for (const error of ['refused', 'error', 'offline', 'not signed in', 'name taken']) {
+    const o = setup({ answers: { link_online_player: { ok: false, error } }, trusted: true });
+    o.net.gone = true;
+    await o.account.enter();
+    assert.equal(o.net.goneAsked, 0, error);
+    assert.deepEqual(steps(o.net), ['signIn', 'link_online_player'], error);
+  }
 });

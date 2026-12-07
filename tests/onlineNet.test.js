@@ -1208,3 +1208,24 @@ test('plan 64: signOut then signIn (enter()\'s one retry after "device removed")
   assert.ok(names.lastIndexOf('signInAnonymously') > names.indexOf('signOut'));
   assert.equal((await s.net.rpc('room_state', { p_code: '482913' })).ok, true);
 });
+
+test('plan 64, D6: sessionGone() after a 401: gone only when Auth holds no session and gave no error or a 4xx refusal; a held session or a network failure is not', async () => {
+  const cases = [
+    [{ data: { session: null }, error: null }, true, 'dropped earlier (the ticker\'s refresh was refused)'],
+    [{ data: { session: null }, error: { status: 400, code: 'refresh_token_not_found' } }, true, 'refused now'],
+    [{ data: { session: null }, error: { status: 0 } }, false, 'the network'],
+    [{ data: { session: null }, error: { status: 503 } }, false, 'Auth down'],
+  ];
+  for (const [answer, gone, why] of cases) {
+    const s = setup();
+    assert.equal((await s.net.signIn()).ok, true);
+    s.client().auth.getSession = async () => answer;
+    assert.equal(await s.net.sessionGone(), gone, why);
+    if (gone) assert.equal((await s.net.rpc('room_state', { p_code: CODE })).error, 'signed out', `${why}: our copy forgotten too`);
+  }
+  const held = setup();
+  assert.equal((await held.net.signIn()).ok, true);
+  assert.equal(await held.net.sessionGone(), false, 'Auth still holds it');
+  assert.equal((await held.net.rpc('room_state', { p_code: CODE })).ok, true);
+  assert.equal(await setup().net.sessionGone(), false, 'never signed in: nothing to tell');
+});
