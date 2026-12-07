@@ -576,6 +576,39 @@ test('a trusted device removes another device of its player: that anonymous user
   assert.equal(await userExists(db, other), true);
 });
 
+// Plan 64, D1 (a): a removed device whose page stayed open still holds its token (the sub of an
+// auth user remove_online_device deleted). Its next 🌐 entry links again: told 'device removed'
+// before anything is written, never online_players' foreign-key error; a fresh sign-in comes back.
+const linksOf = (db, uid) => db.query('select count(*)::int as n from public.online_links where uid = $1', [uid]).then((r) => r.rows[0].n);
+
+test('plan 64 D1: a device another device removed is told device removed when it links again, and nothing of it is written', async () => {
+  const db = await freshDb();
+  const P = id('Gone');
+  const [a, b] = [await addUser(db), await addUser(db)];
+  assert.equal((await link(db, a, P, 'Gonzo')).trusted, true);
+  assert.equal((await link(db, b, P, 'Gonzo')).trusted, false);
+  await one(db, a, 'select public.remove_online_device($1)::text as r', [b]);
+  assert.equal(await userExists(db, b), false, 'its auth user is gone; its open page still holds the token');
+  const links = await linksOf(db, b);
+  await assert.rejects(link(db, b, P, 'Gonzo'), /device removed/);
+  assert.equal(await rowOf(db, b), null, 'no online_players row');
+  assert.equal(await linksOf(db, b), links, 'no new online_links row');
+  assert.equal((await rowOf(db, a)).trusted, true, 'the remover is untouched');
+});
+
+test('plan 64 D1, the way back: a fresh sign-in on the removed device links as a new device and waits while a paired device was seen in 7 days', async () => {
+  const db = await freshDb();
+  const P = id('Back');
+  const [a, b] = [await addUser(db), await addUser(db)];
+  await link(db, a, P, 'Backy');
+  await link(db, b, P, 'Backy');
+  await one(db, a, 'select public.remove_online_device($1)::text as r', [b]);
+  const b2 = await addUser(db);
+  assert.equal((await link(db, b2, P, 'Backy')).trusted, false);
+  assert.equal((await rowOf(db, b2)).trusted, false);
+  assert.equal((await rowOf(db, a)).trusted, true);
+});
+
 test('removing or unlinking never deletes a user that is not anonymous, only its link', async () => {
   const db = await freshDb();
   const P = id('Perm');
@@ -696,18 +729,16 @@ test('join_room: the guest takes the seat and waits; the host is told the guest\
   assert.deepEqual(await call(db, await device(db, 'Late'), 'join_room', [code]), { ok: false, error: 'no room' }, 'the seat is taken');
 });
 
-test('join_room answers every refusal the same, and counts it: a wrong code, the host itself, the player\'s other device, junk', async () => {
+test('join_room answers every refusal the same, and counts it: a wrong code, junk (the player\'s own room is told apart, plan 64, below)', async () => {
   const db = await freshDb();
   const host = await device(db, 'Own');
   const { code } = await call(db, host, 'create_room');
-  const twin = await addUser(db);
-  await link(db, twin, host.player, 'Own');
   const other = await device(db, 'Odd');
   const wrong = code === '999999' ? '100000' : String(Number(code) + 1);
-  for (const [who, c] of [[other, wrong], [host, code], [{ uid: twin }, code], [other, 'abc'], [other, null]]) {
+  for (const [who, c] of [[other, wrong], [other, 'abc'], [other, null]]) {
     assert.deepEqual(await call(db, who, 'join_room', [c]), { ok: false, error: 'no room' });
   }
-  assert.equal((await db.query('select count(*)::int as n from public.join_attempts where not ok')).rows[0].n, 5);
+  assert.equal((await db.query('select count(*)::int as n from public.join_attempts where not ok')).rows[0].n, 3);
 });
 
 test('failed joins are capped per device: the 6th try in 10 minutes is refused before the code is looked at', async () => {
@@ -719,6 +750,62 @@ test('failed joins are capped per device: the 6th try in 10 minutes is refused b
   for (let i = 0; i < 5; i += 1) assert.equal((await call(db, guest, 'join_room', ['111111'])).error, 'no room');
   assert.deepEqual(await call(db, guest, 'join_room', [code]), { ok: false, error: 'rate limited' }, 'even the right code');
   assert.equal((await call(db, await device(db, 'CapOk'), 'join_room', [code])).ok, true, 'another device is not held back');
+});
+
+// Plan 64, D2 (a): the player's own open room is told apart (it reaches only the player's devices,
+// who know the code already) and never counted; every other refusal stays 'no room', counted.
+const failedJoins = (db, uid) => db.query('select count(*)::int as n from public.join_attempts where uid = $1 and not ok', [uid]).then((r) => r.rows[0].n);
+
+test('plan 64 D2: the player\'s own open room answers own room, to the host device and to a waiting device of the player, and spends no try', async () => {
+  const db = await freshDb();
+  const host = await device(db, 'Self');
+  const { code } = await call(db, host, 'create_room');
+  const twin = { uid: await addUser(db) };
+  assert.equal((await link(db, twin.uid, host.player, 'Self')).trusted, false, 'the other device waits to be paired (D2 (a), call ii)');
+  for (const [who, c] of [[host, code], [twin, code], [twin, ` ${code.slice(0, 3)} ${code.slice(3)}`]]) {
+    assert.deepEqual(await call(db, who, 'join_room', [c]), { ok: false, error: 'own room' });
+  }
+  assert.equal(await failedJoins(db, host.uid), 0);
+  assert.equal(await failedJoins(db, twin.uid), 0);
+  assert.deepEqual(await room(db, code).then((r) => [r.status, r.guest_uid]), ['open', null], 'the room is as it was');
+  assert.deepEqual(await roomMsgs(db, code), [], 'the host is told nothing');
+  for (let i = 0; i < 6; i += 1) assert.equal((await call(db, twin, 'join_room', [code])).error, 'own room');
+  const theirs = await call(db, await device(db, 'Stranger'), 'create_room');
+  assert.equal((await call(db, twin, 'join_room', [theirs.code])).ok, true, 'nine own-room tries left the five-try cap untouched');
+});
+
+test('plan 64 D2: every other refusal stays no room and counted: a wrong code, a seat taken, junk, the player\'s own room idle 16 minutes or already asked', async () => {
+  const db = await freshDb();
+  const me = await device(db, 'Mine');
+  const twin = { uid: await addUser(db) };
+  await link(db, twin.uid, me.player, 'Mine');
+  const third = { uid: await addUser(db) };
+  await link(db, third.uid, me.player, 'Mine');
+  const taken = await call(db, await device(db, 'Other'), 'create_room');
+  await call(db, await device(db, 'Gueso'), 'join_room', [taken.code]);
+  const asked = await call(db, me, 'create_room');
+  await call(db, await device(db, 'Seato'), 'join_room', [asked.code]);
+  assert.equal((await room(db, asked.code)).status, 'asked');
+  const idle = await call(db, third, 'create_room');
+  await db.query("update public.rooms set updated_at = now() - interval '16 minutes' where code = $1", [idle.code]);
+  const codes = new Set((await db.query('select code from public.rooms')).rows.map((r) => r.code));
+  let wrong = 100000;
+  while (codes.has(String(wrong))) wrong += 1;
+  const cases = [String(wrong), taken.code, 'abc', idle.code, asked.code];
+  for (const c of cases) assert.deepEqual(await call(db, twin, 'join_room', [c]), { ok: false, error: 'no room' }, `code ${c}`);
+  assert.equal(await failedJoins(db, twin.uid), cases.length, 'one failed try each');
+});
+
+test('plan 64 D2: the caps come first: a device past five failed joins is told rate limited, even for its own room\'s code', async () => {
+  const db = await freshDb();
+  const host = await device(db, 'CapSelf');
+  const { code } = await call(db, host, 'create_room');
+  const twin = { uid: await addUser(db) };
+  await link(db, twin.uid, host.player, 'CapSelf');
+  for (const who of [host, twin]) {
+    await db.query('insert into public.join_attempts (uid, ok) select $1::uuid, false from generate_series(1, 5)', [who.uid]);
+    assert.deepEqual(await call(db, who, 'join_room', [code]), { ok: false, error: 'rate limited' });
+  }
 });
 
 test('failed joins are capped per IP, which is cf-connecting-ip (else the last x-forwarded-for entry), never a header the client writes', async () => {
