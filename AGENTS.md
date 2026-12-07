@@ -123,8 +123,9 @@ the device with the scores unioned, `noteRename(device name)` so the next post c
 kept id has no board row yet, and `Play.forgetBoardCache` so the folded player's bests, totals and days are
 pulled on this page. The code kept: exactly the old Load (`merge(before, pasted)`, `forgetRename`,
 `queueMerge(code id, device id)`). This player's own code in Merge says "That's already you." and writes
-nothing. **Online play follows seniority, not the pick:** `fold_player` gives the online name and trust to
-the player whose trusted device went online first. With this device kept, the id does not change, so the
+nothing. **Online play follows seniority, not the pick:** `fold_player` gives trust to
+the player whose trusted device went online first; the online name is the board name every kept row carries
+when either side has board rows (plan 63, D2), else the trust side's. With this device kept, the id does not change, so the
 session stays (no `onlineLeave`) and the next 🌐 open reads the trust, which the fold may have set to
 pending (pair again). When the code's player is senior, the kept player's devices become pending and the
 friends swap to the senior side. The client sees only this device's session, so the Merge confirm's
@@ -3458,7 +3459,11 @@ db/schema.sql               Supabase schema: scores table (player_id = save-code
                             exactly one such side keeps it and the other side's devices
                             drop to pending and its pairing code goes (AUD-094); both,
                             the side whose trusted device linked first; neither, every
-                            device keeps its trust, M1's 7-day residual), rooms /
+                            device keeps its trust, M1's 7-day residual; plan 63, D1: a
+                            pending device that links again is trusted too when none of its
+                            player's trusted devices was seen in 7 days, and the stale ones
+                            drop to pending, never while one was seen in the last 7 days),
+                            rooms /
                             join_attempts / online_secret, and two policies on
                             realtime.messages for `room:<code>`; PGlite boots with
                             tools/supabase_stubs.mjs's auth and realtime stand-ins.
@@ -3520,8 +3525,15 @@ db/schema.sql               Supabase schema: scores table (player_id = save-code
                             guest_trusted, 3.7; a waiting device's race is saved and
                             counted, never a friendship) under both current ids, no block either way, neither hidden
                             (friend_eligible, at every ask). A merge moves friend data
-                            following trust, as it moves races (online_fold_friends), and
-                            the online name follows trust. A made-up player merged with a
+                            following trust, as it moves races (online_fold_friends); the
+                            online name follows the board name (plan 63, D2: link_online_player
+                            writes player_name when the player has board rows, else the typed
+                            name, still checked against the claim and still only from a trusted
+                            link or a player with no profile, so a stolen id's waiting device
+                            cannot rename the player online; fold_player sets the kept name to
+                            v_name when either side has board rows, else the trust side's; D2
+                            (a), accepted: a made-up id kept with a board row shows its own
+                            name online until the owner renames). A made-up player merged with a
                             stolen id brings the owner none of its friends while the owner's
                             side keeps trust; under M1's accepted residual (the made-up side
                             linked first, or the owner was away 7 days or has no device) its
