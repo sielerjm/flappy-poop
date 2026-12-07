@@ -1215,6 +1215,7 @@ test('plan 64, D6: sessionGone() after a 401: gone only when Auth holds no sessi
     [{ data: { session: null }, error: { status: 400, code: 'refresh_token_not_found' } }, true, 'refused now'],
     [{ data: { session: null }, error: { status: 0 } }, false, 'the network'],
     [{ data: { session: null }, error: { status: 503 } }, false, 'Auth down'],
+    [{ data: { session: null }, error: { status: 429 } }, false, 'a rate-limited refresh (the bundle keeps the session)'],
   ];
   for (const [answer, gone, why] of cases) {
     const s = setup();

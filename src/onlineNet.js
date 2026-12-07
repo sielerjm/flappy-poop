@@ -957,7 +957,8 @@ export function createOnlineNet({
   /**
    * Plan 64, D6: after a 401, has Auth dropped this device's session for good? The bundle drops it
    * when a refresh is refused (a deleted user's token outlived: the call then goes out with the anon
-   * key and answers 401). Gone: no session and no error, or a 4xx refusal; then our copy goes too.
+   * key and answers 401). Gone: no session and no error, or a 4xx refusal other than 429; then our
+   * copy goes too.
    * A session still held, or a network / 5xx failure, is not (a healthy device keeps its session, D1).
    */
   async function sessionGone() {
@@ -968,7 +969,7 @@ export function createOnlineNet({
       session = s;
       return false;
     }
-    if (r?.error && !refusedByAuth(r.error)) return false;
+    if (r?.error && (!refusedByAuth(r.error) || statusOf(r.error) === 429)) return false; // a rate limit (the bundle keeps the session) is not a refusal
     session = null;
     return true;
   }

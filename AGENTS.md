@@ -4930,15 +4930,19 @@ Commits follow `type(scope): summary` (`feat`, `fix`, `docs`, `chore`, `test`, `
   caller's auth user is gone (five causes: `remove_online_device`, the fourth waiting device's
   replacement, `admin_reset_online`, `online_cleanup`, `unlink_online_player` in another tab).
   The client passes it through (`SERVER_ERRORS` in `src/onlineNet.js`), and `enter()` in
-  `src/onlineAccount.js`, on that answer only and once, clears the stored trust, signs out
+  `src/onlineAccount.js`, on that answer (or D6's below) and once only, clears the stored trust, signs out
   locally, signs in anew and links again. It returns `removed: true` only when the retry comes
   back waiting (D5 (a)); the online home and the waiting Devices view then show `onlineRemovedNote`
   in place of `onlineDemoted` (pairing clears it). `device removed` reaches the client only while
   the removed device's access token lives (about an hour); after that its refresh is refused, the
   bundle drops the session and the link answers 401 `signed out`. So a link's `signed out` gets the
   same one retry only when the net's `sessionGone()` says Auth dropped the session for good (no
-  session, and no error or a 4xx); a session still held or a network / 5xx failure keeps today's
-  generic line, since a healthy paired device can get a 401 from a passing refresh failure (D6).
+  session, and no error or a 4xx other than 429); a session still held, a 429, or a network / 5xx
+  failure keeps today's answer (the generic line, or `offline` once the link times out), since a
+  healthy paired device can get a 401 from a passing refresh failure (D6). The D6 path cannot tell
+  why Auth dropped the session (a local sign-out in another tab, a refresh the bundle gave up on),
+  so a device nobody removed can show the removed line once (no data lost: a reload makes the same
+  new user).
   `join_room` answers
   `{ ok: false, error: 'own room' }`, uncounted (no `join_attempts` row), only for an open room
   under 15 minutes idle hosted by the caller's own player; the caps are checked first and every
@@ -4946,8 +4950,9 @@ Commits follow `type(scope): summary` (`feat`, `fix`, `docs`, `chore`, `test`, `
   a join link; the code clears). The two new keys are `onlineErrOwnRoom` and `onlineRemovedNote`
   (not `onlineRemoved`, the existing "Device removed" status); `tests/i18n.test.js` now fails when
   a key is written twice in one locale. Known gap (plan 64): a removed device's other RPCs while
-  its page stays open (lobby, Devices, its own Remove this device) answer `not linked` and show
-  the generic error; entering 🌐 again heals it.
+  its page stays open (lobby, Devices, its own Remove this device) answer `not linked` (or 401
+  `signed out` once its token expired) and show the generic error; entering 🌐 again heals it. A
+  reload instead of a re-entry still shows `onlineDemoted`, not the removed line.
   Invites (4.2, `src/onlineInvites.js`) show only in online mode, as the beat does. Every time comes
   from the server's `sent_at` / `expires_at` (no client INVITE_TTL), and the player's topic only from
   `invite_list`'s `topic`, never built from the save's id (`tests/onlineInvites.test.js`,
