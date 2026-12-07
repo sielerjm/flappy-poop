@@ -8,6 +8,18 @@ import { LOCALES } from './i18n.js';
 
 export const CHANGELOG = [
   {
+    version: '0.39.3',
+    date: '7 Dec 2026',
+    notes: {
+      en: [
+        '🌐 A device that another of your devices removed under 📱 Devices no longer says "Something went wrong online" when it comes back. It signs in again by itself, says it was removed, and you can pair it again. Typing the code of your own room now says it is your own room, instead of "No room has that code".',
+      ],
+      'zh-Hans': [
+        '🌐 被你的另一台设备在“📱 设备”中移除的设备，回来时不再显示“在线功能出了点问题”。它会自动重新登录，告诉你它已被移除，你可以重新配对。输入你自己房间的房间码时，现在会告诉你这是你自己的房间，而不再显示“没有这个房间码的房间”。',
+      ],
+    },
+  },
+  {
     version: '0.39.2',
     date: '1 Dec 2026',
     notes: {
