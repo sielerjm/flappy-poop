@@ -55,7 +55,8 @@
 -- else (anon may call none of them; a session token sent to an anon function is refused):
 --   * online link_online_player(...)   link this device to the save-code player id it holds, with the
 --                                      player's online name; the first device is trusted, a later one
---                                      waits as pending until a trusted device pairs it (M1, below)
+--                                      waits as pending until a trusted device pairs it, or until it
+--                                      links again with no trusted device seen in 7 days (M1, below)
 --   * online unlink_online_player()    leave online play on this device: its link and its anonymous user go
 --   * online online_devices()          the player's devices, for a trusted device
 --   * online remove_online_device(...) remove one (any, from a trusted device; itself, from a pending one)
@@ -250,6 +251,8 @@
 --     fold_player from git (0.39.1, 16f678c) and run this file; then drop function
 --     public.own_retractions(text), public.post_is_race(text, boolean, int, int);
 --     drop table public.score_retractions.
+--   undo plan 63 (a waiting device paired when no paired device was seen in 7 days): restore
+--     link_online_player from git (0.39.2, 42394a0) and run this file.
 --   undo the boards' races (plan 39, 2.4b), before online races' undo: restore finish_match, submit_score,
 --     submit_tournament, run_row_problem, post_must_hold, post_run, hold_run and release_run from git
 --     (2.4a) and run this file; then drop function public.online_count_race(bigint),
@@ -4128,7 +4131,9 @@ create index if not exists online_profiles_name_key on public.online_profiles (p
 -- private (the device list here; friends, invites, rivals and match history later) needs a trusted
 -- one. When none of the player's trusted devices has been seen for 7 days, the next device is trusted
 -- at once and the stale ones drop to pending (a phone whose storage the browser wiped relinks without
--- help). seen_at: this device's last link. Deleting the auth user deletes the row.
+-- help); so is a pending device at its next link (plan 63, D1: an owner whose only paired device is
+-- gone is never left waiting for a code nobody can show). seen_at: this device's last link. Deleting
+-- the auth user deletes the row.
 create table if not exists public.online_players (
   uid       uuid primary key references auth.users (id) on delete cascade,
   player_id text not null check (player_id ~ '^[A-Za-z0-9_-]{22}$'),
@@ -4199,10 +4204,11 @@ $$;
 -- Link this device to the player whose id it holds (an old id links as the player it was merged
 -- into), with the player's online name: the board name when they have one, else the name they chose,
 -- checked against the claim. Called on every entry into online play, so it also refreshes seen_at
--- and, from a trusted device, the name; a pending device gets the stored name back. A device already
--- linked to another player (Load user code) moves, and is judged as a new device. Returns
--- { trusted, name }. Past three pending devices the new one replaces the pending device seen longest ago
--- (2.4e). Raises 'not signed in', 'bad player id', 'bad name', 'name taken', 'too many devices
+-- and, from a trusted device, the name; a pending device gets the stored name back. A pending device
+-- is trusted when none of the player's trusted devices was seen in 7 days, as a new one is (plan 63,
+-- D1). A device already linked to another player (Load user code) moves, and is judged as a new
+-- device. Returns { trusted, name }. Past three pending devices the new one replaces the pending
+-- device seen longest ago (2.4e). Raises 'not signed in', 'bad player id', 'bad name', 'name taken', 'too many devices
 -- waiting' only when all three pending devices are seated in a race, and 'rate limited' when this
 -- device has linked 10 players it was not linked to within the hour (online_links; plan 39, 5.2b,
 -- AUD-138: each could leave an online_trust row for 90 days); a refresh of its own player is never paced.
@@ -4256,6 +4262,16 @@ begin
   if v_me.uid is not null and v_me.player_id = v_id then
     update public.online_players o set seen_at = now() where o.uid = v_uid;
     v_trusted := v_me.trusted;
+    -- A pending device with no trusted device of its player seen in 7 days is trusted, and the stale
+    -- ones drop to pending, as for a new device below (plan 63, D1; M1's 7-day rule): nobody is around
+    -- to show it a code, and removing it and linking again would give it the same. Never while a
+    -- trusted device was seen in the last 7 days.
+    if not v_trusted and not exists (select 1 from public.online_players o
+                                      where o.player_id = v_id and o.trusted and o.seen_at > now() - interval '7 days') then
+      update public.online_players o set trusted = false where o.player_id = v_id and o.trusted;
+      update public.online_players o set trusted = true where o.uid = v_uid;
+      v_trusted := true;
+    end if;
   else
     insert into public.online_links (uid) values (v_uid);
     if v_me.uid is not null then
@@ -6587,7 +6603,7 @@ returns text
 language sql
 immutable
 as $$
-  select 'b59896c479f40a05'::text; -- schema stamp
+  select '2acf887475734ccd'::text; -- schema stamp
 $$;
 revoke execute on function public.schema_version() from public, authenticated;
 grant  execute on function public.schema_version() to anon;
