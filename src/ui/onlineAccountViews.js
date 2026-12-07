@@ -45,7 +45,7 @@ export function h(tag, attrs = {}, ...children) {
 
 /** The sign-in side's view state. */
 export function createAccountState() {
-  return { view: 'linking', nameDraft: '', typed: '', rows: [], history: null, name: '', trusted: false, demoted: false, blocked: false, code: '', expiresAt: 0, removeArmed: null, removeArmedAt: 0, busy: false, friends: null, badge: 0, friendOpen: null, friendArmed: null, friendArmedAt: 0, blockedOpen: false };
+  return { view: 'linking', nameDraft: '', typed: '', rows: [], history: null, name: '', trusted: false, demoted: false, removed: false, blocked: false, code: '', expiresAt: 0, removeArmed: null, removeArmedAt: 0, busy: false, friends: null, badge: 0, friendOpen: null, friendArmed: null, friendArmedAt: 0, blockedOpen: false };
 }
 
 const mmss = (ms) => {
@@ -108,7 +108,7 @@ export function keypad(ui, st, goLabel, onGo) {
 
 /** An account result's state into `st` (enter, claim). */
 function applyLinked(st, r) {
-  Object.assign(st, { view: 'home', name: r.name, trusted: r.trusted, demoted: r.demoted, blocked: r.blocked });
+  Object.assign(st, { view: 'home', name: r.name, trusted: r.trusted, demoted: r.demoted, removed: r.removed === true, blocked: r.blocked });
 }
 
 /**
@@ -238,7 +238,7 @@ async function onPair(ui, st, account) {
   const still = ui.mark?.() ?? (() => true);
   const r = await account.pair(st.typed);
   st.typed = '';
-  if (r.ok) Object.assign(st, { trusted: true, demoted: false }); // paired, wherever the player is now
+  if (r.ok) Object.assign(st, { trusted: true, demoted: false, removed: false }); // paired, wherever the player is now
   if (r.ok) ui.onPaired?.();
   if (!still()) return; // a late answer draws nothing (3.6, AUD-115)
   if (!r.ok) {
@@ -261,7 +261,8 @@ export function pairCodeLeft(ui, st) {
  */
 export function accountNotes(ui, st) {
   const out = [];
-  if (st.demoted) out.push(h('p', { class: 'hint warn', id: 'tour-demoted' }, ui.tr('onlineDemoted')));
+  if (st.removed) out.push(h('p', { class: 'hint warn', id: 'tour-removed' }, ui.tr('onlineRemovedNote'))); // plan 64, D4: in place of the demotion note
+  else if (st.demoted) out.push(h('p', { class: 'hint warn', id: 'tour-demoted' }, ui.tr('onlineDemoted')));
   if (st.blocked) out.push(h('p', { class: 'note warn', id: 'tour-blocked' }, ui.tr('onlineStorageBlocked')));
   return out;
 }
@@ -290,7 +291,7 @@ export function accountBody(ui, st, account, back) {
   if (st.view === 'devices' && !st.trusted) {
     return [
       h('p', { class: 'lead' }, tr('onlinePendingLead')),
-      ...(st.demoted ? [h('p', { class: 'hint warn', id: 'tour-demoted' }, tr('onlineDemoted'))] : []),
+      ...(st.removed ? [h('p', { class: 'hint warn', id: 'tour-removed' }, tr('onlineRemovedNote'))] : st.demoted ? [h('p', { class: 'hint warn', id: 'tour-demoted' }, tr('onlineDemoted'))] : []),
       h('p', { class: 'hint' }, tr('onlinePairHow')),
       ...keypad(ui, st, tr('onlinePairGo'), () => onPair(ui, st, account)),
       h('div', { class: 'actions' }, button('tour-remove-me', tr('onlineRemoveThis'), 'outline', () => onRemove(ui, st, account, 'me')), button('tour-dev-back', tr('onlineBack'), '', back, true)),

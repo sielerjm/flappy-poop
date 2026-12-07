@@ -1196,3 +1196,15 @@ test("plan 64: 'device removed' (link_online_player, when this device's auth use
   await s.net.signIn();
   assert.equal((await s.net.rpc('link_online_player', {})).error, 'device removed');
 });
+
+test('plan 64: signOut then signIn (enter()\'s one retry after "device removed") signs in anew, and the next call goes out signed in', async () => {
+  const s = setup();
+  assert.equal((await s.net.signIn()).ok, true);
+  await s.net.signOut();
+  const again = await s.net.signIn();
+  assert.equal(again.ok, true);
+  const names = s.client().names();
+  assert.equal(names.filter((n) => n === 'signInAnonymously').length, 2, 'a new anonymous user, not the forgotten session');
+  assert.ok(names.lastIndexOf('signInAnonymously') > names.indexOf('signOut'));
+  assert.equal((await s.net.rpc('room_state', { p_code: '482913' })).ok, true);
+});

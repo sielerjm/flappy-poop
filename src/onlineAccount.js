@@ -110,13 +110,30 @@ export function createOnlineAccount({ net, getSave, saveWithId, storeName, check
     return { ok: true, view: 'home', name: linked.name, trusted, demoted, blocked: blocked() };
   }
 
-  /** Entering 🌐: sign in, then link the save's player, or ask for a username first. */
+  /**
+   * Entering 🌐: sign in, then link the save's player, or ask for a username first.
+   *
+   * Plan 64 (D1, D5): 'device removed' means this page still holds the token of an auth user the server
+   * deleted (another device removed this one, a reset, the housekeeping). Only on that answer, and
+   * once: forget the trust, sign out locally, sign in anew and link again. The device comes back
+   * waiting (`removed: true`, the D4 line) or, after a reset or under plan 63's 7-day rule, paired
+   * (`removed: false`, no line). A 401 'signed out' never gets here: a failed token refresh on a
+   * healthy paired device answers that too, and signing out would drop its refresh token.
+   */
   async function enter() {
     const signed = await net.signIn();
     if (!signed?.ok) return { ok: false, errorKey: signInKey(signed?.error) };
     const name = getSave()?.name ?? '';
     if (!name) return { ok: true, view: 'noname', blocked: blocked() };
-    const r = await link(name);
+    let r = await link(name);
+    if (!r.ok && r.error === 'device removed') {
+      trust.set(null); // the old device's trust: the retry is a new device (no demotion note)
+      await net.signOut();
+      const again = await net.signIn();
+      if (!again?.ok) return { ok: false, errorKey: signInKey(again?.error) };
+      r = await link(name);
+      if (r.ok) return { ...r, removed: !r.trusted };
+    }
     if (r.ok) return r;
     if (r.error === 'name taken' || r.error === 'bad name') return { ok: true, view: 'noname', errorKey: linkKey(r.error), blocked: blocked() };
     return { ok: false, errorKey: linkKey(r.error) };

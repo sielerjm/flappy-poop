@@ -29,6 +29,7 @@ export const LOBBY_LEVEL = 1;
 /** Why a room RPC or the channel said no → the status line's key. */
 const ERROR_KEYS = Object.freeze({
   'no room': 'onlineErrNoRoom',
+  'own room': 'onlineErrOwnRoom', // the player's own open room, uncounted (plan 64, D2)
   'rate limited': 'onlineErrRateLimited',
   busy: 'onlineErrBusy',
   offline: 'onlineErrOffline',
