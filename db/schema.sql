@@ -4225,8 +4225,10 @@ $$;
 -- is trusted when none of the player's trusted devices was seen in 7 days, as a new one is (plan 63,
 -- D1). A device already linked to another player (Load user code) moves, and is judged as a new
 -- device. Returns { trusted, name }. Past three pending devices the new one replaces the pending
--- device seen longest ago (2.4e). Raises 'not signed in', 'device removed' (its auth user is gone:
--- another device removed it, plan 64), 'bad player id', 'bad name', 'name taken', 'too many devices
+-- device seen longest ago (2.4e). Raises 'not signed in', 'device removed' (this device's auth user
+-- is gone while its page still holds the token, plan 64: another device removed it, a fourth waiting
+-- device took its place, admin_reset_online, online_cleanup, or another tab of this browser left
+-- online play), 'bad player id', 'bad name', 'name taken', 'too many devices
 -- waiting' only when all three pending devices are seated in a race, and 'rate limited' when this
 -- device has linked 10 players it was not linked to within the hour (online_links; plan 39, 5.2b,
 -- AUD-138: each could leave an online_trust row for 90 days); a refresh of its own player is never paced.
@@ -4250,9 +4252,11 @@ begin
   if v_uid is null then
     raise exception 'not signed in';
   end if;
-  -- A device another device removed (remove_online_device deleted its auth user) still holds its
-  -- token while its page stays open. Told so before anything is written, never online_players'
-  -- foreign-key error; the client signs in anew once on this answer (plan 64, D1).
+  -- This device's auth user is gone, yet its open page still holds the token: another device removed
+  -- it (remove_online_device), a fourth waiting device took its place (below), admin_reset_online,
+  -- online_cleanup, or unlink_online_player from another tab of this browser. Told so before anything
+  -- is written, never online_players' foreign-key error; the client signs in anew once on this answer
+  -- (plan 64, D1).
   if not exists (select 1 from auth.users u where u.id = v_uid) then
     raise exception 'device removed';
   end if;
@@ -6636,7 +6640,7 @@ returns text
 language sql
 immutable
 as $$
-  select 'b4493be31b1da7c3'::text; -- schema stamp
+  select '4b1104739dff8d49'::text; -- schema stamp
 $$;
 revoke execute on function public.schema_version() from public, authenticated;
 grant  execute on function public.schema_version() to anon;
