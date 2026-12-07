@@ -1190,3 +1190,9 @@ test('T4-review AUD-127: lease() → release(): the transport closes only if no 
   second();
   assert.equal(ch.removed, true, 'the latest one closes it');
 });
+
+test("plan 64: 'device removed' (link_online_player, when this device's auth user is gone) passes through as it is", async () => {
+  const s = setup({ script: { rpc: () => ({ data: null, error: { code: 'P0001', message: 'device removed' }, status: 400 }) } });
+  await s.net.signIn();
+  assert.equal((await s.net.rpc('link_online_player', {})).error, 'device removed');
+});

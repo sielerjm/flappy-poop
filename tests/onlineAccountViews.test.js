@@ -248,3 +248,32 @@ test('item 70, N9 and N10: the code boxes keep one height empty or typed; the ou
   assert.match(css, /#p \.boxes span \{[^}]*\bheight: 1\.2em;[^}]*line-height: 1\.2em;/, 'an empty box is as tall as a typed one, so the keys do not move');
   assert.match(css, /#p \.keys button\.outline:active, #p \.keys button\.outline\.hit \{ background: rgba\(248, 160, 200, 0\.3\); \}/, 'two classes and an id: above button.outline\'s transparent');
 });
+
+// --- plan 64, D4: a device another of the player's devices removed -------------------------------
+
+test('plan 64: a removed device that came back waiting gets the removed line in place of the demotion, on the home and the waiting Devices view', () => {
+  const k = harness();
+  const notes = accountNotes(k.ui, { ...createAccountState(), trusted: false, demoted: true, removed: true });
+  assert.deepEqual(notes.map((e) => e.id), ['tour-removed']);
+  assert.equal(text(notes[0]), t('en', 'onlineRemovedNote'));
+  assert.notEqual(t('en', 'onlineRemovedNote'), t('en', 'onlineRemoved'), 'its own key, not "Device removed"');
+  const w = harness({}, { ...createAccountState(), view: 'devices', trusted: false, demoted: true, removed: true });
+  w.ui.rerender();
+  assert.equal(text(w.find('tour-removed')), t('en', 'onlineRemovedNote'));
+  assert.equal(w.find('tour-demoted'), null);
+});
+
+test('plan 64: enter hands the removed flag to the state; pairing clears it', async () => {
+  const k = harness({ enter: { ok: true, view: 'home', name: 'PlopMaster', trusted: false, demoted: false, removed: true, blocked: false }, pair: { ok: true }, devices: { ok: true, rows: [] } });
+  await enterOnline(k.ui, k.st, k.account);
+  assert.equal(k.st.removed, true);
+  k.st.view = 'devices';
+  k.ui.rerender();
+  for (const d of '305118') await k.find(`tour-key-${d}`).click();
+  await k.find('tour-key-go').click();
+  assert.equal(k.st.trusted, true);
+  assert.equal(k.st.removed, false);
+  const plain = harness({ enter: { ok: true, view: 'home', name: 'PlopMaster', trusted: false, demoted: true, blocked: false } });
+  await enterOnline(plain.ui, plain.st, plain.account);
+  assert.equal(plain.st.removed, false, 'no flag, no line');
+});
