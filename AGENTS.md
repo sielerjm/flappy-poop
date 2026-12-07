@@ -1748,6 +1748,8 @@ src/
                             limited); races() (2.5: online_history → historyRows, the
                             🏁 Recent races). leave() signs in with create: false, so a
                             dead stored session is not replaced by a new user only to sign out.
+                            Plan 64: on 'device removed' enter() clears the trust, signs
+                            out locally, signs in anew and links once more.
                             tests/onlineAccount.test.js.
   onlineLobby.js            Online race (🌐, plan 39, 1.6c) the lobby controller, NO
                             Phaser/DOM: createOnlineLobby({ net, name, width, onBothReady })
@@ -3510,7 +3512,12 @@ db/schema.sql               Supabase schema: scores table (player_id = save-code
                             fourth waiting device replaces the waiting device seen longest ago
                             (removed as Remove removes one), never a paired device or one
                             seated in a race; 'too many devices waiting' now means all three
-                            are racing. tests/schemaOnline.test.js.
+                            are racing. Plan 64: link_online_player raises 'device
+                            removed' when the caller's auth user is gone; join_room
+                            answers { ok: false, error: 'own room' } (uncounted) for an
+                            open room under 15 minutes idle hosted by the caller's own
+                            player, caps checked first, every other refusal 'no room'
+                            and counted. tests/schemaOnline.test.js.
                             Friends (3.1, tests/schemaFriends.test.js): tables friendships,
                             blocks, friend_asks and online_trust, readable by no role, keyed
                             on resolved player ids. A device names another player only by a
@@ -3723,6 +3730,7 @@ tests/                      node --test (schema.test.js, schemaOnline.test.js, s
                             i18n keys
   i18n.test.js              catalog key parity, zh≠en (allowlist), TRANSLATION_NOTES
                             key coverage, scene English denylist, initialLocale;
+                            plan 64: no key written twice in one locale;
                             plan 26 A2: the wait line, the count lines, the popup's
                             words, eduProfileRows; plan 28 Stage 3b: caughtUpText
                             (the cap held off, a cap back on, the due cards past
@@ -3929,7 +3937,8 @@ tests/                      node --test (schema.test.js, schemaOnline.test.js, s
                             races following trust in a merge, the fourth waiting device
                             (2.4e), the boards' posts and race runs; 5.2b: the pacing of
                             join_room, answer_guest, set_room_status and link_online_player,
-                            the 30-day race cleanup, every online function definer
+                            the 30-day race cleanup, every online function definer; plan 64:
+                            'device removed' on a link, join_room's uncounted 'own room'
   schemaFriends.test.js     Plan 39, 3.1 in PGlite: friends, blocks, peer handles (per viewer,
                             no ids out), eligibility (3.7: both seats paired as reported), merges of friend data following trust,
                             AUD-103 seniority (online_trust.since), the upgrade backfill, the
@@ -3959,7 +3968,8 @@ tests/                      node --test (schema.test.js, schemaOnline.test.js, s
                             rejoin, presence limits, verified room events; 5.2b: a close while the first
                             load is out, signIn({ create: false })), and the real
                             vendored bundle on a fake fetch (online RPCs carry the Bearer
-                            token; leaderboard, daily and tournament calls never do)
+                            token; leaderboard, daily and tournament calls never do;
+                            plan 64: 'device removed' passes through SERVER_ERRORS)
   onlineFriends.test.js     src/onlineFriends.js: the lists and their sort, the opponents (a
                             null peer, blocked, asked), offer(), ask / accept / block errors,
                             createStatusBeat (start, stop quiet and loud, hide, show, 'not
@@ -3983,12 +3993,15 @@ tests/                      node --test (schema.test.js, schemaOnline.test.js, s
                             answers after the screen changed draws nothing, a refused action
                             reads the lists again, onPaired beats only with 🌐 on (18 tests)
   onlineAccount.test.js     src/onlineAccount.js: enter / claim / devices / remove /
-                            pairCode / pair / leave on a fake net, every error key
+                            pairCode / pair / leave on a fake net, every error key;
+                            plan 64: the one-shot re-link after 'device removed', `removed`
+                            only when the retry is waiting, a 401 never retries
   onlineAccountViews.test.js src/ui/onlineAccountViews.js: each screen, its errors and
-                            strings
+                            strings; plan 64: onlineRemovedNote in place of onlineDemoted
   onlineLobby.test.js       src/onlineLobby.js: create / join / ask / answer / ready on a
                             fake net, auto new codes, Decline's new code, the version check,
-                            finish / rematch / roomItem; rejoin (resume skips the leave on
+                            finish / rematch / roomItem; plan 64: 'own room' to onlineErrOwnRoom,
+                            the code clears; rejoin (resume skips the leave on
                             entry; over, offline and a refused channel keep the room;
                             notice)
   onlineLobbyViews.test.js  src/ui/onlineLobbyViews.js: each screen and its strings
@@ -4910,6 +4923,23 @@ Commits follow `type(scope): summary` (`feat`, `fix`, `docs`, `chore`, `test`, `
   Sign out and a Sign in as another player leave online play only on a device that holds
   a session (no client load otherwise: `tests/onlineSignOut.test.js`). A newly
   claimed online name is stored the save panel's way only after the link succeeds.
+  Removed device and own room (plan 64). `link_online_player` raises `device removed` when the
+  caller's auth user is gone (five causes: `remove_online_device`, the fourth waiting device's
+  replacement, `admin_reset_online`, `online_cleanup`, `unlink_online_player` in another tab).
+  The client passes it through (`SERVER_ERRORS` in `src/onlineNet.js`), and `enter()` in
+  `src/onlineAccount.js`, on that answer only and once, clears the stored trust, signs out
+  locally, signs in anew and links again. It returns `removed: true` only when the retry comes
+  back waiting (D5 (a)); the online home and the waiting Devices view then show `onlineRemovedNote`
+  in place of `onlineDemoted` (pairing clears it). A 401 `signed out` never triggers it, since a
+  failed token refresh on a healthy paired device answers 401 too. `join_room` answers
+  `{ ok: false, error: 'own room' }`, uncounted (no `join_attempts` row), only for an open room
+  under 15 minutes idle hosted by the caller's own player; the caps are checked first and every
+  other refusal stays `no room`, counted. The lobby maps it to `onlineErrOwnRoom` (typed, or from
+  a join link; the code clears). The two new keys are `onlineErrOwnRoom` and `onlineRemovedNote`
+  (not `onlineRemoved`, the existing "Device removed" status); `tests/i18n.test.js` now fails when
+  a key is written twice in one locale. Known gap (plan 64): a removed device's other RPCs while
+  its page stays open (lobby, Devices, its own Remove this device) answer `not linked` and show
+  the generic error; entering 🌐 again heals it.
   Invites (4.2, `src/onlineInvites.js`) show only in online mode, as the beat does. Every time comes
   from the server's `sent_at` / `expires_at` (no client INVITE_TTL), and the player's topic only from
   `invite_list`'s `topic`, never built from the save's id (`tests/onlineInvites.test.js`,
