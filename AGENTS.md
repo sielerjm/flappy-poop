@@ -4691,9 +4691,11 @@ docs/                       Living specs kept with the code: save-code-spec.md (
                             Each plan opens with a Progress (resume here) roadmap,
                             updated and timestamped at every sub-task. Also at the top
                             level: ROADMAP-history-2026-11-25.md (rows of done plans,
-                            old banners and lists, moved verbatim), ADMIN.md (the
-                            chief-of-staff's ledger), and the tool folders 26-tools/
-                            and 30-tools/. Themes merged into one plan (50 versus, 51
+                            old banners and lists, moved verbatim),
+                            ROADMAP-conventions.md (the planning rules),
+                            decisions.csv (the decision log), a plan's NN-log.md,
+                            ADMIN.md (the chief-of-staff's ledger), and the tool
+                            folders 26-tools/ and 30-tools/. Themes merged into one plan (50 versus, 51
                             accessibility, 52 sound, 53 run modes and inspect) send
                             their members to Archive/ unedited.
 .claude/plans/Archive/      Completed and merged-away plans (historical record +
