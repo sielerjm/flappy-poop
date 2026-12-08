@@ -297,3 +297,24 @@ test('the 📚 popup\'s Show / Hide (plan 28, 4.2): the link words and the line 
   }
   assert.deepEqual(['eduIntroShow', 'eduIntroHide', 'eduIntroShowHint', 'eduIntroHideHint'].map((k) => t('en', k)), ['Show', 'Hide', 'Press to show more information', 'Press to hide information']);
 });
+
+test('no key is written twice within one locale in src/i18n.js (a later duplicate silently wins; plan 64)', () => {
+  const src = readFileSync(join(ROOT, 'src/i18n.js'), 'utf8').split('\n');
+  const KEY = /^ {4}(?:([A-Za-z_$][\w$]*)|'([^']+)'|"([^"]+)")\s*:/;
+  for (const [locale, open] of [['en', /^ {2}en: \{$/], ['zh-Hans', /^ {2}'zh-Hans': \{$/]]) {
+    const start = src.findIndex((l) => open.test(l));
+    assert.ok(start >= 0, `${locale} block found`);
+    const end = src.findIndex((l, i) => i > start && /^ {2}\},?$/.test(l));
+    const seen = new Map();
+    const dupes = [];
+    for (let i = start + 1; i < end; i++) {
+      const m = KEY.exec(src[i]);
+      if (!m) continue;
+      const key = m[1] ?? m[2] ?? m[3];
+      if (seen.has(key)) dupes.push(`${key} (lines ${seen.get(key) + 1} and ${i + 1})`);
+      else seen.set(key, i);
+    }
+    assert.deepEqual(dupes, [], `${locale}: keys written twice`);
+    assert.deepEqual([...seen.keys()].sort(), Object.keys(catalogFor(locale)).sort(), `${locale}: the scan sees exactly the catalog's keys`);
+  }
+});

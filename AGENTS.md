@@ -123,8 +123,9 @@ the device with the scores unioned, `noteRename(device name)` so the next post c
 kept id has no board row yet, and `Play.forgetBoardCache` so the folded player's bests, totals and days are
 pulled on this page. The code kept: exactly the old Load (`merge(before, pasted)`, `forgetRename`,
 `queueMerge(code id, device id)`). This player's own code in Merge says "That's already you." and writes
-nothing. **Online play follows seniority, not the pick:** `fold_player` gives the online name and trust to
-the player whose trusted device went online first. With this device kept, the id does not change, so the
+nothing. **Online play follows seniority, not the pick:** `fold_player` gives trust to
+the player whose trusted device went online first; the online name is the board name every kept row carries
+when either side has board rows (plan 63, D2), else the trust side's. With this device kept, the id does not change, so the
 session stays (no `onlineLeave`) and the next 🌐 open reads the trust, which the fold may have set to
 pending (pair again). When the code's player is senior, the kept player's devices become pending and the
 friends swap to the senior side. The client sees only this device's session, so the Merge confirm's
@@ -740,7 +741,7 @@ goes to the network. About 6.45 MB per build in Cache Storage (152 files, 6,447,
 - Checked by `tests/sw.test.js`, `tests/swStamp.test.js`, `tests/swClient.test.js`, and in a real browser
   by `node tools/sw_check.mjs`.
 
-**Education mode** (📚, 2026-11-13, v0.16.1, plan `.claude/plans/21-education.plan.md`: the tester
+**Education mode** (📚, 2026-11-13, v0.16.1, plan `.claude/plans/Archive/21-education.plan.md`: the tester
 build, its playtest polish and Stage 3, "tester-complete"; the old plans 22 and 23 are merged into
 it). **For everyone since plan 28 (0.19.0):** no unlock word; every device has the 📚 switch while
 `EDUCATION.enabled` (the off switch: false hides 📚, its tab, its profile sections and Education data for
@@ -1803,6 +1804,9 @@ src/
                             limited); races() (2.5: online_history → historyRows, the
                             🏁 Recent races). leave() signs in with create: false, so a
                             dead stored session is not replaced by a new user only to sign out.
+                            Plan 64: on 'device removed', or a 401 'signed out' whose
+                            session Auth dropped (net.sessionGone(), D6), enter() clears
+                            the trust, signs out locally, signs in anew and links once more.
                             tests/onlineAccount.test.js.
   onlineLobby.js            Online race (🌐, plan 39, 1.6c) the lobby controller, NO
                             Phaser/DOM: createOnlineLobby({ net, name, width, onBothReady })
@@ -3530,7 +3534,11 @@ db/schema.sql               Supabase schema: scores table (player_id = save-code
                             exactly one such side keeps it and the other side's devices
                             drop to pending and its pairing code goes (AUD-094); both,
                             the side whose trusted device linked first; neither, every
-                            device keeps its trust, M1's 7-day residual), rooms /
+                            device keeps its trust, M1's 7-day residual; plan 63, D1: a
+                            pending device that links again is trusted too when none of its
+                            player's trusted devices was seen in 7 days, and the stale ones
+                            drop to pending, never while one was seen in the last 7 days),
+                            rooms /
                             join_attempts / online_secret, and two policies on
                             realtime.messages for `room:<code>`; PGlite boots with
                             tools/supabase_stubs.mjs's auth and realtime stand-ins.
@@ -3577,7 +3585,12 @@ db/schema.sql               Supabase schema: scores table (player_id = save-code
                             fourth waiting device replaces the waiting device seen longest ago
                             (removed as Remove removes one), never a paired device or one
                             seated in a race; 'too many devices waiting' now means all three
-                            are racing. tests/schemaOnline.test.js.
+                            are racing. Plan 64: link_online_player raises 'device
+                            removed' when the caller's auth user is gone; join_room
+                            answers { ok: false, error: 'own room' } (uncounted) for an
+                            open room under 15 minutes idle hosted by the caller's own
+                            player, caps checked first, every other refusal 'no room'
+                            and counted. tests/schemaOnline.test.js.
                             Friends (3.1, tests/schemaFriends.test.js): tables friendships,
                             blocks, friend_asks and online_trust, readable by no role, keyed
                             on resolved player ids. A device names another player only by a
@@ -3592,8 +3605,15 @@ db/schema.sql               Supabase schema: scores table (player_id = save-code
                             guest_trusted, 3.7; a waiting device's race is saved and
                             counted, never a friendship) under both current ids, no block either way, neither hidden
                             (friend_eligible, at every ask). A merge moves friend data
-                            following trust, as it moves races (online_fold_friends), and
-                            the online name follows trust. A made-up player merged with a
+                            following trust, as it moves races (online_fold_friends); the
+                            online name follows the board name (plan 63, D2: link_online_player
+                            writes player_name when the player has board rows, else the typed
+                            name, still checked against the claim and still only from a trusted
+                            link or a player with no profile, so a stolen id's waiting device
+                            cannot rename the player online; fold_player sets the kept name to
+                            v_name when either side has board rows, else the trust side's; D2
+                            (a), accepted: a made-up id kept with a board row shows its own
+                            name online until the owner renames). A made-up player merged with a
                             stolen id brings the owner none of its friends while the owner's
                             side keeps trust; under M1's accepted residual (the made-up side
                             linked first, or the owner was away 7 days or has no device) its
@@ -3800,6 +3820,7 @@ tests/                      node --test (schema.test.js, schemaOnline.test.js, s
                             i18n keys
   i18n.test.js              catalog key parity, zh≠en (allowlist), TRANSLATION_NOTES
                             key coverage, scene English denylist, initialLocale;
+                            plan 64: no key written twice in one locale;
                             plan 26 A2: the wait line, the count lines, the popup's
                             words, eduProfileRows; plan 28 Stage 3b: caughtUpText
                             (the cap held off, a cap back on, the due cards past
@@ -4006,7 +4027,8 @@ tests/                      node --test (schema.test.js, schemaOnline.test.js, s
                             races following trust in a merge, the fourth waiting device
                             (2.4e), the boards' posts and race runs; 5.2b: the pacing of
                             join_room, answer_guest, set_room_status and link_online_player,
-                            the 30-day race cleanup, every online function definer
+                            the 30-day race cleanup, every online function definer; plan 64:
+                            'device removed' on a link, join_room's uncounted 'own room'
   schemaFriends.test.js     Plan 39, 3.1 in PGlite: friends, blocks, peer handles (per viewer,
                             no ids out), eligibility (3.7: both seats paired as reported), merges of friend data following trust,
                             AUD-103 seniority (online_trust.since), the upgrade backfill, the
@@ -4036,7 +4058,9 @@ tests/                      node --test (schema.test.js, schemaOnline.test.js, s
                             rejoin, presence limits, verified room events; 5.2b: a close while the first
                             load is out, signIn({ create: false })), and the real
                             vendored bundle on a fake fetch (online RPCs carry the Bearer
-                            token; leaderboard, daily and tournament calls never do)
+                            token; leaderboard, daily and tournament calls never do;
+                            plan 64: 'device removed' passes through SERVER_ERRORS;
+                            sessionGone() after a 401, D6)
   onlineFriends.test.js     src/onlineFriends.js: the lists and their sort, the opponents (a
                             null peer, blocked, asked), offer(), ask / accept / block errors,
                             createStatusBeat (start, stop quiet and loud, hide, show, 'not
@@ -4060,12 +4084,16 @@ tests/                      node --test (schema.test.js, schemaOnline.test.js, s
                             answers after the screen changed draws nothing, a refused action
                             reads the lists again, onPaired beats only with 🌐 on (18 tests)
   onlineAccount.test.js     src/onlineAccount.js: enter / claim / devices / remove /
-                            pairCode / pair / leave on a fake net, every error key
+                            pairCode / pair / leave on a fake net, every error key;
+                            plan 64: the one-shot re-link after 'device removed', `removed`
+                            only when the retry is waiting; a 401 retries only when
+                            Auth dropped the session (D6)
   onlineAccountViews.test.js src/ui/onlineAccountViews.js: each screen, its errors and
-                            strings
+                            strings; plan 64: onlineRemovedNote in place of onlineDemoted
   onlineLobby.test.js       src/onlineLobby.js: create / join / ask / answer / ready on a
                             fake net, auto new codes, Decline's new code, the version check,
-                            finish / rematch / roomItem; rejoin (resume skips the leave on
+                            finish / rematch / roomItem; plan 64: 'own room' to onlineErrOwnRoom,
+                            the code clears; rejoin (resume skips the leave on
                             entry; over, offline and a refused channel keep the room;
                             notice)
   onlineLobbyViews.test.js  src/ui/onlineLobbyViews.js: each screen and its strings
@@ -4745,17 +4773,29 @@ tools/
 
 docs/                       Living specs kept with the code: save-code-spec.md (the
                             user code, fp1.<payload>.<sig>), finish-divider.svg.
-.claude/plans/              Pending build plans numbered in build order
-                            (NN-name.plan.md), indexed by ROADMAP.md (order,
-                            dependencies, open decisions). Local only: gitignored and
+.claude/plans/              Live build plans numbered in build order
+                            (NN-name.plan.md), indexed by ROADMAP.md (live rows only,
+                            order, dependencies, open decisions, plus an "Open items
+                            from archived plans" table). Local only: gitignored and
                             untracked since 12 Nov (plan 21, P1), because plans can
                             quote players; tests/privacy.test.js keeps it so. A new
                             plan takes the next free number and a ROADMAP row; when
                             Status is complete, move it into Archive/ and mark its row.
                             Each plan opens with a Progress (resume here) roadmap,
-                            updated and timestamped at every sub-task.
-.claude/plans/Archive/      Completed build plans (historical record + decision
-                            log). Don't edit archived plans.
+                            updated and timestamped at every sub-task. Also at the top
+                            level: ROADMAP-history-2026-11-25.md (rows of done plans,
+                            old banners and lists, moved verbatim),
+                            ROADMAP-conventions.md (the planning rules),
+                            decisions.csv (the decision log), a plan's NN-log.md,
+                            ADMIN.md (the chief-of-staff's ledger), and the tool
+                            folders 26-tools/ and 30-tools/. Themes merged into one plan (50 versus, 51
+                            accessibility, 52 sound, 53 run modes and inspect) send
+                            their members to Archive/ unedited.
+.claude/plans/Archive/      Completed and merged-away plans (historical record +
+                            decision log), flat: entries are cited by path, never
+                            renamed. INDEX.md groups every entry by theme with why it
+                            is archived. Finished plans' NN-logs/ and NN-previews/
+                            folders live here too. Don't edit archived plans.
 .claude/skills/audit-repo/   The repo audit procedure as a Claude skill (/audit-repo):
                             SKILL.md (phases, hard rules), zones.md (which zone owns
                             which file: add new src/ files there), prompts.md,
@@ -4991,6 +5031,33 @@ Commits follow `type(scope): summary` (`feat`, `fix`, `docs`, `chore`, `test`, `
   Sign out and a Sign in as another player leave online play only on a device that holds
   a session (no client load otherwise: `tests/onlineSignOut.test.js`). A newly
   claimed online name is stored the save panel's way only after the link succeeds.
+  Removed device and own room (plan 64). `link_online_player` raises `device removed` when the
+  caller's auth user is gone (five causes: `remove_online_device`, the fourth waiting device's
+  replacement, `admin_reset_online`, `online_cleanup`, `unlink_online_player` in another tab).
+  The client passes it through (`SERVER_ERRORS` in `src/onlineNet.js`), and `enter()` in
+  `src/onlineAccount.js`, on that answer (or D6's below) and once only, clears the stored trust, signs out
+  locally, signs in anew and links again. It returns `removed: true` only when the retry comes
+  back waiting (D5 (a)); the online home and the waiting Devices view then show `onlineRemovedNote`
+  in place of `onlineDemoted` (pairing clears it). `device removed` reaches the client only while
+  the removed device's access token lives (about an hour); after that its refresh is refused, the
+  bundle drops the session and the link answers 401 `signed out`. So a link's `signed out` gets the
+  same one retry only when the net's `sessionGone()` says Auth dropped the session for good (no
+  session, and no error or a 4xx other than 429); a session still held, a 429, or a network / 5xx
+  failure keeps today's answer (the generic line, or `offline` once the link times out), since a
+  healthy paired device can get a 401 from a passing refresh failure (D6). The D6 path cannot tell
+  why Auth dropped the session (a local sign-out in another tab, a refresh the bundle gave up on),
+  so a device nobody removed can show the removed line once (no data lost: a reload makes the same
+  new user).
+  `join_room` answers
+  `{ ok: false, error: 'own room' }`, uncounted (no `join_attempts` row), only for an open room
+  under 15 minutes idle hosted by the caller's own player; the caps are checked first and every
+  other refusal stays `no room`, counted. The lobby maps it to `onlineErrOwnRoom` (typed, or from
+  a join link; the code clears). The two new keys are `onlineErrOwnRoom` and `onlineRemovedNote`
+  (not `onlineRemoved`, the existing "Device removed" status); `tests/i18n.test.js` now fails when
+  a key is written twice in one locale. Known gap (plan 64): a removed device's other RPCs while
+  its page stays open (lobby, Devices, its own Remove this device) answer `not linked` (or 401
+  `signed out` once its token expired) and show the generic error; entering 🌐 again heals it. A
+  reload instead of a re-entry still shows `onlineDemoted`, not the removed line.
   Invites (4.2, `src/onlineInvites.js`) show only in online mode, as the beat does. Every time comes
   from the server's `sent_at` / `expires_at` (no client INVITE_TTL), and the player's topic only from
   `invite_list`'s `topic`, never built from the save's id (`tests/onlineInvites.test.js`,

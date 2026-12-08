@@ -763,6 +763,7 @@ Tournaments: with 🌐 off (wide screens), 2 to 8 players race two at a time on 
 | onlinePairCodeNote | Only type it on your own device. Never share it with anyone. | 只在你自己的设备上输入。不要告诉任何人。 |
 | onlinePendingLead | This device is waiting to be paired | 这台设备正在等待配对 |
 | onlineDemoted | Your player was used online on another device while this one was away. If that wasn't you, ask for a reset (Feedback). | 你不在这台设备上时，你的玩家在另一台设备上在线使用过。如果不是你，请（通过“反馈”）申请重置。 |
+| onlineRemovedNote | Another of your devices removed this one. You can pair it again. (plan 64: on the 🌐 home and the waiting 📱 Devices view of a device that another device of the same player removed, after it signed in anew and came back waiting; shown in place of onlineDemoted. Not onlineRemoved, the "Device removed" status) | 你的另一台设备移除了这台设备。你可以重新配对。 |
 | onlinePairHow | On a device that's already paired, open 🌐 Online > 📱 Devices > Pair a new device, then type its code here. | 在已配对的设备上打开“🌐 在线 > 📱 设备 > 配对新设备”，然后在这里输入配对码。 |
 | onlinePairGo | Pair | 配对 |
 | onlinePairWrong | Wrong code. {n} tries left. | 配对码错误，还剩{n}次机会。 |
@@ -837,6 +838,7 @@ Tournaments: with 🌐 off (wide screens), 2 to 8 players race two at a time on 
 | onlineRaceElsewhere | Your race is running in another window. (plan 39, 2.3b: the 🌐 window's status line when another page of the game on this device is racing: a second tab, the game open in Safari and as the home-screen app at once, or this page after the other one took its race over; "window" means a tab or the app) | 你的比赛正在另一个窗口中进行。 |
 | onlineErrBadCode | That's not a room code: codes are 6 digits and never start with 0 (plan 39: the 🌐 lobby's status line; {name} is the other player's username) | 这不是房间码：房间码是6位数字，第一位不是0 |
 | onlineErrNoRoom | No room has that code. Check it with your friend. (plan 39: the 🌐 lobby's status line; {name} is the other player's username) | 没有这个房间码的房间，请和朋友核对一下。 |
+| onlineErrOwnRoom | That's your own room. A friend joins it from their phone. (plan 64: the 🌐 lobby's join status line when the typed or linked code is the player's own open room, hosted on this device or another of theirs) | 这是你自己的房间，朋友要用自己的手机加入。 |
 | onlineErrInRace | This device is still in another race. Leave it there first, then try again. (plan 39, 1.8, item 46: Create or Join refused because this device is still seated in a race that never ended, for example in another tab) | 这台设备还在另一场比赛中，请先在那里离开，再试一次。 |
 | onlineClosed | Online races are switched off for now. Try again later. (plan 39, 2.5: the server's off switch is on; Create, Join and a rematch say this) | 在线比赛暂时关闭了，请稍后再试。 |
 | onlineSaving | Saving the race… (plan 39, 2.5: the online results panel, while this game reports the race to the server) | 正在保存比赛… |

@@ -20,7 +20,7 @@ const ALLOWED_EXPORTS = {
   pipeMoveShiftPx: "test guard: tests/pipeMove.test.js and tuning.test.js keep every moving-pipe row under half the poop's clearance",
   glowAlphaAt: "test reference: the glow's alpha profile that glowStops() draws (tests/fart.test.js)",
   topScores: 'test hook: tests/save.test.js reads top lists as plain numbers (its last game use, isNewTop, is gone)',
-  // Daily Dump (plan .claude/plans/2026-11-10-daily-dump.md): helpers land before their callers.
+  // Daily Dump (plan .claude/plans/Archive/2026-11-10-daily-dump.md): helpers land before their callers.
   RUN_DATA_KEYS: "test guard: tests/runStats.test.js keeps it equal to run_data_keys() in db/schema.sql",
   // Online race (plan 39, 1.3 and 1.4): src/online.js's pure parts and src/onlineNet.js land before their callers; drop each entry when its caller lands.
   adventSpawnPair: "test reference: adventSpawnRoll's pair alone; tests/adventPieces.test.js reads Michael's odds through it (Play keeps the whole roll since plan 17, 1c.Q2)",

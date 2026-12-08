@@ -982,3 +982,20 @@ test('4.3 joinCode with a bad code joins nothing', async () => {
   await lobby.joinCode('12', { link: true });
   assert.equal(rpcs(net, 'join_room').length, 0);
 });
+
+// --- plan 64, D2: the player's own open room -----------------------------------------------------
+
+test("plan 64: a typed code for the player's own room says so and clears the code; a link to it says the same, not that the link ended", async () => {
+  const typed = lobbyOn(fakeNet({ join_room: { ok: true, data: { ok: false, error: 'own room' } } }));
+  typed.openJoin();
+  typed.state.typed = '482913';
+  await typed.join();
+  assert.equal(typed.state.screen, 'join');
+  assert.deepEqual(typed.state.message, { key: 'onlineErrOwnRoom', kind: 'error', name: '' });
+  assert.equal(typed.state.typed, '', 'nothing in it to fix');
+  const net = fakeNet({ join_room: { ok: true, data: { ok: false, error: 'own room' } } });
+  const linked = lobbyOn(net);
+  await linked.joinCode('482913', { link: true });
+  assert.equal(linked.state.message.key, 'onlineErrOwnRoom');
+  assert.equal(opens(net).length, 0);
+});

@@ -322,6 +322,158 @@ test('a merge into a player with no online name brings the merged one\'s across'
 });
 
 // ---------------------------------------------------------------------------
+// Plan 63: a waiting device is paired when no paired device of its player was seen in 7 days (D1),
+// and the online name follows the board name on link and merge (D2). Made-up ids and names only.
+
+const profileOf = (db, player) => db.query('select name from public.online_profiles where player_id = $1', [player]).then((r) => r.rows[0]?.name ?? null);
+const boardNameOf = (db, player) => anonCall(db, 'select public.player_name($1) as r', [player]).then((r) => r.rows[0].r);
+const postPaced = (db, player) => db.query("update public.scores set updated_at = updated_at - interval '6 seconds' where player_id = $1", [player]); // past submit_score's 5 s pacing
+
+test('plan 63 D1: a waiting device is paired on its next link when no paired device of its player was seen in 7 days; the stale one drops to waiting', async () => {
+  const db = await freshDb();
+  const P = id('Wait63');
+  const [paired, phone] = [await addUser(db), await addUser(db)];
+  await link(db, paired, P, 'Wren');
+  assert.equal((await link(db, phone, P, 'Wren')).trusted, false, 'the paired device was just seen: the phone waits');
+  await ago(db, paired, '8 days');
+  assert.deepEqual(await link(db, phone, P, 'Wren'), { trusted: true, name: 'Wren' }, 'nobody is around to pair it, so its next link does');
+  assert.equal((await rowOf(db, phone)).trusted, true);
+  assert.equal((await rowOf(db, paired)).trusted, false, 'the stale paired device needs a code from the phone now');
+  assert.equal((await link(db, paired, P, 'Wren')).trusted, false, 'and relinking does not give it back: the phone was just seen');
+  assert.equal((await as(db, phone, 'select * from public.online_devices()')).rows.length, 2, 'the phone sees the device list');
+});
+
+test('plan 63 D1: a waiting device stays waiting while a paired device of its player was seen in the last 7 days', async () => {
+  const db = await freshDb();
+  const P = id('Wait63b');
+  const [paired, phone] = [await addUser(db), await addUser(db)];
+  await link(db, paired, P, 'Wren');
+  await link(db, phone, P, 'Wren');
+  for (const idle of ['2 days', '6 days 23 hours']) {
+    await ago(db, paired, idle);
+    assert.equal((await link(db, phone, P, 'Wren')).trusted, false, `the paired device was seen ${idle} ago: only its code pairs the phone`);
+    assert.equal((await rowOf(db, paired)).trusted, true, 'and it keeps its trust');
+  }
+});
+
+test('plan 63 D2: a link writes the player\'s board name online, whatever name the device holds, and returns it', async () => {
+  const db = await freshDb();
+  const P = id('Board63');
+  const a = await addUser(db);
+  await anonCall(db, 'select public.submit_score($1, $2, 10, false, 1)', [P, 'Gus']);
+  assert.deepEqual(await link(db, a, P, 'Stale'), { trusted: true, name: 'Gus' }, 'a device holding an old local name still shows the board name');
+  assert.equal(await profileOf(db, P), 'Gus');
+  await db.query("update public.online_profiles set name = 'Tossaway' where player_id = $1", [P]);
+  assert.equal((await link(db, a, P, 'Gus')).name, 'Gus', 'an online name that drifted from the board name heals on the next paired link');
+  await postPaced(db, P);
+  await anonCall(db, 'select public.submit_score($1, $2, 11, false, 1)', [P, 'Gussie']);
+  assert.equal((await link(db, a, P, 'Gus')).name, 'Gussie', 'a rename that reached the board goes out on the next link');
+});
+
+test('plan 63 D2: a merge sets the kept player\'s online name to its board name, either way round; trust still goes by seniority (AUD-103)', async () => {
+  for (const throwawayKeeps of [true, false]) {
+    const db = await freshDb();
+    const [T, G] = [id(`Toss${throwawayKeeps}`), id(`Gus${throwawayKeeps}`)];
+    const [t, g] = [await addUser(db), await addUser(db)];
+    await link(db, t, T, 'Tossaway');
+    await db.query("update public.online_players set linked_at = now() - interval '3 days' where uid = $1", [t]);
+    await db.query("update public.online_trust set since = now() - interval '3 days' where player_id = $1", [T]);
+    await anonCall(db, 'select public.submit_score($1, $2, 10, false, 1)', [G, 'Gus']);
+    await link(db, g, G, 'Gus');
+    await anonCall(db, 'select public.merge_players($1, $2)', throwawayKeeps ? [T, G] : [G, T]);
+    const kept = throwawayKeeps ? T : G;
+    assert.equal(await boardNameOf(db, kept), 'Gus', 'the board rows carry the board name');
+    assert.deepEqual((await db.query('select player_id, name from public.online_profiles')).rows, [{ player_id: kept, name: 'Gus' }],
+      `the online name is the board name (the throwaway keeps its id: ${throwawayKeeps})`);
+    assert.deepEqual([(await rowOf(db, t)).trusted, (await rowOf(db, g)).trusted], [true, false], 'the device trusted first keeps trust (AUD-103, unchanged)');
+    assert.equal((await link(db, t, T, 'Tossaway')).name, 'Gus', 'the throwaway\'s device, linking with its old local name, shows the board name');
+  }
+});
+
+test('plan 63 D2: a player with no board rows shows the name its paired device links with', async () => {
+  const db = await freshDb();
+  const P = id('NoBoard63');
+  const a = await addUser(db);
+  assert.deepEqual(await link(db, a, P, 'Cleo'), { trusted: true, name: 'Cleo' });
+  assert.deepEqual(await link(db, a, P, 'Cleopatra'), { trusted: true, name: 'Cleopatra' }, 'a rename from the paired device still goes out');
+});
+
+test('plan 63 D2 (a), accepted: a made-up id with a board row kept and a stolen id merged shows the kept board name online; the owner keeps trust', async () => {
+  const db = await freshDb();
+  const [V, X] = [id('Vic63'), id('Made63')];
+  const [owner, thief] = [await addUser(db), await addUser(db)];
+  await anonCall(db, 'select public.submit_score($1, $2, 10, false, 1)', [V, 'Vicky']);
+  await link(db, owner, V, 'Vicky');
+  await db.query("update public.online_players set linked_at = now() - interval '30 days' where uid = $1", [owner]);
+  await db.query("update public.online_trust set since = now() - interval '30 days' where player_id = $1", [V]);
+  await anonCall(db, 'select public.submit_score($1, $2, 5, false, 1)', [X, 'Xan']);
+  await link(db, thief, X, 'Xan');
+  await anonCall(db, 'select public.merge_players($1, $2)', [X, V]);
+  assert.equal((await rowOf(db, owner)).trusted, true, 'the owner keeps trust (AUD-094, unchanged)');
+  assert.equal((await rowOf(db, thief)).trusted, false, 'the thief waits');
+  assert.equal(await boardNameOf(db, X), 'Xan', 'the board already shows the kept name on the merged rows');
+  assert.deepEqual((await db.query('select player_id, name from public.online_profiles')).rows, [{ player_id: X, name: 'Xan' }],
+    'and so does online play (D2 (a): accepted)');
+  assert.deepEqual(await link(db, owner, V, 'Vicky'), { trusted: true, name: 'Xan' },
+    'the owner\'s paired link alone does not take it back: it writes the board name (stage review, case A)');
+  await postPaced(db, X);
+  await anonCall(db, 'select public.submit_score($1, $2, 20, false, 1)', [V, 'Vicky']);
+  assert.equal((await link(db, owner, V, 'Vicky')).name, 'Vicky', 'a rename the owner posts takes the board name back, and their paired device\'s next link the online one');
+});
+
+test('plan 63 D2 (a), the mirror (stage review, case B): an online-only owner kept and a made-up id with a board row merged in shows the made-up board name online until the owner renames', async () => {
+  const db = await freshDb();
+  const [V, X] = [id('VicOn63'), id('MadeOn63')];
+  const [owner, thief] = [await addUser(db), await addUser(db)];
+  await link(db, owner, V, 'Vicky');
+  await db.query("update public.online_players set linked_at = now() - interval '30 days' where uid = $1", [owner]);
+  await db.query("update public.online_trust set since = now() - interval '30 days' where player_id = $1", [V]);
+  await anonCall(db, 'select public.submit_score($1, $2, 5, false, 1)', [X, 'Xan']);
+  await link(db, thief, X, 'Xan');
+  await anonCall(db, 'select public.merge_players($1, $2)', [V, X]);
+  assert.deepEqual([(await rowOf(db, owner)).trusted, (await rowOf(db, thief)).trusted], [true, false], 'the owner keeps trust (AUD-094, unchanged)');
+  assert.equal(await boardNameOf(db, V), 'Xan', 'the merged rows carry the merged side\'s name, as before plan 63 (the kept side had none)');
+  assert.deepEqual((await db.query('select player_id, name from public.online_profiles')).rows, [{ player_id: V, name: 'Xan' }],
+    'online play shows the board name (D2 (a))');
+  assert.equal((await link(db, owner, V, 'Vicky')).name, 'Xan', 'the owner\'s paired link alone does not take it back');
+  await postPaced(db, V);
+  await anonCall(db, 'select public.submit_score($1, $2, 20, false, 1)', [V, 'Vicky']);
+  assert.equal((await link(db, owner, V, 'Vicky')).name, 'Vicky', 'a rename the owner posts heals the board and, on the next paired link, online play');
+});
+
+test('plan 63 D2 (b): a waiting device cannot rename the player online by renaming the board while a paired device was seen in 7 days', async () => {
+  const db = await freshDb();
+  const P = id('Guard63');
+  const [owner, thief] = [await addUser(db), await addUser(db)];
+  await anonCall(db, 'select public.submit_score($1, $2, 10, false, 1)', [P, 'Olga']);
+  await link(db, owner, P, 'Olga');
+  assert.equal((await link(db, thief, P, 'Olga')).trusted, false);
+  await postPaced(db, P);
+  await anonCall(db, 'select public.submit_score($1, $2, 11, false, 1)', [P, 'Thief']);
+  assert.equal(await boardNameOf(db, P), 'Thief', 'a stolen id can rename the board (as before)');
+  assert.deepEqual(await link(db, thief, P, 'Thief'), { trusted: false, name: 'Olga' }, 'the waiting device gets the stored online name back');
+  assert.equal(await profileOf(db, P), 'Olga', 'and the online name is unchanged (the guard is kept)');
+});
+
+test('plan 63, the reported case: a merge kept a throwaway\'s online name and paired device; the owner\'s only device, waiting, links again and shows the board name, paired', async () => {
+  const db = await freshDb();
+  const [T, G] = [id('Toss63'), id('Gut63')];
+  const [mac, phone] = [await addUser(db), await addUser(db)];
+  await link(db, mac, T, 'Tossaway');
+  await db.query("update public.online_players set linked_at = now() - interval '18 days' where uid = $1", [mac]);
+  await db.query("update public.online_trust set since = now() - interval '18 days' where player_id = $1", [T]);
+  await anonCall(db, 'select public.submit_score($1, $2, 10, false, 1)', [G, 'Gutsy']);
+  await link(db, phone, G, 'Gutsy');
+  await anonCall(db, 'select public.merge_players($1, $2)', [T, G]); // 0.39.2 kept 'Tossaway' and the mac's trust
+  await db.query("update public.online_profiles set name = 'Tossaway' where player_id = $1", [T]); // the row as live holds it
+  await ago(db, mac, '18 days');
+  assert.equal((await rowOf(db, phone)).trusted, false, 'the phone waits for a code nobody can show');
+  assert.deepEqual(await link(db, phone, G, 'Gutsy'), { trusted: true, name: 'Gutsy' }, 'its next 🌐 entry pairs it and shows the board name');
+  assert.equal(await profileOf(db, T), 'Gutsy');
+  assert.equal((await rowOf(db, mac)).trusted, false);
+});
+
+// ---------------------------------------------------------------------------
 // 1.1: the name claim holds both ways.
 
 test('a name another player shows under on a board cannot be taken online; the player\'s own board name can', async () => {
@@ -422,6 +574,51 @@ test('a trusted device removes another device of its player: that anonymous user
   await one(db, c, 'select public.remove_online_device($1)::text as r', [c]);
   assert.equal(await userExists(db, c), false);
   assert.equal(await userExists(db, other), true);
+});
+
+// Plan 64, D1 (a): a removed device whose page stayed open still holds its token (the sub of an
+// auth user remove_online_device deleted). Its next 🌐 entry links again: told 'device removed'
+// before anything is written, never online_players' foreign-key error; a fresh sign-in comes back.
+const linksOf = (db, uid) => db.query('select count(*)::int as n from public.online_links where uid = $1', [uid]).then((r) => r.rows[0].n);
+
+test('plan 64 D1: a device another device removed is told device removed when it links again, and nothing of it is written', async () => {
+  const db = await freshDb();
+  const P = id('Gone');
+  const [a, b] = [await addUser(db), await addUser(db)];
+  assert.equal((await link(db, a, P, 'Gonzo')).trusted, true);
+  assert.equal((await link(db, b, P, 'Gonzo')).trusted, false);
+  await one(db, a, 'select public.remove_online_device($1)::text as r', [b]);
+  assert.equal(await userExists(db, b), false, 'its auth user is gone; its open page still holds the token');
+  const links = await linksOf(db, b);
+  await assert.rejects(link(db, b, P, 'Gonzo'), /device removed/);
+  assert.equal(await rowOf(db, b), null, 'no online_players row');
+  assert.equal(await linksOf(db, b), links, 'no new online_links row');
+  assert.equal((await rowOf(db, a)).trusted, true, 'the remover is untouched');
+});
+
+test('plan 64 D1, the way back: a fresh sign-in on the removed device links as a new device and waits while a paired device was seen in 7 days', async () => {
+  const db = await freshDb();
+  const P = id('Back');
+  const [a, b] = [await addUser(db), await addUser(db)];
+  await link(db, a, P, 'Backy');
+  await link(db, b, P, 'Backy');
+  await one(db, a, 'select public.remove_online_device($1)::text as r', [b]);
+  const b2 = await addUser(db);
+  assert.equal((await link(db, b2, P, 'Backy')).trusted, false);
+  assert.equal((await rowOf(db, b2)).trusted, false);
+  assert.equal((await rowOf(db, a)).trusted, true);
+});
+
+test('plan 64 D1 (stage review): a waiting device a fourth one replaced is told device removed too', async () => {
+  const db = await freshDb();
+  const P = id('Swap');
+  const [a, b, c, d, e] = [await addUser(db), await addUser(db), await addUser(db), await addUser(db), await addUser(db)];
+  for (const u of [a, b, c, d]) await link(db, u, P, 'Swappy');
+  await ago(db, b, '2 hours'); // the waiting device seen longest ago
+  assert.equal((await link(db, e, P, 'Swappy')).trusted, false);
+  assert.equal(await userExists(db, b), false, 'the fourth waiting device took its place');
+  await assert.rejects(link(db, b, P, 'Swappy'), /device removed/);
+  assert.equal(await rowOf(db, b), null);
 });
 
 test('removing or unlinking never deletes a user that is not anonymous, only its link', async () => {
@@ -544,18 +741,16 @@ test('join_room: the guest takes the seat and waits; the host is told the guest\
   assert.deepEqual(await call(db, await device(db, 'Late'), 'join_room', [code]), { ok: false, error: 'no room' }, 'the seat is taken');
 });
 
-test('join_room answers every refusal the same, and counts it: a wrong code, the host itself, the player\'s other device, junk', async () => {
+test('join_room answers every refusal the same, and counts it: a wrong code, junk (the player\'s own room is told apart, plan 64, below)', async () => {
   const db = await freshDb();
   const host = await device(db, 'Own');
   const { code } = await call(db, host, 'create_room');
-  const twin = await addUser(db);
-  await link(db, twin, host.player, 'Own');
   const other = await device(db, 'Odd');
   const wrong = code === '999999' ? '100000' : String(Number(code) + 1);
-  for (const [who, c] of [[other, wrong], [host, code], [{ uid: twin }, code], [other, 'abc'], [other, null]]) {
+  for (const [who, c] of [[other, wrong], [other, 'abc'], [other, null]]) {
     assert.deepEqual(await call(db, who, 'join_room', [c]), { ok: false, error: 'no room' });
   }
-  assert.equal((await db.query('select count(*)::int as n from public.join_attempts where not ok')).rows[0].n, 5);
+  assert.equal((await db.query('select count(*)::int as n from public.join_attempts where not ok')).rows[0].n, 3);
 });
 
 test('failed joins are capped per device: the 6th try in 10 minutes is refused before the code is looked at', async () => {
@@ -567,6 +762,66 @@ test('failed joins are capped per device: the 6th try in 10 minutes is refused b
   for (let i = 0; i < 5; i += 1) assert.equal((await call(db, guest, 'join_room', ['111111'])).error, 'no room');
   assert.deepEqual(await call(db, guest, 'join_room', [code]), { ok: false, error: 'rate limited' }, 'even the right code');
   assert.equal((await call(db, await device(db, 'CapOk'), 'join_room', [code])).ok, true, 'another device is not held back');
+});
+
+// Plan 64, D2 (a): the player's own open room is told apart (it reaches only the player's devices,
+// who know the code already) and never counted; every other refusal stays 'no room', counted.
+const failedJoins = (db, uid) => db.query('select count(*)::int as n from public.join_attempts where uid = $1 and not ok', [uid]).then((r) => r.rows[0].n);
+
+test('plan 64 D2: the player\'s own open room answers own room, to the host device and to a waiting device of the player, and spends no try', async () => {
+  const db = await freshDb();
+  const host = await device(db, 'Self');
+  const { code } = await call(db, host, 'create_room');
+  const twin = { uid: await addUser(db) };
+  assert.equal((await link(db, twin.uid, host.player, 'Self')).trusted, false, 'the other device waits to be paired (D2 (a), call ii)');
+  for (const [who, c] of [[host, code], [twin, code], [twin, ` ${code.slice(0, 3)} ${code.slice(3)}`]]) {
+    assert.deepEqual(await call(db, who, 'join_room', [c]), { ok: false, error: 'own room' });
+  }
+  assert.equal(await failedJoins(db, host.uid), 0);
+  assert.equal(await failedJoins(db, twin.uid), 0);
+  assert.deepEqual(await room(db, code).then((r) => [r.status, r.guest_uid]), ['open', null], 'the room is as it was');
+  assert.deepEqual(await roomMsgs(db, code), [], 'the host is told nothing');
+  for (let i = 0; i < 6; i += 1) assert.equal((await call(db, twin, 'join_room', [code])).error, 'own room');
+  const theirs = await call(db, await device(db, 'Stranger'), 'create_room');
+  assert.equal((await call(db, twin, 'join_room', [theirs.code])).ok, true, 'nine own-room tries left the five-try cap untouched');
+});
+
+test('plan 64 D2: every other refusal stays no room and counted: a wrong code, a seat taken, junk, the player\'s own room idle 16 minutes, asked or ready', async () => {
+  const db = await freshDb();
+  const me = await device(db, 'Mine');
+  const twin = { uid: await addUser(db) };
+  await link(db, twin.uid, me.player, 'Mine');
+  const third = { uid: await addUser(db) };
+  await link(db, third.uid, me.player, 'Mine');
+  const taken = await call(db, await device(db, 'Other'), 'create_room');
+  await call(db, await device(db, 'Gueso'), 'join_room', [taken.code]);
+  const asked = await call(db, me, 'create_room');
+  await call(db, await device(db, 'Seato'), 'join_room', [asked.code]);
+  assert.equal((await room(db, asked.code)).status, 'asked');
+  const idle = await call(db, third, 'create_room');
+  await db.query("update public.rooms set updated_at = now() - interval '16 minutes' where code = $1", [idle.code]);
+  const codes = new Set((await db.query('select code from public.rooms')).rows.map((r) => r.code));
+  let wrong = 100000;
+  while (codes.has(String(wrong))) wrong += 1;
+  const cases = [String(wrong), taken.code, 'abc', idle.code, asked.code];
+  for (const c of cases) assert.deepEqual(await call(db, twin, 'join_room', [c]), { ok: false, error: 'no room' }, `code ${c}`);
+  assert.equal(await failedJoins(db, twin.uid), cases.length, 'one failed try each');
+  await call(db, me, 'answer_guest', [asked.code, true]);
+  assert.equal((await room(db, asked.code)).status, 'ready');
+  assert.deepEqual(await call(db, third, 'join_room', [asked.code]), { ok: false, error: 'no room' }, 'the player\'s own room once ready');
+  assert.equal(await failedJoins(db, third.uid), 1);
+});
+
+test('plan 64 D2: the caps come first: a device past five failed joins is told rate limited, even for its own room\'s code', async () => {
+  const db = await freshDb();
+  const host = await device(db, 'CapSelf');
+  const { code } = await call(db, host, 'create_room');
+  const twin = { uid: await addUser(db) };
+  await link(db, twin.uid, host.player, 'CapSelf');
+  for (const who of [host, twin]) {
+    await db.query('insert into public.join_attempts (uid, ok) select $1::uuid, false from generate_series(1, 5)', [who.uid]);
+    assert.deepEqual(await call(db, who, 'join_room', [code]), { ok: false, error: 'rate limited' });
+  }
 });
 
 test('failed joins are capped per IP, which is cf-connecting-ip (else the last x-forwarded-for entry), never a header the client writes', async () => {

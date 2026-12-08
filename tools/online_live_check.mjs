@@ -23,7 +23,7 @@
 // (Realtime > Settings), and this file's db/schema.sql pasted. Uses 4 of the 30 anonymous sign-ins an
 // IP gets per hour, and 5 of its 20 failed joins per 10 minutes: run it at most 4 times in 10 minutes.
 // Exit code 0 when every step passes, 1 when one fails, 2 on a usage error. The expected output is in
-// the plan's log (.claude/plans/39-logs/1.2-live-check.md).
+// the plan's log (.claude/plans/Archive/39-logs/1.2-live-check.md).
 
 import { readFileSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';

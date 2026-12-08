@@ -80,8 +80,11 @@ export const ONLINE_RPCS = Object.freeze([
 
 const SEATS = ['host', 'guest'];
 
-/** The online functions' plain messages (their `raise exception`s), passed on as they are. */
-const SERVER_ERRORS = new Set(['not signed in', 'not linked', 'not trusted', 'bad name', 'name taken', 'too many devices waiting', 'rate limited', 'in a race', 'no room', 'no guest', 'not host', 'bad status', 'online closed', 'no match', 'bad result', 'bad peer']);
+/**
+ * The online functions' plain messages (their `raise exception`s), passed on as they are. 'device
+ * removed' (plan 64): link_online_player found this device's auth user gone (src/onlineAccount.js enter()).
+ */
+const SERVER_ERRORS = new Set(['not signed in', 'device removed', 'not linked', 'not trusted', 'bad name', 'name taken', 'too many devices waiting', 'rate limited', 'in a race', 'no room', 'no guest', 'not host', 'bad status', 'online closed', 'no match', 'bad result', 'bad peer']);
 
 const REFUSED = /unauthorized|permission/i; // a policy said no: at join ('Unauthorized: …') or at a token refresh
 const CAPPED = /too many|rate limit/i; // 'Too many messages per second', 'Client presence rate limit exceeded'
@@ -333,7 +336,8 @@ function randomSid() {
  *   { kind: 'presence', event: 'join' | 'leave', peer }, { kind: 'channel', state, reason };
  *   peer() → the other seat's presence; channelState(); closeRoom().
  * - close() leaves online play (channel, token ticker, socket); signOut() also forgets the session
- *   on this device. stats() → the numbers ?netsim prints.
+ *   on this device; sessionGone() → whether Auth dropped it for good after a 401 (plan 64, D6).
+ *   stats() → the numbers ?netsim prints.
  *
  * @param {object} [deps] injected for tests: load (the loader), config (LEADERBOARD), storage,
  *   fetch (for supabase-js), now (wall-clock ms), timers ({ setTimeout, clearTimeout }), tune,
@@ -950,6 +954,26 @@ export function createOnlineNet({
     if (client) await client.auth.signOut({ scope: 'local' }).catch(() => {});
   }
 
+  /**
+   * Plan 64, D6: after a 401, has Auth dropped this device's session for good? The bundle drops it
+   * when a refresh is refused (a deleted user's token outlived: the call then goes out with the anon
+   * key and answers 401). Gone: no session and no error, or a 4xx refusal other than 429; then our
+   * copy goes too.
+   * A session still held, or a network / 5xx failure, is not (a healthy device keeps its session, D1).
+   */
+  async function sessionGone() {
+    if (!client || !session) return false;
+    const r = await client.auth.getSession().catch((error) => ({ error }));
+    const s = r?.data?.session ?? null;
+    if (s) {
+      session = s;
+      return false;
+    }
+    if (r?.error && (!refusedByAuth(r.error) || statusOf(r.error) === 429)) return false; // a rate limit (the bundle keeps the session) is not a refusal
+    session = null;
+    return true;
+  }
+
   return {
     signIn,
     warm,
@@ -973,6 +997,7 @@ export function createOnlineNet({
     lease,
     close,
     signOut,
+    sessionGone,
     stats: () => ({ ...stats }),
   };
 }
