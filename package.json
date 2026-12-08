@@ -9,6 +9,7 @@
     "start": "python3 tools/serve.py",
     "push": "node tools/push.mjs",
     "smoke": "node tools/headless_check.mjs",
+    "smoke:run": "node tools/smoke_run.mjs",
     "schema:check": "node tools/schema_check.mjs",
     "schema:stamp": "node tools/schema_check.mjs --stamp"
   },
