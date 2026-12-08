@@ -23,17 +23,17 @@ export const MAP = {
   'src/scenes/Boot.js': 'full',
   'src/scenes/Changelog.js': 'full',
   'src/scenes/Daily.js': ['advent', 'christmas', 'daily', 'streaks'],
-  'src/scenes/Feedback.js': ['error-card'], // the bug form
+  'src/scenes/Feedback.js': ['education-quiz', 'error-card'], // the bug form; education-quiz opens it
   'src/scenes/HowTo.js': ['christmas', 'howto-seen'],
   'src/scenes/Language.js': 'full',
   'src/scenes/Leaderboard.js': ['advent', 'daily', 'education-share', 'home', 'profile', 'run'],
   'src/scenes/OnlineRace.js': ['online-race', 'online-reload'],
   'src/scenes/Over.js': 'full', // the game-over panel is touched by many sections
   'src/scenes/Play.js': 'full',
-  'src/scenes/Quiz.js': ['education-over', 'education-quiz', 'education-revive', 'education-superq'], // the quiz card
+  'src/scenes/Quiz.js': ['education-over', 'education-quiz', 'education-revive', 'education-share', 'education-superq', 'education-unlock'], // the quiz card
   'src/scenes/SantaPicker.js': ['christmas'],
-  'src/scenes/Settings.js': ['blocked-storage', 'skip-splash', 'testmode'], // testmode: its start level, Invincible, power-ups
-  'src/scenes/Stats.js': ['education-share', 'profile', 'streaks'], // the profile
+  'src/scenes/Settings.js': ['blocked-storage', 'skip-splash', 'testmode', 'versus-match'], // testmode: its start level, Invincible, power-ups; versus-match opens it
+  'src/scenes/Stats.js': ['education-over', 'education-share', 'profile', 'streaks'], // the profile; education-over opens it
   'src/scenes/Versus.js': ['tournament', 'versus-ghost', 'versus-join', 'versus-match'],
   'src/ui/button.js': 'full',
   'src/ui/coinText.js': 'full',
@@ -46,7 +46,7 @@ export const MAP = {
   'src/ui/glow.js': 'full', // Quiz, Play, Advent and Over draw it
   'src/ui/helpCard.js': ['advent', 'christmas', 'daily'], // the (?) card, in Advent and Daily
   'src/ui/infoCard.js': 'full',
-  'src/ui/levelBar.js': ['mystery', 'versus-ghost'], // the level bar, the rival marker on it
+  'src/ui/levelBar.js': ['mystery', 'online-race', 'versus-ghost', 'versus-match'], // the level bar, the rival marker on it
   'src/ui/onlineAccountViews.js': 'full',
   'src/ui/onlineFriendsViews.js': ['online-friends', 'online-invites'],
   'src/ui/onlineLobbyViews.js': 'full',

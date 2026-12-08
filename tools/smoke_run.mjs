@@ -318,6 +318,21 @@ export function servedMatches(servedText, localText) {
   return servedText === localText;
 }
 
+/**
+ * The paths the served-tree check compares: src/logic.js (stamped at every push) plus every changed path a
+ * browser could fetch (not tests/, not .md, not a dot folder), at most `max`, so a server from main or a
+ * sibling worktree is caught even when only scene or ui files differ.
+ */
+export function servedPaths(changed = [], max = 40) {
+  const out = ['src/logic.js'];
+  for (const p of changed) {
+    if (out.length >= max) break;
+    if (p.startsWith('tests/') || p.endsWith('.md') || p.startsWith('.') || out.includes(p)) continue;
+    out.push(p);
+  }
+  return out;
+}
+
 // ---------------------------------------------------------------- run plan
 
 export function planRun({ only, changed, selection }) {
@@ -472,10 +487,19 @@ async function cli() {
       }
       if (!up) return report('error', { note: `tools/serve.py did not answer at ${args.url} within 15 s` });
     }
-    let served = null;
-    try { served = (await get(`${args.url}/src/logic.js`)).text; } catch { /* reported below */ }
-    if (served === null || !servedMatches(served, readFileSync(join(REPO_ROOT, 'src', 'logic.js'), 'utf8'))) {
-      return report('error', { note: `the server at ${args.url} serves another checkout` });
+    let sinceMain = [];
+    try { sinceMain = changedFiles(REPO_ROOT, 'main'); } catch { /* no main here: logic.js alone */ }
+    for (const p of servedPaths(sinceMain)) {
+      const local = join(REPO_ROOT, p);
+      if (!existsSync(local)) continue; // deleted on this branch
+      let served = null;
+      try {
+        const res = await fetch(`${args.url}/${p}`, { signal: AbortSignal.timeout(3000) });
+        served = Buffer.from(await res.arrayBuffer()).toString('latin1');
+      } catch { /* reported below */ }
+      if (served === null || !servedMatches(served, readFileSync(local).toString('latin1'))) {
+        return report('error', { note: `the server at ${args.url} serves another checkout (${p} differs)` });
+      }
     }
 
     const run = await runWatched(process.execPath, smokeArgs, { logPath, stallMs: args.stallMs, cwd: REPO_ROOT });
@@ -488,7 +512,10 @@ async function cli() {
     const detail = { failed: parsed.failed, firstFailure: firstFailureText(logText) };
     if (run.code === 0 && parsed.passed) {
       if (plan.mode === 'full') {
-        const rec = makePassRecord({ full: true, passed: true, clean, key, checks: parsed.checks });
+        // The tree may have changed during a 16-minute run: record only if key and clean still hold.
+        const keyAfter = treeKey(git(REPO_ROOT, ['ls-files', '-s']), { url: args.url, only: null, date: args.date });
+        const cleanAfter = isCleanTree(git(REPO_ROOT, ['status', '--porcelain']));
+        const rec = keyAfter === key && cleanAfter && makePassRecord({ full: true, passed: true, clean, key, checks: parsed.checks });
         if (rec) {
           mkdirSync(PASS_DIR, { recursive: true });
           writeFileSync(join(PASS_DIR, `${key}.json`), JSON.stringify(rec));

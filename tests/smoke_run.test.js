@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   parseRunArgs, acquireLock, releaseLock, findBusy, parseSmokeLog, formatSummary, runWatched,
-  changedFiles, treeKey, isCleanTree, makePassRecord, matchPassRecord, planRun,
+  changedFiles, treeKey, isCleanTree, makePassRecord, matchPassRecord, planRun, servedPaths,
 } from '../tools/smoke_run.mjs';
 import { MAP, ALWAYS, selectSections } from '../tools/smoke_map.mjs';
 import { SECTIONS } from '../tools/headless_check.mjs';
@@ -527,4 +527,14 @@ test('selectSections: the map and always options are honored; a mapped full stay
   assert.ok(r.sections.indexOf('home') < r.sections.indexOf('levels'), 'run order');
   assert.equal(selectSections(['src/ui/y.js'], { map, always: ['home'] }).mode, 'full');
   assert.equal(selectSections(['src/ui/z.js'], { map, always: ['home'] }).mode, 'full', 'unmapped ui path');
+});
+
+test('servedPaths: logic.js plus every changed path a browser could fetch, capped (stage 2 review)', () => {
+  assert.deepEqual(servedPaths([]), ['src/logic.js']);
+  assert.deepEqual(
+    servedPaths(['src/ui/snowfall.js', 'tests/a.test.js', 'README.md', '.cursor/x.json', 'src/logic.js', 'index.html']),
+    ['src/logic.js', 'src/ui/snowfall.js', 'index.html'],
+  );
+  const many = Array.from({ length: 100 }, (_, i) => `src/ui/f${i}.js`);
+  assert.equal(servedPaths(many, 10).length, 10);
 });

@@ -4304,7 +4304,7 @@ tests/                      node --test (schema.test.js, schemaOnline.test.js, s
                             reads GAME_WIDTH (the field is this.scale.width), and
                             Play.js reads this.scale.width only to fit the field (its
                             world is this.fieldW: a half of the canvas in a match).
-  smoke_run.test.js         tools/smoke_run.mjs and tools/smoke_map.mjs (35 tests): lock and wait, busy
+  smoke_run.test.js         tools/smoke_run.mjs and tools/smoke_map.mjs (36 tests): lock and wait, busy
                             check, server handling, --changed mapping, exit codes, the summary format;
                             every smoke section is placed in MAP or ALWAYS.
   tools.test.js             npm run smoke points at headless_check.mjs; its OVERLAYS
@@ -4891,7 +4891,8 @@ Before a push (the 2026-11-15-c audit's open item; `npm run push` does the stamp
   a hash), or a cached page keeps the old file.
 - Run the full `npm run smoke:run` and `node tools/sw_check.mjs`, then `npm run push`. A recorded
   pass of the full smoke on the same clean tree stands. The wrapper's lock waits when another
-  session is running a smoke; do not wait by hand.
+  session is running a smoke; do not wait by hand for it. The lock does not cover sw_check: start it
+  only after the wrapper has exited and `/tmp/flappy-smoke.lock` is gone.
 
 Commits follow `type(scope): summary` (`feat`, `fix`, `docs`, `chore`, `test`, `tune`,
 `refactor`); a step of a plan adds `step n/N` to the scope. Keep it.
