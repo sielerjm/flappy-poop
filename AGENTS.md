@@ -4482,8 +4482,9 @@ tools/
                             NOTE). Exit 0 pass, 1 fail, 2 error, 3 busy, 4 none. --changed maps the
                             files changed since the merge-base with main (default; committed,
                             uncommitted, untracked) to sections; a file outside src/scenes and
-                            src/ui, Play.js, main.js or an unmapped one means the full run; only
-                            tests/ and .md changes mean RESULT: none. A subset always runs at least 21
+                            src/ui, Play.js, main.js or an unmapped one selects the full set, which
+                            --changed runs nothing for (RESULT: none, deferred to the tip's full run,
+                            plan 65 A9); only tests/ and .md changes also mean RESULT: none. A subset always runs at least 21
                             sections (about 4.5 min; one panel's subset took 7.5 min on 8 Dec):
                             sections without `needs` pull in every one before them. A full run that passed on the same clean tree in the last
                             24 h ends with RESULT: pass (recorded) unless --force.
@@ -4839,8 +4840,9 @@ npm start         # tools/serve.py: http://localhost:8000 plus a printed
 #   rate, long frames and what they followed, and physics steps ≠ 1; ?perf=var does the same
 #   with a variable physics step, to A/B the fixed one (plan 20). Debug only; numbers also on
 #   globalThis.__flappyPerf.summary().
-npm run smoke:run                  # the smoke agents use: one machine-wide lock, a busy check, a summary
-                                   # of at most 15 lines; the full run is about 16 min
+npm run smoke:run                  # the smoke agents use, started in the background by the main session
+                                   # (one wait for the exit, then read the summary): one machine-wide lock,
+                                   # a busy check, a summary of at most 15 lines; the full run is about 16 min
 npm run smoke:run -- --changed     # only the sections the files changed since main map to
 npm run smoke:run -- --only=wide,pad   # just those (plus what they need)
 npm run smoke     # the bare runner, no lock: headless Chrome drives the real game
@@ -4858,7 +4860,7 @@ When to run what:
 | iterating on pure logic | `node --test tests/<area>.test.js` |
 | about to commit anything | `npm test` (it includes the orphan audit) |
 | iterating on a scene, `src/ui/*` or `src/sound.js` | `npm run smoke:run -- --only=<the sections you touched>` |
-| a step that changes a scene, UI or sound | `npm run smoke:run -- --changed` (an unmapped file means the full run) |
+| a step that changes a scene, UI or sound | `npm run smoke:run -- --changed`; if the files select the full run (an unmapped file), it runs nothing and ends `none`, deferred to the tip's full run |
 | the tip of a branch, offered for merge or push | the full `npm run smoke:run`, once per branch; again only if the tip changes |
 | changing touch, scaling, audio or locale | ask Michael for a phone check |
 

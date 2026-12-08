@@ -340,6 +340,8 @@ export function planRun({ only, changed, selection }) {
   if (changed && selection) {
     if (selection.mode === 'subset') return { mode: 'only', only: selection.sections };
     if (selection.mode === 'none') return { mode: 'none', only: null };
+    // A step's --changed run that would need every section runs nothing: the full run on the branch tip covers it (plan 65, A9).
+    if (selection.mode === 'full') return { mode: 'deferred', only: null };
   }
   return { mode: 'full', only: null };
 }
@@ -454,6 +456,10 @@ async function cli() {
     if (plan.mode === 'none') {
       counts = '0 sections';
       return report('none', { note: `nothing to run: ${selection.why}` });
+    }
+    if (plan.mode === 'deferred') {
+      counts = '0 sections';
+      return report('none', { note: `full selection (${selection.why}): deferred to the tip's full run (npm run smoke:run)` });
     }
 
     let key = null;

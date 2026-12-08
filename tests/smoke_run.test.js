@@ -399,7 +399,7 @@ test('changedFiles: staged changes and deleted files count, and a clean branch i
   }
 });
 
-test('planRun: none, subset, full and --only', () => {
+test('planRun: none, subset, deferred, full and --only', () => {
   const none = planRun({ only: null, changed: 'main', selection: { mode: 'none', sections: [], why: '' } });
   assert.equal(none.mode, 'none');
 
@@ -407,8 +407,10 @@ test('planRun: none, subset, full and --only', () => {
   assert.equal(subset.mode, 'only');
   assert.deepEqual(subset.only, ['home', 'overlays']);
 
-  const full = planRun({ only: null, changed: 'main', selection: { mode: 'full', sections: [], why: 'src/logic.js' } });
-  assert.equal(full.mode, 'full');
+  // A --changed run whose files select the full set runs nothing: the tip's full run covers it (plan 65, A9).
+  const deferred = planRun({ only: null, changed: 'main', selection: { mode: 'full', sections: [], why: 'src/logic.js' } });
+  assert.equal(deferred.mode, 'deferred');
+  assert.ok(deferred.only === null || deferred.only === undefined);
 
   const only = planRun({ only: ['levels'], changed: null, selection: null });
   assert.equal(only.mode, 'only');
