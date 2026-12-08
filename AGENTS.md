@@ -4483,9 +4483,9 @@ tools/
                             files changed since the merge-base with main (default; committed,
                             uncommitted, untracked) to sections; a file outside src/scenes and
                             src/ui, Play.js, main.js or an unmapped one means the full run; only
-                            tests/ and .md changes mean RESULT: none. A subset is never under about
-                            23 sections (4 to 5 min): sections without `needs` pull in every one
-                            before them. A full run that passed on the same clean tree in the last
+                            tests/ and .md changes mean RESULT: none. A subset always runs at least 21
+                            sections (about 4.5 min; one panel's subset took 7.5 min on 8 Dec):
+                            sections without `needs` pull in every one before them. A full run that passed on the same clean tree in the last
                             24 h ends with RESULT: pass (recorded) unless --force.
   smoke_map.mjs             MAP (every src/scenes and src/ui file to section names or 'full') and
                             ALWAYS (sections added to every subset). A new smoke section fails
