@@ -535,6 +535,7 @@ test('2.3b: Play.trialsView is trialRows over this player\'s store (named or not
   assert.equal(t.test, true);
   assert.ok(t.rows.every((r) => !r.locked));
   assert.equal(homeScene({}, { save: { id: P } }).s.trialsView().named, false, 'no username yet');
+  s.fetchTrialRows = async () => null; // no network: the live trial_board answers once its schema is applied
   assert.equal(await s.trialBoard('squeeze'), null);
 });
 
