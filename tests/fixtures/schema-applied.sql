@@ -25,7 +25,8 @@
 --   * call daily_board(...)        the 🌞 board for a day (names and scores, never ids); a page from p_offset (plan 28)
 --   * call submit_counters(...)    add a batch of runs to the player's lifetime counters (2026-11-11)
 --   * call claim_achievements(...) record achievements the game says the player earned (2026-11-11)
---   * call player_stats(...)       any player's public profile, by id or board name (never ids); day streaks too (plan 34)
+--   * call player_stats(...)       any player's public profile, by id or board name (never ids); day streaks too (plan 34);
+--                                  💪 trial bests and places (plan 33)
 --   * call board_tags(...)         the 🔧 / 🎖️ / 🆕 tags of the names a board shows (2026-11-12)
 --   * call share_education(...)    put the player on the 📚 education board, by their own choice (2026-11-13); by invitation (plan 28)
 --   * call submit_education_grades(...) add a batch of graded education runs to a sharing player's row
@@ -50,6 +51,11 @@
 --   * call advent_board(...)       the 🧩 board for a season: names and piece counts, never ids; a page from p_offset
 --   * call own_retractions(...)    the race bests the board took off the player's 🏆 rows (plan 61), so their device
 --                                  drops them from its save: their own id only, scores and levels only
+--   * call submit_trial_score(...) a 💪 trial best (plan 33, from 1 Jan 2027: 'not_open' before): kept per player,
+--                                  trial and rev, larger only; its run row first (require_run)
+--   * call trial_board(...)        a 💪 trial's board on its current rev: names and pipes, never ids; the top 10 and the
+--                                  caller's own place by default, a page from p_offset
+--   * call trial_bests(...)        the player's own 💪 bests, every trial and rev: their own id only, numbers only
 -- Online play (plan 39). A device entering online play signs in anonymously (Supabase Auth: no email,
 -- nothing sent at sign-in), so its requests run as `authenticated`, which may call these and nothing
 -- else (anon may call none of them; a session token sent to an anon function is refused):
@@ -106,7 +112,7 @@
 -- or research_responses (nor the research_* views), run_log, run_rejects, held_scores,
 -- score_steps, score_retractions, board_settings, online_profiles, online_players, online_pairings, rooms,
 -- join_attempts, online_secret, matches, online_settings, online_trust, friendships, blocks,
--- friend_asks, online_beats or advent_pieces (authenticated has nothing on any table either). Profiles are public
+-- friend_asks, online_beats, advent_pieces or trial_scores (authenticated has nothing on any table either). Profiles are public
 -- (2026-11-11): player_stats returns anyone's stats, counters, achievements and biggest rival, by
 -- the name a board shows; and, only for a player who shares them, their education grade (2026-11-13).
 --
@@ -135,7 +141,8 @@
 -- submit_daily_score / daily_board / submit_counters / claim_achievements /
 -- player_stats / board_tags / share_education / submit_education_grades / rename_education /
 -- unshare_education / education_board / enrol_research / submit_research_events / delete_research /
--- submit_runs / score_board / schema_version / play_days / own_retractions;
+-- submit_runs / score_board / schema_version / play_days / own_retractions / submit_trial_score /
+-- trial_board / trial_bests;
 -- an old client keeps working (same submit_score signature).
 --
 -- Maintenance (SQL editor):
@@ -160,6 +167,9 @@
 --   remove a player's medals: delete from public.tournament_stats where name = 'somebody';
 --   wipe the 🌞 Daily Dump boards: truncate public.daily_scores;
 --   remove a daily cheat: delete from public.daily_scores where name = 'somebody' and day = '2026-11-10';
+--   wipe the 💪 trial boards (plan 33; every rev): truncate public.trial_scores;
+--   remove one trial best: delete from public.trial_scores where name = 'somebody' and trial = 'squeeze';
+--     (holding its run is gentler: hold_run takes the row off the board and keeps it in held_scores)
 --   head-to-head, e.g. wins per pair (the rows stay owner-only; a profile shows
 --   only each player's biggest rival, by name):
 --     select player_a, player_b, winner_id, count(*) from public.tournament_matchups
@@ -243,6 +253,17 @@
 --     online_races and online_history from git (plan 39, 2.7) and run this file; then
 --     drop function public.online_shown_name(text);
 --     drop table public.friendships, public.blocks, public.friend_asks, public.online_trust.
+--   undo 💪 Trials (plan 33), all in one paste (so no 🏆, 🌞 or hold call meets a dropped function and no trial run
+--     lands between the deletes and the old file), in this order: first drop function public.submit_trial_score(text, text, text, int, int),
+--     public.trial_board(text, text, int, int), public.trial_bests(text), public.trial_rows(text, text, int),
+--     public.post_must_hold(text, boolean, int, int, date, text, int),
+--     public.post_run(text, boolean, int, int, date, text, int) (so the old file's five-argument pair is not made beside
+--     them); delete from public.held_scores where board = 'trial'; delete from public.run_log where mode = 'trial';
+--     then restore this file from git (0.39.2, 42394a0) and run it; then drop function public.trial_catalog(),
+--     public.trials_from(); drop table public.trial_scores;
+--     alter table public.run_log drop constraint run_log_trial_check, drop column trial, drop column trial_rev;
+--     alter table public.held_scores drop constraint held_scores_trial_check, drop column trial, drop column trial_rev,
+--       drop constraint held_scores_board_check, add constraint held_scores_board_check check (board in ('scores', 'daily')).
 --   race scores off the 🏆 board (plan 61, 1 Dec 2026): no race score raises a 🏆 row (post_is_race). The
 --     one-off repair of the rows a race had already raised is db/plan61-repair.sql (its own file, with its
 --     own undo block). The retracted race bests, owner only: select * from public.score_retractions;
@@ -452,7 +473,8 @@ revoke execute on function public.resolve_player(text) from public, anon, authen
 -- (education_public, below) is held the same way, unless this player holds it
 -- there or on the score board (plan 24, AUD-022). plpgsql, so the 📚 table may be
 -- made further down this file. A player's online name (online_profiles, plan 39) counts as a board
--- name both ways: theirs to keep, and held for everyone else.
+-- name both ways: theirs to keep, and held for everyone else. A 💪 trial name (trial_scores, plan 33)
+-- counts as a 🌞 name does: theirs to keep, and another player's when they have no score row.
 create or replace function public.name_blocked(p_key text, p_id text)
 returns boolean
 language plpgsql
@@ -472,7 +494,8 @@ begin
      or exists (select 1 from public.daily_scores d where public.name_key(d.name) = p_key and d.player_id = p_id)
      or exists (select 1 from public.tournament_stats t where public.name_key(t.name) = p_key and t.player_id = p_id)
      or exists (select 1 from public.education_public e where public.name_key(e.name) = p_key and e.player_id = p_id)
-     or exists (select 1 from public.online_profiles o where public.name_key(o.name) = p_key and o.player_id = p_id) then
+     or exists (select 1 from public.online_profiles o where public.name_key(o.name) = p_key and o.player_id = p_id)
+     or exists (select 1 from public.trial_scores x where public.name_key(x.name) = p_key and x.player_id = p_id) then
     return false;
   end if;
   -- Otherwise the name is another player's when they show under it on the 📚 board (plan 24,
@@ -482,6 +505,9 @@ begin
       or exists (select 1 from public.daily_scores d
                   where public.name_key(d.name) = p_key and d.player_id <> p_id
                     and not exists (select 1 from public.scores s where s.player_id = d.player_id))
+      or exists (select 1 from public.trial_scores x -- plan 33: a 💪 trial name, as a 🌞 one
+                  where public.name_key(x.name) = p_key and x.player_id <> p_id
+                    and not exists (select 1 from public.scores s where s.player_id = x.player_id))
       or (p_key <> 'player' and exists (select 1 from public.tournament_stats t
                   where public.name_key(t.name) = p_key and t.player_id <> p_id
                     and not exists (select 1 from public.scores s where s.player_id = t.player_id)))
@@ -509,7 +535,8 @@ grant select (name, score, toilet, level, updated_at) on public.scores to anon;
 -- makes them; never a test run or an education run). The device sends them in submit_runs before its
 -- score posts. A race (plan 39, 2.4b; mode 'race') is kept for review and backs no 🏆 post (plan 61): an
 -- online race's run the server writes from the agreed numbers (online_count_race; session 'online-race',
--- version 'server'), or an older client's split-screen half. Owner-only: no role may read or write the tables, and no
+-- version 'server'), or an older client's split-screen half. A 💪 trial run (plan 33; mode 'trial') names its trial
+-- and rev (trial, trial_rev; a row of any other mode names neither) and backs its trial post. Owner-only: no role may read or write the tables, and no
 -- profile or board shows them. A row is kept 90 days (received_at), except a held row and a hidden
 -- player's rows. Times: started_at and ended_at are the device's clock; clock_offset_ms is the
 -- server's clock minus the device's, measured when the batch was sent; received_at is the server's.
@@ -517,8 +544,10 @@ create table if not exists public.run_log (
   player_id       text not null check (player_id ~ '^[A-Za-z0-9_-]{22}$'), -- resolved (resolve_player)
   run_id          text not null check (run_id ~ '^[A-Za-z0-9_-]{22}$'),    -- made by the device
   session         text not null check (session ~ '^[A-Za-z0-9_-]{8,22}$'), -- one page load
-  mode            text not null check (mode in ('single', 'daily', 'race')),
+  mode            text not null check (mode in ('single', 'daily', 'race', 'trial')),
   day             date,                                                    -- the Daily's day
+  trial           text,                                                    -- a trial run's trial (trial_catalog), plan 33
+  trial_rev       int,                                                     -- and its rev
   stub            boolean not null default false,                          -- a Daily cut off by a reload
   score           int  not null check (score between 0 and 10000),
   level           int  not null check (level between 1 and 7),
@@ -539,9 +568,16 @@ create table if not exists public.run_log (
   check (not stub or mode = 'daily')
 );
 create index if not exists run_log_received on public.run_log (player_id, received_at);
--- A table from before plan 39 (2.4b) takes single and daily only.
+-- A table from before plan 39 (2.4b) takes single and daily only; one from before plan 33 has no trial.
 alter table public.run_log drop constraint if exists run_log_mode_check;
-alter table public.run_log add constraint run_log_mode_check check (mode in ('single', 'daily', 'race'));
+alter table public.run_log add constraint run_log_mode_check check (mode in ('single', 'daily', 'race', 'trial'));
+-- Plan 33 on a live table (create table if not exists leaves it as it was): a trial run names its trial and rev,
+-- and a row of any other mode names neither.
+alter table public.run_log add column if not exists trial text;
+alter table public.run_log add column if not exists trial_rev int;
+alter table public.run_log drop constraint if exists run_log_trial_check;
+alter table public.run_log add constraint run_log_trial_check
+  check ((mode = 'trial') = (trial is not null) and (trial is null) = (trial_rev is null));
 create index if not exists run_log_started on public.run_log (player_id, started_at);
 alter table public.run_log enable row level security;
 revoke all on public.run_log from public, anon, authenticated;
@@ -560,9 +596,11 @@ revoke all on public.run_rejects from public, anon, authenticated;
 create table if not exists public.held_scores (
   id          bigserial primary key,
   player_id   text not null,
-  board       text not null check (board in ('scores', 'daily')),
+  board       text not null check (board in ('scores', 'daily', 'trial')),
   toilet      boolean not null default false,
   day         date,
+  trial       text,                                  -- a 💪 trial post's trial and rev (plan 33)
+  trial_rev   int,
   name        text not null,
   score       int  not null,
   level       int  not null,
@@ -572,6 +610,16 @@ create table if not exists public.held_scores (
   released_at timestamptz,
   check ((board = 'daily') = (day is not null))
 );
+-- Plan 33 on a live table: the board check above is inline in create table if not exists, which leaves a live
+-- table as it was, so it is dropped and made again here (a hold on a trial post would otherwise fail on live), with
+-- the trial columns and their check (a trial post names its trial and rev; a 🏆 or 🌞 post names neither).
+alter table public.held_scores add column if not exists trial text;
+alter table public.held_scores add column if not exists trial_rev int;
+alter table public.held_scores drop constraint if exists held_scores_board_check;
+alter table public.held_scores add constraint held_scores_board_check check (board in ('scores', 'daily', 'trial'));
+alter table public.held_scores drop constraint if exists held_scores_trial_check;
+alter table public.held_scores add constraint held_scores_trial_check
+  check ((board = 'trial') = (trial is not null) and (trial is null) = (trial_rev is null));
 create index if not exists held_scores_player on public.held_scores (player_id, board);
 alter table public.held_scores enable row level security;
 revoke all on public.held_scores from public, anon, authenticated;
@@ -991,6 +1039,51 @@ as $$
 $$;
 revoke execute on function public.daily_level(date) from public, anon, authenticated;
 
+-- 💪 Trials (plan 33, from 1 Jan 2027): hand-built endless courses, the same for every player and attempt, scored by
+-- pipes passed. One row per (resolved) player, trial and rev: the player's best on that rev, kept larger
+-- (submit_trial_score). A retune after launch bumps a trial's rev, which starts its board afresh. posted_at is when
+-- this best was posted (the board's tie-break: the earlier post first); updated_at the row's last write. No hidden
+-- column: the boards leave a hidden player out with player_hidden(), as daily_board does. Readable by no role (ids
+-- are secrets): the board is trial_board(), a player's own rows trial_bests(), anyone's profile player_stats().
+create table if not exists public.trial_scores (
+  player_id  text not null check (player_id ~ '^[A-Za-z0-9_-]{22}$'),
+  trial      text not null check (trial ~ '^[a-z_]{1,24}$'),        -- trial_catalog() id
+  rev        int  not null check (rev between 1 and 1000),
+  name       text not null check (name ~ '^[^[:cntrl:]]{1,16}$'),
+  pipes      int  not null check (pipes between 0 and 10000),       -- the run's pipes passed
+  posted_at  timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  primary key (player_id, trial, rev)
+);
+create index if not exists trial_scores_board on public.trial_scores (trial, rev, pipes desc, posted_at asc);
+create index if not exists trial_scores_name_key on public.trial_scores (public.name_key(name)); -- name_blocked, player_by_name
+alter table public.trial_scores enable row level security;
+revoke all on public.trial_scores from public, anon, authenticated;
+
+-- The game's trials and their current revs: TRIALS in src/trials.js (TUNING.trials.list), in its order
+-- (tests/trialSchema.test.js keeps the two the same). A run row, a post and a board take only these ids; a rev bump
+-- here and in TUNING together starts that trial's board afresh. Push 2 adds trials 8 to 10. Internal.
+create or replace function public.trial_catalog()
+returns table (id text, rev int)
+language sql
+immutable
+as $$
+  values ('high_low', 1), ('fast_food', 1), ('squeeze', 1), ('rush_hour', 1),
+         ('tailgate', 1), ('peristalsis', 1), ('heavy_load', 1);
+$$;
+revoke execute on function public.trial_catalog() from public, anon, authenticated;
+
+-- The UTC day the Trials open (TUNING.trials.from; tests/trialSchema.test.js keeps the two the same). Before it
+-- submit_trial_score answers 'not_open', so a client cached early cannot post. Internal.
+create or replace function public.trials_from()
+returns date
+language sql
+immutable
+as $$
+  select date '2027-01-01';
+$$;
+revoke execute on function public.trials_from() from public, anon, authenticated;
+
 -- Added 2026-11-11 (player profiles, plan 08). Lifetime counters: one flat jsonb
 -- object of whole numbers per (resolved) player, summed batch by batch
 -- (submit_counters); a key starting "max" keeps the larger value instead. The
@@ -1264,9 +1357,10 @@ $$;
 revoke execute on function public.add_server_counter(text, text, int) from public, anon, authenticated;
 
 -- The player a board name belongs to, as the boards pick a display name: the
--- latest score-board name first; then a tournament, daily or 📚 education board
--- name, for a player with no score-board rows. Null when nobody shows under that
--- name. Internal.
+-- latest score-board name first; then a tournament, daily, 💪 trial (plan 33) or
+-- 📚 education board name, for a player with no score-board rows. Null when nobody
+-- shows under that name. admin_flag_player, admin_unflag_player, admin_runs and
+-- player_stats by name find a player through it. Internal.
 create or replace function public.player_by_name(p_name text)
 returns text
 language sql
@@ -1286,6 +1380,10 @@ as $$
       where public.name_key(d.name) = public.name_key(p_name)
         and not exists (select 1 from public.scores s where s.player_id = d.player_id)
       order by d.submitted_at desc limit 1),
+    (select x.player_id from public.trial_scores x
+      where public.name_key(x.name) = public.name_key(p_name)
+        and not exists (select 1 from public.scores s where s.player_id = x.player_id)
+      order by x.updated_at desc limit 1),
     (select e.player_id from public.education_public e
       where public.name_key(e.name) = public.name_key(p_name)
         and not exists (select 1 from public.scores s where s.player_id = e.player_id)
@@ -1301,6 +1399,8 @@ revoke execute on function public.player_by_name(text) from public, anon, authen
 -- stats fold too (medals and events summed, best race score kept, the kept
 -- player's stats name), and matchups and receipts are re-pointed. Daily Dump
 -- rows move to the kept id; on a day both played, the kept player's row stays.
+-- 💪 trial rows (plan 33) move to the kept id; on a trial and rev both flew, the
+-- larger best stays (with its post time and name); held trial posts follow.
 -- Lifetime counters merge (merge_counters) and achievements join, each keeping
 -- its earlier date; player_meta keeps the earlier join and either's dev flag.
 -- The 📚 education row: when only the merged player shares, the row moves to the
@@ -1372,6 +1472,13 @@ begin
     set score = excluded.score, level = excluded.level, pipes = excluded.pipes, submitted_at = excluded.submitted_at
     where public.advent_season(excluded.day) and excluded.score > public.daily_scores.score;
   delete from public.daily_scores where player_id = v_merge;
+  insert into public.trial_scores (player_id, trial, rev, name, pipes, posted_at, updated_at) -- plan 33
+  select v_keep, x.trial, x.rev, x.name, x.pipes, x.posted_at, x.updated_at
+  from public.trial_scores x where x.player_id = v_merge
+  on conflict (player_id, trial, rev) do update
+    set name = excluded.name, pipes = excluded.pipes, posted_at = excluded.posted_at, updated_at = excluded.updated_at
+    where excluded.pipes > public.trial_scores.pipes;
+  delete from public.trial_scores where player_id = v_merge;
   -- Advent pieces (plan 17): every piece of both, at the earlier day each was found, with that row's Quality score
   -- (plan 54, Stage 3); found on the same day, the kept player's score, else the merged one's (the day and time stay).
   insert into public.advent_pieces (player_id, season, piece, day, submitted_at, quality, quality_run, quality_pipes)
@@ -2592,6 +2699,7 @@ as $$
            (select s.name from public.scores s where s.player_id = m.player_id order by s.updated_at desc limit 1),
            (select t.name from public.tournament_stats t where t.player_id = m.player_id),
            (select d.name from public.daily_scores d where d.player_id = m.player_id order by d.submitted_at desc limit 1),
+           (select x.name from public.trial_scores x where x.player_id = m.player_id order by x.updated_at desc limit 1),
            (select e.name from public.education_public e where e.player_id = m.player_id)),
          m.hidden_at, m.hidden_note
   from public.player_meta m
@@ -3230,6 +3338,11 @@ revoke all on public.research_summary, public.research_by_card, public.research_
 --                { single, daily }, each { now, best } in days (day_streak). Daily: UTC course days.
 --                Single: local days in the player's time zone (player_meta.tz, from play_days; UTC
 --                before their device has sent one), best never below player_meta.single_best.
+--   trial        plan 33: [{ id, best, place, maxPipes }] for each 💪 trial (trial_catalog order) the
+--                player has flown on any rev: best and place on its current rev (null before they
+--                fly it), ranked as trial_board; maxPipes, their most on any rev (another player's ✓
+--                count). By name, as anyone sees the board; by id, as the player does (their held
+--                best too, trial_rows).
 create or replace function public.player_stats(p_player_id text default null, p_name text default null)
 returns jsonb
 language plpgsql
@@ -3249,6 +3362,8 @@ declare
   v_tz text;
   v_single jsonb;
   v_streak_daily jsonb;
+  v_trial jsonb;
+  v_own boolean := p_player_id ~ '^[A-Za-z0-9_-]{22}$';
 begin
   if p_player_id ~ '^[A-Za-z0-9_-]{22}$' then
     v_id := public.resolve_player(p_player_id);
@@ -3266,6 +3381,7 @@ begin
     (select s.name from public.scores s where s.player_id = v_id order by s.updated_at desc limit 1),
     (select t.name from public.tournament_stats t where t.player_id = v_id),
     (select d.name from public.daily_scores d where d.player_id = v_id order by d.submitted_at desc limit 1),
+    (select x.name from public.trial_scores x where x.player_id = v_id order by x.updated_at desc limit 1),
     (select e.name from public.education_public e where e.player_id = v_id));
   v_c := coalesce((select pc.counters from public.player_counters pc where pc.player_id = v_id), '{}'::jsonb);
   v_games := coalesce((v_c->>'games')::bigint, 0);
@@ -3319,6 +3435,30 @@ begin
                 coalesce((select m.single_best from public.player_meta m where m.player_id = v_id), 0))));
   v_streak_daily := public.day_streak(public.streak_days(v_id, 'daily', 'UTC'), (now() at time zone 'utc')::date);
 
+  -- 💪 Trials (plan 33).
+  select coalesce(jsonb_agg(jsonb_build_object('id', c.id, 'best', b.pipes, 'place', b.place, 'maxPipes', m.most)
+                            order by c.ord), '[]'::jsonb)
+  into v_trial
+  from public.trial_catalog() with ordinality as c(id, rev, ord)
+  cross join lateral (
+    select max(y.pipes)::int as most
+    from (
+      select x.pipes from public.trial_scores x where x.player_id = v_id and x.trial = c.id
+      union all
+      select coalesce(h.pipes, h.score) from public.held_scores h
+      where v_own and h.player_id = v_id and h.board = 'trial' and h.trial = c.id and h.released_at is null
+    ) y
+  ) m
+  left join lateral (
+    select r.pipes, r.place
+    from (
+      select t.pid, t.pipes, row_number() over (order by t.pipes desc, t.at asc, t.pid asc)::int as place
+      from public.trial_rows(case when v_own then v_id end, c.id, c.rev) t
+    ) r
+    where r.pid = v_id
+  ) b on true
+  where m.most is not null;
+
   return jsonb_build_object(
     'found', true,
     'name', v_name,
@@ -3345,7 +3485,8 @@ begin
                     'runs', e.runs,
                     'badges', e.badges)
                   from public.education_public e where e.player_id = v_id),
-    'streaks', jsonb_build_object('single', v_single, 'daily', v_streak_daily));
+    'streaks', jsonb_build_object('single', v_single, 'daily', v_streak_daily),
+    'trial', v_trial);
 end;
 $$;
 
@@ -3444,12 +3585,15 @@ as $$
 $$;
 revoke execute on function public.run_data_keys() from public, anon, authenticated;
 
--- A single or race run row's hard limits, the game's own numbers (tests/runLimits.test.js computes each
+-- A single, race or trial run row's hard limits, the game's own numbers (tests/runLimits.test.js computes each
 -- from TUNING). single_ends / race_ends: the pairs passed by the end of each level (levels.pipes;
 -- tournament.levelPipes for a race). per_pair: a pair and the fiber after it, both at the postbiotic
 -- multiplier; per_buy: a fiber from the shop or a box at the multiplier (and one more found); level_bonus:
 -- a race's points for the first over a line; pair_ms: half the fastest a pair can pass (a super fart).
--- Internal.
+-- 💪 Trials (plan 33): trial_level, the level a trial run sits on for good (TUNING.trials.level);
+-- trial_pair_ms, per trial, about 40% of its fastest pair (spacing over speed, no farts in a trial) at the
+-- numbers of 1 Dec 2026, so a tuning retune up to a quarter faster keeps twice the floor under its pace;
+-- a retune past that turns tests/runLimits.test.js red: a schema step, never a tuning edit. Internal.
 create or replace function public.run_limits()
 returns jsonb
 language sql
@@ -3461,7 +3605,11 @@ as $$
     'per_pair', 8,
     'per_buy', 6,
     'level_bonus', 25,
-    'pair_ms', 100
+    'pair_ms', 100,
+    'trial_level', 3,
+    'trial_pair_ms', jsonb_build_object(
+      'high_low', 500, 'fast_food', 440, 'squeeze', 500, 'rush_hour', 440,
+      'tailgate', 360, 'peristalsis', 500, 'heavy_load', 500)
   );
 $$;
 revoke execute on function public.run_limits() from public, anon, authenticated;
@@ -3469,7 +3617,10 @@ revoke execute on function public.run_limits() from public, anon, authenticated;
 -- Why a run row cannot be stored, or null when it can. p_sent is the device's clock when the batch
 -- was sent (epoch ms). A single or race row also keeps to run_limits(): its pairs a whole number inside
 -- the level it ended on (it flew every pair of the levels before), its score at most what those pairs and
--- its shop buys carry (+ a race's line bonuses), and its length at least pair_ms a pair. Internal.
+-- its shop buys carry (+ a race's line bonuses), and its length at least pair_ms a pair. A trial row (plan
+-- 33) names its trial and rev (trial_catalog) beside mode, sits on trial_level, scores exactly its pairs
+-- (up to 10000), and is at least its trial's trial_pair_ms a pair long. Every mode has its own branch: a
+-- trial row never falls into another mode's rule. Internal.
 create or replace function public.run_row_problem(e jsonb, p_sent bigint)
 returns text
 language plpgsql
@@ -3496,8 +3647,8 @@ begin
     return 'size';
   end if;
   if exists (select 1 from jsonb_object_keys(e) k
-             where k <> all(array['run_id', 'session', 'mode', 'day', 'stub', 'score', 'level', 'toilet', 'won',
-                                  'started_at', 'ended_at', 'length_ms', 'paused_ms', 'version', 'data'])) then
+             where k <> all(array['run_id', 'session', 'mode', 'day', 'trial', 'trial_rev', 'stub', 'score', 'level',
+                                  'toilet', 'won', 'started_at', 'ended_at', 'length_ms', 'paused_ms', 'version', 'data'])) then
     return 'key';
   end if;
   if coalesce(e ->> 'run_id', '') !~ '^[A-Za-z0-9_-]{22}$' or coalesce(e ->> 'session', '') !~ '^[A-Za-z0-9_-]{8,22}$' then
@@ -3507,7 +3658,7 @@ begin
     return 'version';
   end if;
   v_mode := e ->> 'mode';
-  if v_mode is null or v_mode not in ('single', 'daily', 'race') then
+  if v_mode is null or v_mode not in ('single', 'daily', 'race', 'trial') then
     return 'mode';
   end if;
   if (v_mode = 'daily') <> (coalesce(e ->> 'day', '') ~ '^\d{4}-\d{2}-\d{2}$') then
@@ -3515,6 +3666,19 @@ begin
   end if;
   if v_mode = 'daily' then
     perform (e ->> 'day')::date; -- a real date (the guard below answers 'invalid' otherwise)
+  end if;
+  -- A trial row (plan 33) names a trial the game has and a rev it has had, as row fields beside mode; a row of
+  -- any other mode names neither.
+  if (v_mode = 'trial') <> (e ? 'trial' or e ? 'trial_rev') then
+    return 'trial';
+  end if;
+  if v_mode = 'trial' then
+    if jsonb_typeof(e -> 'trial') is distinct from 'string' or jsonb_typeof(e -> 'trial_rev') is distinct from 'number'
+       or (e ->> 'trial_rev') !~ '^\d{1,4}$'
+       or not exists (select 1 from public.trial_catalog() c
+                      where c.id = e ->> 'trial' and (e ->> 'trial_rev')::int between 1 and c.rev) then
+      return 'trial';
+    end if;
   end if;
   if e ? 'stub' and jsonb_typeof(e -> 'stub') <> 'boolean' then
     return 'stub';
@@ -3525,7 +3689,7 @@ begin
   if jsonb_typeof(e -> 'score') is distinct from 'number' or (e ->> 'score') !~ '^\d{1,5}$' then
     return 'score';
   end if;
-  if (e ->> 'score')::int > (case when v_mode = 'daily' then 10000 else 1000 end) then
+  if (e ->> 'score')::int > (case when v_mode in ('daily', 'trial') then 10000 when v_mode in ('single', 'race') then 1000 end) then
     return 'score';
   end if;
   if jsonb_typeof(e -> 'level') is distinct from 'number' or (e ->> 'level') !~ '^[1-7]$' then
@@ -3609,6 +3773,23 @@ begin
     if (e ->> 'length_ms')::bigint < (v_lim ->> 'pair_ms')::bigint * v_pipes then
       return 'pace';
     end if;
+  elsif v_mode = 'trial' then
+    -- Endless on one level, scored by pairs passed (plan 33): no level ends, no shop, no points but the pairs.
+    v_lim := public.run_limits();
+    if jsonb_typeof(e -> 'data' -> 'pipes') is distinct from 'number' or (e -> 'data' ->> 'pipes') !~ '^\d{1,5}$' then
+      return 'pipes';
+    end if;
+    v_pipes := (e -> 'data' ->> 'pipes')::int;
+    if (e ->> 'level')::int <> (v_lim ->> 'trial_level')::int then
+      return 'course';
+    end if;
+    if (e ->> 'score')::int <> v_pipes then
+      return 'points';
+    end if;
+    if (v_lim -> 'trial_pair_ms' -> (e ->> 'trial')) is null
+       or (e ->> 'length_ms')::bigint < (v_lim -> 'trial_pair_ms' ->> (e ->> 'trial'))::bigint * v_pipes then
+      return 'pace';
+    end if;
   end if;
   return null;
 exception when others then
@@ -3658,10 +3839,11 @@ begin
       on conflict (day, reason, version) do update set n = public.run_rejects.n + 1;
       continue;
     end if;
-    insert into public.run_log (player_id, run_id, session, mode, day, stub, score, level, toilet, won,
+    insert into public.run_log (player_id, run_id, session, mode, day, trial, trial_rev, stub, score, level, toilet, won,
                                 started_at, ended_at, length_ms, paused_ms, clock_offset_ms, version, data)
     values (
-      v_id, e ->> 'run_id', e ->> 'session', e ->> 'mode', (e ->> 'day')::date, coalesce((e ->> 'stub')::boolean, false),
+      v_id, e ->> 'run_id', e ->> 'session', e ->> 'mode', (e ->> 'day')::date, e ->> 'trial', (e ->> 'trial_rev')::int,
+      coalesce((e ->> 'stub')::boolean, false),
       (e ->> 'score')::int, (e ->> 'level')::int, coalesce((e ->> 'toilet')::boolean, false), coalesce((e ->> 'won')::boolean, false),
       case when e ? 'started_at' then to_timestamp((e ->> 'started_at')::bigint / 1000.0) end,
       case when e ? 'ended_at' then to_timestamp((e ->> 'ended_at')::bigint / 1000.0) end,
@@ -3881,9 +4063,14 @@ as $$
 $$;
 
 -- Whether a post of this content must be held: its only matching runs are held, or it has none
--- and require_run is on. p_day null: a 🏆 post, matched to single runs only (plan 61: a race run
--- backs no 🏆 post); else a Daily post (score and day only). Internal.
-create or replace function public.post_must_hold(p_id text, p_toilet boolean, p_score int, p_level int, p_day date)
+-- and require_run is on. p_trial set: a 💪 trial post (plan 33), matched to trial runs of that trial
+-- and rev with p_score pairs; else p_day null: a 🏆 post, matched to single runs only (plan 61: a race
+-- run backs no 🏆 post); else a Daily post (score and day only). Each kind matches its own mode only.
+-- The trial arguments came last (plan 33), so the old five-argument calls answer as before; the old
+-- signature is dropped first, so PostgREST and the callers find one function. Internal.
+drop function if exists public.post_must_hold(text, boolean, int, int, date);
+create or replace function public.post_must_hold(p_id text, p_toilet boolean, p_score int, p_level int, p_day date,
+                                                 p_trial text default null, p_rev int default null)
 returns boolean
 language sql
 stable
@@ -3893,8 +4080,10 @@ as $$
   with m as (
     select r.held from public.run_log r
     where r.player_id = p_id and r.score = p_score
-      and case when p_day is null then r.mode = 'single' and r.toilet = coalesce(p_toilet, false) and r.level = p_level
-               else r.mode = 'daily' and r.day = p_day end
+      and case when p_trial is not null then r.mode = 'trial' and r.trial = p_trial and r.trial_rev = p_rev
+               when p_day is null then r.mode = 'single' and r.toilet = coalesce(p_toilet, false) and r.level = p_level
+               when p_day is not null then r.mode = 'daily' and r.day = p_day
+               else false end
   )
   select case
     when exists (select 1 from m where not m.held) then false
@@ -3902,11 +4091,14 @@ as $$
     else coalesce((select b.require_run from public.board_settings b where b.id), false)
   end;
 $$;
-revoke execute on function public.post_must_hold(text, boolean, int, int, date) from public, anon, authenticated;
+revoke execute on function public.post_must_hold(text, boolean, int, int, date, text, int) from public, anon, authenticated;
 
--- The latest unheld run behind a post of this content, or null (a 🏆 post: a single run, plan 61).
--- Internal.
-create or replace function public.post_run(p_id text, p_toilet boolean, p_score int, p_level int, p_day date)
+-- The latest unheld run behind a post of this content, or null (a 🏆 post: a single run, plan 61; a 💪
+-- trial post: a run of its trial and rev, plan 33; the kinds as post_must_hold matches them, one
+-- signature, the old one dropped first). Internal.
+drop function if exists public.post_run(text, boolean, int, int, date);
+create or replace function public.post_run(p_id text, p_toilet boolean, p_score int, p_level int, p_day date,
+                                           p_trial text default null, p_rev int default null)
 returns text
 language sql
 stable
@@ -3915,18 +4107,22 @@ set search_path = public
 as $$
   select r.run_id from public.run_log r
   where r.player_id = p_id and r.score = p_score and not r.held
-    and case when p_day is null then r.mode = 'single' and r.toilet = coalesce(p_toilet, false) and r.level = p_level
-             else r.mode = 'daily' and r.day = p_day end
+    and case when p_trial is not null then r.mode = 'trial' and r.trial = p_trial and r.trial_rev = p_rev
+             when p_day is null then r.mode = 'single' and r.toilet = coalesce(p_toilet, false) and r.level = p_level
+             when p_day is not null then r.mode = 'daily' and r.day = p_day
+             else false end
   order by r.received_at desc limit 1;
 $$;
-revoke execute on function public.post_run(text, boolean, int, int, date) from public, anon, authenticated;
+revoke execute on function public.post_run(text, boolean, int, int, date, text, int) from public, anon, authenticated;
 
 -- hold_run (owner only): hold one of a player's stored runs. If the board already shows the best that
 -- run set (and no other unheld run of the same content backs it), that best moves to held_scores and
 -- the row goes back to the best before it (score_steps), or leaves the board when there was none; a
 -- Daily row moves to held_scores. Nothing is deleted. True when the run was found and not yet held.
 -- Plan 61: a race run can still be held, for review, and moves no row; the best before skips a step
--- a race run backed (one from before plan 61), as it skips a held run's.
+-- a race run backed (one from before plan 61), as it skips a held run's. A 💪 trial run (plan 33) moves
+-- its trial row to held_scores as a Daily's does (no steps: the player has no row on that trial until
+-- they fly again). Each mode has its own branch; the signature stays (moderation calls it by these arguments).
 create or replace function public.hold_run(p_player_id text, p_run_id text)
 returns boolean
 language plpgsql
@@ -3939,6 +4135,7 @@ declare
   cur public.scores%rowtype;
   prev record;
   d public.daily_scores%rowtype;
+  tr public.trial_scores%rowtype;
 begin
   perform pg_advisory_xact_lock(hashtext('runs:' || v_id));
   update public.run_log x set held = true, held_at = now()
@@ -3974,6 +4171,15 @@ begin
       values (v_id, 'daily', d.day, d.name, d.score, d.level, d.pipes, r.run_id, d.submitted_at);
       delete from public.daily_scores where player_id = v_id and day = r.day;
     end if;
+  elsif r.mode = 'trial' then
+    perform pg_advisory_xact_lock(hashtext('trial:' || v_id));
+    select * into tr from public.trial_scores x where x.player_id = v_id and x.trial = r.trial and x.rev = r.trial_rev;
+    if found and tr.pipes = r.score
+       and public.post_run(v_id, false, r.score, r.level, null, r.trial, r.trial_rev) is null then
+      insert into public.held_scores (player_id, board, trial, trial_rev, name, score, level, pipes, run_id, posted_at)
+      values (v_id, 'trial', tr.trial, tr.rev, tr.name, tr.pipes, r.level, tr.pipes, r.run_id, tr.posted_at);
+      delete from public.trial_scores where player_id = v_id and trial = r.trial and rev = r.trial_rev;
+    end if;
   end if;
   return true;
 end;
@@ -3982,8 +4188,9 @@ revoke execute on function public.hold_run(text, text) from public, anon, authen
 
 -- release_run (owner only): undo hold_run. The run counts again, and every held best of that
 -- player with the run's content goes onto the board through the normal rules (the higher score
--- wins; a Daily day keeps the first, a December day the higher, plan 17). True when the run was found and held.
--- Plan 61: a race run counts again for review only and puts nothing on the 🏆 board.
+-- wins; a Daily day keeps the first, a December day the higher, plan 17; a 💪 trial the higher, plan 33).
+-- True when the run was found and held. Plan 61: a race run counts again for review only and puts nothing
+-- on the 🏆 board. Each board has its own branch; the signature stays (moderation calls it by these arguments).
 create or replace function public.release_run(p_player_id text, p_run_id text)
 returns boolean
 language plpgsql
@@ -4006,6 +4213,7 @@ begin
            where hs.player_id = v_id and hs.released_at is null and hs.score = r.score
              and case when r.mode = 'single' then hs.board = 'scores' and hs.toilet = r.toilet and hs.level = r.level
                       when r.mode = 'daily' then hs.board = 'daily' and hs.day = r.day
+                      when r.mode = 'trial' then hs.board = 'trial' and hs.trial = r.trial and hs.trial_rev = r.trial_rev
                       else false end loop
     if h.board = 'scores' then
       perform pg_advisory_xact_lock(hashtext('board:scores'));
@@ -4017,12 +4225,21 @@ begin
             level      = case when excluded.score > public.scores.score then excluded.level else public.scores.level end,
             updated_at = case when excluded.score > public.scores.score then excluded.updated_at else public.scores.updated_at end;
       insert into public.score_steps (player_id, toilet, score, level, run_id, at) values (v_id, h.toilet, h.score, h.level, r.run_id, h.posted_at);
-    else
+    elsif h.board = 'daily' then
       insert into public.daily_scores (player_id, day, name, score, level, pipes, submitted_at)
       values (v_id, h.day, h.name, h.score, h.level, coalesce(h.pipes, 0), h.posted_at)
       on conflict (player_id, day) do update -- December keeps the higher (plan 17); else the first post stays
         set score = excluded.score, level = excluded.level, pipes = excluded.pipes, submitted_at = excluded.submitted_at
         where public.advent_season(excluded.day) and excluded.score > public.daily_scores.score;
+    elsif h.board = 'trial' then -- plan 33: the higher best stays, under the name the player shows now
+      perform pg_advisory_xact_lock(hashtext('trial:' || v_id));
+      insert into public.trial_scores (player_id, trial, rev, name, pipes, posted_at, updated_at)
+      values (v_id, h.trial, h.trial_rev,
+              coalesce((select x.name from public.trial_scores x where x.player_id = v_id order by x.updated_at desc limit 1), h.name),
+              coalesce(h.pipes, h.score), h.posted_at, now())
+      on conflict (player_id, trial, rev) do update
+        set pipes = excluded.pipes, posted_at = excluded.posted_at, updated_at = now()
+        where excluded.pipes > public.trial_scores.pipes;
     end if;
     update public.held_scores set released_at = now() where id = h.id;
   end loop;
@@ -4030,6 +4247,188 @@ begin
 end;
 $$;
 revoke execute on function public.release_run(text, text) from public, anon, authenticated;
+
+-- ===========================================================================
+-- 💪 Trials (plan 33, from 1 Jan 2027): the post, the board and the player's own bests. The table and the
+-- catalog are with the Daily's (trial_scores, trial_catalog, trials_from); the run row's trial fields are
+-- run_row_problem's; holding is hold_run / release_run's trial branch.
+
+-- submit_trial_score: p_pipes pairs passed on trial p_trial at rev p_rev (trial_catalog; an earlier rev posts to that
+-- rev's own row). Raises (HTTP 400) on bad input ('bad ...': the game drops the post), on a name another player
+-- holds ('name taken'), and on a raise within 5 s of the player's last trial raise or held post, on any trial ('too
+-- soon': not a "bad" message, so the game keeps the post and sends it again). Answers 'not_open' before
+-- trials_from() (nothing written; the game keeps the post), 'kept' for a post that raises nothing (nothing written)
+-- or that is held, else 'ok'; the game drops its queued post on 'ok' and 'kept'. Held (plan 30, as board_post and
+-- the December Daily do): the post's only matching runs (trial, rev, pipes) are held, or it has none and require_run
+-- is on, so the run row comes first (submit_runs) and the game keeps the post back until its run has gone; a held
+-- post is kept in held_scores and changes no row. A raise renames the player's other trial rows, so a rename frees
+-- the old name (name_blocked counts trial names).
+create or replace function public.submit_trial_score(p_player_id text, p_name text, p_trial text, p_rev int, p_pipes int)
+returns text
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_id text;
+  v_key text;
+  v_cur public.trial_scores%rowtype;
+  v_last timestamptz;
+  v_level int := (public.run_limits() ->> 'trial_level')::int;
+begin
+  if p_player_id is null or p_player_id !~ '^[A-Za-z0-9_-]{22}$' then
+    raise exception 'bad player id';
+  end if;
+  if p_name is null or p_name !~ '^[^[:cntrl:]]{1,16}$' then
+    raise exception 'bad name';
+  end if;
+  if p_trial is null or not exists (select 1 from public.trial_catalog() c where c.id = p_trial) then
+    raise exception 'bad trial';
+  end if;
+  if p_rev is null or not exists (select 1 from public.trial_catalog() c where c.id = p_trial and p_rev between 1 and c.rev) then
+    raise exception 'bad rev';
+  end if;
+  if p_pipes is null or p_pipes < 0 or p_pipes > 10000 then
+    raise exception 'bad pipes';
+  end if;
+  if public.utc_today() < public.trials_from() then
+    return 'not_open';
+  end if;
+
+  v_id := public.resolve_player(p_player_id);
+  v_key := public.name_key(p_name);
+  perform pg_advisory_xact_lock(hashtext(v_key));
+  if public.name_blocked(v_key, v_id) then
+    raise exception 'name taken';
+  end if;
+  perform public.touch_player(v_id);
+
+  perform pg_advisory_xact_lock(hashtext('trial:' || v_id));
+  select * into v_cur from public.trial_scores x where x.player_id = v_id and x.trial = p_trial and x.rev = p_rev;
+  if v_cur.player_id is not null and p_pipes <= v_cur.pipes then
+    return 'kept';
+  end if;
+  select greatest(max(x.posted_at),
+                  (select max(h.posted_at) from public.held_scores h where h.player_id = v_id and h.board = 'trial'))
+  into v_last
+  from public.trial_scores x where x.player_id = v_id;
+  if v_last is not null and v_last > now() - interval '5 seconds' then
+    raise exception 'too soon';
+  end if;
+  if public.post_must_hold(v_id, false, p_pipes, v_level, null, p_trial, p_rev) then
+    insert into public.held_scores (player_id, board, trial, trial_rev, name, score, level, pipes, run_id)
+    values (v_id, 'trial', p_trial, p_rev, p_name, p_pipes, v_level, p_pipes,
+            (select r.run_id from public.run_log r where r.player_id = v_id and r.mode = 'trial' and r.held
+               and r.trial = p_trial and r.trial_rev = p_rev and r.score = p_pipes
+             order by r.received_at desc limit 1));
+    update public.trial_scores set name = p_name, updated_at = now() where player_id = v_id and name <> p_name;
+    return 'kept';
+  end if;
+  insert into public.trial_scores (player_id, trial, rev, name, pipes)
+  values (v_id, p_trial, p_rev, p_name, p_pipes)
+  on conflict (player_id, trial, rev) do update
+    set name = excluded.name, pipes = excluded.pipes, posted_at = now(), updated_at = now()
+    where excluded.pipes > public.trial_scores.pipes;
+  update public.trial_scores set name = p_name, updated_at = now() where player_id = v_id and name <> p_name;
+  return 'ok';
+end;
+$$;
+
+-- trial_rows: one 💪 trial board (trial and rev) as p_caller sees it: everyone's visible rows (a hidden player's left
+-- out, plan 30) and the caller's own at their own best, the higher of their stored row and their best unreleased
+-- held post, hidden or not (as own_best does for 🏆; a held run's row is shown to its player alone). p_caller null:
+-- the visible rows alone. trial_board and player_stats rank it the same way: most pipes, then the earlier post.
+-- Internal.
+create or replace function public.trial_rows(p_caller text, p_trial text, p_rev int)
+returns table (pid text, name text, pipes int, at timestamptz)
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select x.player_id, x.name, x.pipes, x.posted_at
+  from public.trial_scores x
+  where x.trial = p_trial and x.rev = p_rev and x.player_id is distinct from p_caller
+    and not public.player_hidden(x.player_id)
+  union all
+  select o.pid, o.name, o.pipes, o.at
+  from (
+    select distinct on (y.pid) y.pid, y.name, y.pipes, y.at
+    from (
+      select x.player_id as pid, x.name, x.pipes, x.posted_at as at, 0 as pri from public.trial_scores x
+      where x.player_id = p_caller and x.trial = p_trial and x.rev = p_rev
+      union all
+      select h.player_id, h.name, coalesce(h.pipes, h.score), h.posted_at, 1 from public.held_scores h
+      where h.player_id = p_caller and h.board = 'trial' and h.trial = p_trial and h.trial_rev = p_rev
+        and h.released_at is null
+    ) y
+    order by y.pid, y.pipes desc, y.pri asc
+  ) o;
+$$;
+revoke execute on function public.trial_rows(text, text, int) from public, anon, authenticated;
+
+-- trial_board: trial p_trial's board on its current rev (trial_catalog; empty for a trial it does not have): p_limit
+-- places from p_offset + 1 (1 to 100; the top 10 by default, as the Trials overlay shows), most pipes first, the
+-- earlier post first on a tie, each named by the player's 🏆 name when they have one (as daily_board). With
+-- p_player_id, that player's row is flagged `me` and appended with its true rank when it is not on the page, at their
+-- own best (trial_rows: their held best too, and their row when hidden). `total` is how many the board holds as the
+-- caller sees it. Names and numbers, never ids. p_offset keeps a later push's pages free of a signature change.
+create or replace function public.trial_board(p_player_id text default null, p_trial text default null, p_limit int default 10, p_offset int default 0)
+returns table (rank int, name text, pipes int, me boolean, total int)
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  with caller as (
+    select public.resolve_player(p_player_id) as cid where p_player_id ~ '^[A-Za-z0-9_-]{22}$'
+  ), page as (
+    select least(greatest(coalesce(p_offset, 0), 0), 1000000) as lo,
+           least(greatest(coalesce(p_offset, 0), 0), 1000000) + least(greatest(coalesce(p_limit, 10), 1), 100) as hi
+  ), cur as (
+    select c.id, c.rev from public.trial_catalog() c where c.id = p_trial
+  ), ranked as (
+    select t.pid,
+           coalesce((select s.name from public.scores s where s.player_id = t.pid order by s.updated_at desc limit 1), t.name) as pname,
+           t.pipes as ppipes,
+           row_number() over (order by t.pipes desc, t.at asc, t.pid asc)::int as prank,
+           (count(*) over ())::int as ptotal
+    from cur, public.trial_rows((select cid from caller), cur.id, cur.rev) t
+  )
+  select r.prank, r.pname, r.ppipes, coalesce(r.pid = (select cid from caller), false), r.ptotal
+  from ranked r
+  where (r.prank > (select lo from page) and r.prank <= (select hi from page)) or r.pid = (select cid from caller)
+  order by r.prank;
+$$;
+
+-- trial_bests: the player's own 💪 bests, every trial and rev they have a row or an unreleased held post on, each the
+-- higher of the two (their own view, as own_best), so a device pulls its bests and its ✓ (a best at the trial's goal
+-- on any rev) at sync. By the player's own secret id (resolved), never by name; null for a malformed id.
+-- [{ id, rev, best }] by id, then rev.
+create or replace function public.trial_bests(p_player_id text)
+returns jsonb
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select case
+    when p_player_id is null or p_player_id !~ '^[A-Za-z0-9_-]{22}$' then null
+    else coalesce((
+      select jsonb_agg(jsonb_build_object('id', b.trial, 'rev', b.rev, 'best', b.best) order by b.trial, b.rev)
+      from (
+        select y.trial, y.rev, max(y.pipes)::int as best
+        from (
+          select x.trial, x.rev, x.pipes from public.trial_scores x
+          where x.player_id = public.resolve_player(p_player_id)
+          union all
+          select h.trial, h.trial_rev, coalesce(h.pipes, h.score) from public.held_scores h
+          where h.player_id = public.resolve_player(p_player_id) and h.board = 'trial' and h.released_at is null
+        ) y
+        group by y.trial, y.rev
+      ) b), '[]'::jsonb)
+  end;
+$$;
 
 
 -- score_board: the 🏆 top list for the player with this id (their own rows at their own best,
@@ -4111,6 +4510,12 @@ revoke execute on function public.advent_quality_share(text, int, int) from publ
 grant  execute on function public.advent_quality_share(text, int, int) to anon;
 revoke execute on function public.advent_board(text, int, int, int) from public, authenticated;
 grant  execute on function public.advent_board(text, int, int, int) to anon;
+revoke execute on function public.submit_trial_score(text, text, text, int, int) from public, authenticated;
+grant  execute on function public.submit_trial_score(text, text, text, int, int) to anon;
+revoke execute on function public.trial_board(text, text, int, int) from public, authenticated;
+grant  execute on function public.trial_board(text, text, int, int) to anon;
+revoke execute on function public.trial_bests(text) from public, authenticated;
+grant  execute on function public.trial_bests(text) to anon;
 
 -- ===========================================================================
 -- Online play (plan 39): a race by code between two devices, over Supabase Realtime.
@@ -5710,7 +6115,8 @@ begin
             m.finished_at, least(greatest(floor(extract(epoch from (m.finished_at - m.started_at)) * 1000), 0), 86400000)::int,
             null, 0, 'server', '{}'::jsonb)
     on conflict (player_id, run_id) do update -- a row a device wrote first under this id is replaced
-      set session = excluded.session, mode = excluded.mode, day = null, stub = false, score = excluded.score,
+      set session = excluded.session, mode = excluded.mode, day = null, trial = null, trial_rev = null, stub = false,
+          score = excluded.score,
           level = excluded.level, toilet = false, won = excluded.won, started_at = excluded.started_at,
           ended_at = excluded.ended_at, length_ms = excluded.length_ms, paused_ms = null, clock_offset_ms = 0,
           version = excluded.version, data = excluded.data, received_at = now(), held = false, held_at = null
@@ -6640,7 +7046,7 @@ returns text
 language sql
 immutable
 as $$
-  select '4b1104739dff8d49'::text; -- schema stamp
+  select 'ea9df17602c075c7'::text; -- schema stamp
 $$;
 revoke execute on function public.schema_version() from public, authenticated;
 grant  execute on function public.schema_version() to anon;
