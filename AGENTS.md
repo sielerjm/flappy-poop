@@ -4393,6 +4393,9 @@ tests/                      node --test (schema.test.js, schemaOnline.test.js, s
                             reads GAME_WIDTH (the field is this.scale.width), and
                             Play.js reads this.scale.width only to fit the field (its
                             world is this.fieldW: a half of the canvas in a match).
+  smoke_run.test.js         tools/smoke_run.mjs and tools/smoke_map.mjs (36 tests): lock and wait, busy
+                            check, server handling, --changed mapping, exit codes, the summary format;
+                            every smoke section is placed in MAP or ALWAYS.
   tools.test.js             npm run smoke points at headless_check.mjs; its OVERLAYS
                             (Boot, Play, new Play('PlayB'), Over and Versus excluded)
                             map equals the overlay scenes registered in main.js; its
@@ -4503,8 +4506,8 @@ tools/
                             *.supabase.co unresolvable. Check 1's probe aims at the shipped Supabase URL, read in Node, and a check confirms the page booted with no board on a dev host (763a8ce). Covers registration after the lazy sounds,
                             an offline launch, a same-VERSION push, a VERSION bump, Reload online
                             and offline, ?nosw, the kill switch, and that no cross-origin request
-                            passes through the worker. Run it, like the smoke, through smoke-runner
-                            after its pgrep wait for another headless_check.mjs.
+                            passes through the worker. Run it through smoke-runner after the smoke,
+                            never beside one (the wrapper's lock does not cover sw_check).
   schema_check.mjs          npm run schema:check: which db/schema.sql the live database
                             last ran (its schema_version(), one read-only call): this
                             file, the fixture's (this file has changes to apply),
@@ -4556,6 +4559,27 @@ tools/
                             sessions, fourteen PASS/FAIL lines (line 12: friends and status; line 13:
                             invites; line 14: teardown; a test project expects 13 of 14, live 14 of 14); each session unlinks itself; never a
                             secret key. tests/onlineLiveCheck.test.js covers it.
+  smoke_run.mjs             npm run smoke:run [-- --only=a,b | --changed[=base] | --date=YYYY-MM-DD |
+                            --force | --wait=<s> | --stall=<s>]: wraps headless_check.mjs for agents.
+                            One machine-wide lock (/tmp/flappy-smoke.lock; a second run waits up to
+                            --wait=600 s, then ends busy); a busy check for other smoke or screenshot
+                            drivers and headless Chrome; uses the server at --url (default
+                            http://localhost:8000) or starts tools/serve.py and stops only that one;
+                            refuses a server serving another checkout; a 3-minute stall watchdog.
+                            Prints LOG: and SUMMARY: paths first, ends with at most 15 lines (RESULT
+                            pass|fail|error|busy|none, COMMAND, COUNTS, FAILED, FIRST FAILURE, LOG,
+                            NOTE). Exit 0 pass, 1 fail, 2 error, 3 busy, 4 none. --changed maps the
+                            files changed since the merge-base with main (default; committed,
+                            uncommitted, untracked) to sections; a file outside src/scenes and
+                            src/ui, Play.js, main.js or an unmapped one selects the full set, which
+                            --changed runs nothing for (RESULT: none, deferred to the tip's full run,
+                            plan 65 A9); only tests/ and .md changes also mean RESULT: none. A subset always runs at least 21
+                            sections (about 4.5 min; one panel's subset took 7.5 min on 8 Dec):
+                            sections without `needs` pull in every one before them. A full run that passed on the same clean tree in the last
+                            24 h ends with RESULT: pass (recorded) unless --force.
+  smoke_map.mjs             MAP (every src/scenes and src/ui file to section names or 'full') and
+                            ALWAYS (sections added to every subset). A new smoke section fails
+                            tests/smoke_run.test.js until it is placed.
   headless_check.mjs        npm run smoke [url] [--list] [--only=a,b] [--date=YYYY-MM-DD]: the checks run in
                             named sections (SECTIONS, in run order, each printing its check
                             count); --list shows them; --only runs those plus what they
@@ -4768,7 +4792,8 @@ tools/
                             calls stubbed (31 Dec no 💪; 1 Jan the 💪, no Advent button, the locks, the
                             top 10, a normal Squeeze run to Over's place, Retry, 💪 Trials, the profile,
                             then all seven in test mode storing nothing; 15 Jan still open).
-                            Full smoke: 47 sections (the check count, 1114 before plan 33, is not re-counted).
+                            Full smoke: 47 sections. Plan 65 timed it at 1134 checks and about 16 min on
+                            46 sections (8 Dec), before plan 33's trials section; not re-timed since.
                             Zero dependencies (fetch + WebSocket).
 
 docs/                       Living specs kept with the code: save-code-spec.md (the
@@ -4921,10 +4946,14 @@ npm start         # tools/serve.py: http://localhost:8000 plus a printed
 #   rate, long frames and what they followed, and physics steps ≠ 1; ?perf=var does the same
 #   with a variable physics step, to A/B the fixed one (plan 20). Debug only; numbers also on
 #   globalThis.__flappyPerf.summary().
-npm run smoke     # with npm start running: headless Chrome drives the real game
-                  # (needs Google Chrome; CHROME=/path overrides), ~3 min.
+npm run smoke:run                  # the smoke agents use, started in the background by the main session
+                                   # (one wait for the exit, then read the summary): one machine-wide lock,
+                                   # a busy check, a summary of at most 15 lines; the full run is about 16 min
+npm run smoke:run -- --changed     # only the sections the files changed since main map to
+npm run smoke:run -- --only=wide,pad   # just those (plus what they need)
+npm run smoke     # the bare runner, no lock: headless Chrome drives the real game
+                  # (needs Google Chrome; CHROME=/path overrides), about 16 min.
 npm run smoke -- --list            # the sections and what each needs
-npm run smoke -- --only=wide,pad   # just those (plus what they need)
 node tools/sw_check.mjs   # the service worker in its own headless Chrome (see "Service worker")
 uv run --with pillow python3 tools/process_art.py   # rebuild poop set / items / bean from assets/src/
 uv run --with pillow python3 tools/make_placeholders.py   # pipe / villi / ceiling / ground; question.png only if missing
@@ -4936,16 +4965,22 @@ When to run what:
 |---|---|
 | iterating on pure logic | `node --test tests/<area>.test.js` |
 | about to commit anything | `npm test` (it includes the orphan audit) |
-| iterating on a scene, `src/ui/*` or `src/sound.js` | `npm run smoke -- --only=<the sections you touched>` |
-| done with scene / UI / sound work, before a push | the full `npm run smoke` |
+| iterating on a scene, `src/ui/*` or `src/sound.js` | `npm run smoke:run -- --only=<the sections you touched>` |
+| a step that changes a scene, UI or sound | `npm run smoke:run -- --changed`; if the files select the full run (an unmapped file), it runs nothing and ends `none`, deferred to the tip's full run |
+| the tip of a branch, offered for merge or push | the full `npm run smoke:run`, once per branch; again only if the tip changes |
 | changing touch, scaling, audio or locale | ask Michael for a phone check |
 
 Scene behaviour (physics, rendering, audio) cannot be verified in Node. When you
-change `src/scenes/*` or `src/sound.js`, run the full `npm run smoke` before you
+change `src/scenes/*` or `src/sound.js`, run `npm run smoke:run -- --changed` before you
 call it done (it catches exceptions inside scenes and a dead game loop, which
 `node --check` cannot), then say so and ask for a phone check for touch, scaling,
-and audio; don't report those as tested. A subset is for iterating: it skips
-sections, so it never stands in for the full run.
+and audio; don't report those as tested. A subset skips sections, so it never stands
+in for the full run. The full smoke runs once per branch, on the tip offered for merge or
+push, and again only if that tip changes; a stage end inside a branch no longer runs it
+by itself. `tools/smoke_run.mjs` holds the lock (`/tmp/flappy-smoke.lock`; a second run
+waits up to `--wait=600` s, then ends busy), so no session waits by hand. A full run that
+already passed on the same clean tree in the last 24 h ends at once with
+`RESULT: pass (recorded)`; `--force` runs it again. `tests/smoke_run.test.js` covers it.
 Never name a scene method after a Phaser.Scene property (`load`, `add`, `input`,
 `time`, `render`, …): `tests/scenes.test.js` enforces this.
 
@@ -4962,8 +4997,10 @@ Before a push (the 2026-11-15-c audit's open item; `npm run push` does the stamp
   back, restore `sw.js` from git and push.
 - Art or a sound changed under an existing name needs a `VERSION` bump (their URLs carry `?v=`, not
   a hash), or a cached page keeps the old file.
-- Run the full `npm run smoke` and `node tools/sw_check.mjs` (both through the smoke runner's
-  `pgrep` wait when another session may be running one), then `npm run push`.
+- Run the full `npm run smoke:run` and `node tools/sw_check.mjs`, then `npm run push`. A recorded
+  pass of the full smoke on the same clean tree stands. The wrapper's lock waits when another
+  session is running a smoke; do not wait by hand for it. The lock does not cover sw_check: start it
+  only after the wrapper has exited and `/tmp/flappy-smoke.lock` is gone.
 
 Commits follow `type(scope): summary` (`feat`, `fix`, `docs`, `chore`, `test`, `tune`,
 `refactor`); a step of a plan adds `step n/N` to the scope. Keep it.
@@ -5212,7 +5249,10 @@ Commits follow `type(scope): summary` (`feat`, `fix`, `docs`, `chore`, `test`, `
   failure, session end), with times from the clock (`date`), never guessed. Each
   step also gets a tier and a `Route` (model, effort, and whether it runs in the main
   session or a named agent in `.claude/agents/`). Full format, the tier table and the
-  session rules: the Conventions in `.claude/plans/ROADMAP.md`.
+  session rules: `.claude/plans/ROADMAP-conventions.md`. A client-only change of at most 3
+  source files and about 100 lines, with no schema, service worker, save or cache format,
+  score or anti-cheat path, that one `git revert` undoes, is built without a plan file on a
+  `quick/<slug>` branch (rules in `ROADMAP-conventions.md`).
 - An audit of the repo, a zone or a feature → the `audit-repo` skill
   (`.claude/skills/audit-repo/SKILL.md`, local and untracked; example prompts in its
   `examples.md`). It is read-only: reports go to `.claude/audits/<date>/`, fixes only on Michael's word.
