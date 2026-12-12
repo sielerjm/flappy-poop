@@ -863,6 +863,9 @@ Tournaments: with 🌐 off (wide screens), 2 to 8 players race two at a time on 
 | onlineUpdateBoth | Your games don't match. Both of you reload the page, then join again. (plan 39, 1.6c: the same app version with different race rules, so both reload) | 你们的游戏版本不一致。请双方都刷新页面，然后重新加入。 |
 | onlineRetry | Try again (plan 39, 1.6c: the button under a refused online sign-in) | 重试 |
 | versusUnreadyHint | Tap again to un-ready | 再点一次可取消准备 |
+| versusResume | Resume (a button in a split-screen race's shared pause, beside Quit; the same as a tap anywhere) | 继续 |
+| versusQuit | Quit (a button in a split-screen race's shared pause: ends the race with no result and goes back to the tournament panel, the same match still to play; two taps) | 结束 |
+| versusQuitSure | Quit? Tap again (the first tap on Quit arms it for a few seconds; worded as the level break's breakQuitSure) | 结束？再点一次 |
 
 ### aboutCredits (English)
 

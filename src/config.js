@@ -64,7 +64,7 @@ export const TUNING = {
   readyPromptMaxAlpha: 1, // 0–1 halo pulse ceiling
   dailyPulseScale: 1.14, // the 🌞's breathing size (×) while today's Daily Dump is unplayed, in step with its halo
   streakMarkPx: { dx: 30, dy: 30, eduDy: 24, fontPx: 24, color: '#ffb347' }, // the streak subscripts on the 🌞 and 📚 (plan 34): offset from the glyph's centre (the 📚's mirrors its gold due count at −24), size and colour
-  saveClearConfirmMs: 4000, // ms a first tap on a two-tap button stays armed (the tournament's Abandon, the level break's Quit); the save panel's Clear had it until plan 44's Sign out confirm
+  saveClearConfirmMs: 4000, // ms a first tap on a two-tap button stays armed (the tournament's Abandon, the level break's Quit, a local race's Quit in its pause); the save panel's Clear had it until plan 44's Sign out confirm
   launchSlideMs: 700, // ms the poop slides from its ready spot to poopX() on the start tap
   againSlideMs: 350, // ms the same slide takes on Over's Play again (plan 35, 4.1: Michael's pick from preview E, 24 Nov); a start from home keeps launchSlideMs
   readyTitlePx: 72, // px font size of the FLAPPY POOP title on the ready screen
@@ -347,6 +347,11 @@ export const TUNING = {
     // A crash in a match does not end the run: the half halts for the tumble, the poop is eased back
     // to mid-screen, blinks (invulnerable, the world still halted), then plays on with a clear screen.
     crashCoinKeep: 0.9, // 0–1 share of a player's coins a crash leaves them, rounded down (15 → 13, 5 → 4, 1 → 0)
+    // The shared pause's Resume and Quit (plan 70): Quit ignores taps for quitLockMs after the pause opens (a
+    // flapping finger cannot arm it), then a first tap arms it for saveClearConfirmMs; a second tap inside
+    // quitHoldMs of the first is ignored (a double tap never quits), after it the race ends with no result.
+    quitLockMs: 700,
+    quitHoldMs: 700,
     levelSyncDelayMs: 600, // ms after the second player reaches a level's finish line before a tap can start the shared 3-2-1-GO ("Tap to continue" shows then), so the arriving player's last flap does not count
     respawn: {
       crashMs: 700, // ms of tumble after the hit (the world stands still from the hit on)

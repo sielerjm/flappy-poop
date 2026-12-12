@@ -900,6 +900,20 @@ export function bracketButtonLayout(width, height, t, x0 = 0) {
 }
 
 /**
+ * A split-screen race's shared pause (plan 70, D2): PAUSED at `titleY` across the split line, then
+ * [Resume] [Quit] side by side under it, 216 px each (the level break's pills) and 12 apart, so the
+ * pair straddles the divider at `cx`; the hint ("tap anywhere to resume") below the row.
+ */
+export function versusPauseLayout(cx, titleY, t) {
+  const pill = { width: 216, height: t.trayHitMin };
+  const gap = 12;
+  const rowY = titleY + 96;
+  const resume = { id: 'resume', x: cx - (pill.width + gap) / 2, y: rowY, ...pill };
+  const quit = { id: 'quit', x: cx + (pill.width + gap) / 2, y: rowY, ...pill };
+  return { resume, quit, hintY: rowY + pill.height / 2 + 44 };
+}
+
+/**
  * An education run's level break (plan 26, its A2 to Michael's checklist, then plan 28 1.1 to his
  * 15 Nov note): the banner higher (titleY, hintY); the level choice [◀] LV n [▶] on ⏸'s row
  * (trayLayout's pause.y), centred on the column (`levelDown`, `levelLabel`, `levelUp`; `levelStrip`

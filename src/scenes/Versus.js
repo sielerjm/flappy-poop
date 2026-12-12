@@ -1,6 +1,6 @@
 import '../phaserReady.js'; // first: Phaser exists before this module runs (plan 35, 1.2)
 import { GAME_HEIGHT, FIELD, TUNING as T } from '../config.js';
-import { dailyDay, fieldWidth, overButtonsLayout, overHit, canRestart } from '../logic.js';
+import { dailyDay, fieldWidth, overButtonsLayout, overHit, canRestart, versusPauseLayout } from '../logic.js';
 import { versusLayout, joinButtonsLayout, createMatch, resetMatch, claimDevice, allClaimed, deviceLabel } from '../versus.js';
 import { t, levelLabel, pauseBannerText, versusName } from '../i18n.js';
 import { raceOutcome } from '../tournament.js';
@@ -73,11 +73,19 @@ export class Versus extends Phaser.Scene {
     const row = joinButtonsLayout(layout, GAME_HEIGHT, T);
     this.homeBox = row.home;
     this.homeButton = createButton(this, this.homeBox, t(this.locale, 'tournamentBracket'), { ...STYLE, fontSize: '40px' }, { depth: 52, fillAlpha: 1 });
-    // The countdown, centred on the canvas, and the shared PAUSED banner across both halves.
+    // The countdown, centred on the canvas, and the shared PAUSED banner across both halves:
+    // PAUSED, then [Resume] [Quit] on the split line (versusPauseLayout; plan 70), then the hint.
     this.countText = this.add.text(cx, GAME_HEIGHT * 0.45, '', { ...STYLE, fontSize: '160px', strokeThickness: 16 }).setOrigin(0.5).setDepth(55).setVisible(false);
     const [pauseTitle, pauseHint] = pauseBannerText(this.locale).split('\n');
-    this.pauseText = this.add.text(cx, GAME_HEIGHT * 0.4, pauseTitle, { ...STYLE, fontSize: '52px' }).setOrigin(0.5).setDepth(60).setVisible(false);
-    this.pauseHint = this.add.text(cx, GAME_HEIGHT * 0.4 + 72, pauseHint, { ...STYLE, fontSize: '36px', wordWrap: { width: 640, useAdvancedWrap: true } }).setOrigin(0.5).setDepth(60).setVisible(false);
+    const pauseY = GAME_HEIGHT * 0.4;
+    this.pauseBoxes = versusPauseLayout(cx, pauseY, T);
+    this.pauseText = this.add.text(cx, pauseY, pauseTitle, { ...STYLE, fontSize: '52px' }).setOrigin(0.5).setDepth(60).setVisible(false);
+    this.pauseHint = this.add.text(cx, this.pauseBoxes.hintY, pauseHint, { ...STYLE, fontSize: '36px', wordWrap: { width: 640, useAdvancedWrap: true } }).setOrigin(0.5).setDepth(60).setVisible(false);
+    // Opaque over the divider, as the join screen's Bracket.
+    this.resumeButton = createButton(this, this.pauseBoxes.resume, t(this.locale, 'versusResume'), { ...STYLE, fontSize: '40px' }, { depth: 60, fillAlpha: 1 }).setVisible(false);
+    this.quitButton = createButton(this, this.pauseBoxes.quit, t(this.locale, 'versusQuit'), { ...STYLE, fontSize: '40px' }, { depth: 60, fillAlpha: 1 }).setVisible(false);
+    this.pauseOpenedAt = 0; // this scene's clock when the shared pause last opened: Quit is locked for versus.quitLockMs after it
+    this.quitArmedAt = null; // this scene's clock at Quit's first tap, or null
     this.buttons = null; // the result panel's Continue | Bracket boxes (overButtonsLayout), once it shows
     this.openedAt = 0;
 
@@ -384,8 +392,45 @@ export class Versus extends Phaser.Scene {
     const shown = this.pausedHalves.size > 0;
     if (shown) this.blizzard?.pause(); // the shared pause holds December's storm sound (plan 17, T16)
     else this.blizzard?.resume();
+    if (shown && !this.pauseText.visible) {
+      // The pause opens: Quit starts locked and disarmed, and lights up once the lock is over.
+      this.pauseOpenedAt = this.time.now;
+      this.quitArmedAt = null;
+      this.refreshPauseButtonsAt(this.pauseOpenedAt + T.versus.quitLockMs);
+    }
     this.pauseText.setVisible(shown);
     this.pauseHint.setVisible(shown);
+    this.refreshPauseButtons();
+  }
+
+  /**
+   * Redraw the pause buttons once this scene's clock reaches `at` (a lock, hold or arming ends). A
+   * timer can fire up to ~100 ms before time.now gets there (timers run on the smoothed delta, see
+   * onLevelReached), so it tries again until the clock has passed.
+   */
+  refreshPauseButtonsAt(at) {
+    const opened = this.pauseOpenedAt;
+    const tick = () => {
+      if (!this.sys.isActive() || this.pauseOpenedAt !== opened) return;
+      if (this.time.now < at) this.time.delayedCall(Math.max(16, at - this.time.now), tick);
+      else this.refreshPauseButtons();
+    };
+    this.time.delayedCall(Math.max(16, at - this.time.now), tick);
+  }
+
+  /**
+   * The shared pause's [Resume] [Quit] (plan 70): shown with PAUSED; Quit reads "Quit? Tap again"
+   * while armed, and is dimmed while it ignores taps (the lock after the pause opens, the hold
+   * after the first tap).
+   */
+  refreshPauseButtons() {
+    const shown = this.pausedHalves.size > 0;
+    const now = this.time.now;
+    const armed = this.quitArmedAt != null && now - this.quitArmedAt < T.saveClearConfirmMs;
+    const dim = now - this.pauseOpenedAt < T.versus.quitLockMs || (armed && now - this.quitArmedAt < T.versus.quitHoldMs);
+    this.resumeButton?.setVisible(shown);
+    this.quitButton?.setVisible(shown);
+    this.quitButton?.setText(t(this.locale, armed ? 'versusQuitSure' : 'versusQuit')).setAlpha(dim ? 0.4 : 1);
   }
 
   /**
@@ -442,6 +487,7 @@ export class Versus extends Phaser.Scene {
     this.pausedHalves.clear();
     this.pauseText.setVisible(false);
     this.pauseHint.setVisible(false);
+    this.refreshPauseButtons();
     for (const half of this.halves()) half?.showEscapedBanner?.(); // no "Waiting for P1…" once both are out (plan 35, 4.3)
     this.time.delayedCall(T.deathToOverMs, () => this.showResult());
   }
