@@ -8,6 +8,18 @@ import { LOCALES } from './i18n.js';
 
 export const CHANGELOG = [
   {
+    version: '0.40.1',
+    date: '13 Dec 2026',
+    notes: {
+      en: [
+        '⏸ In a two-player race, the pause now has Resume and Quit. Tap Quit twice to end the race: nothing is recorded, and the tournament panel opens on the same race, ready to play it again.',
+      ],
+      'zh-Hans': [
+        '⏸ 双人比赛暂停时，现在有“继续”和“结束”两个按钮。点两次“结束”即可结束这场比赛：不记录任何结果，锦标赛面板会打开同一场比赛，可以重新开始。',
+      ],
+    },
+  },
+  {
     version: '0.40.0',
     date: '3 Dec 2026',
     notes: {
