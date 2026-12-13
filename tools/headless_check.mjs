@@ -122,7 +122,7 @@ export const SECTIONS = [
   { name: 'testmode', about: 'test mode: trigger word, start level, Invincible, power-ups, nothing recorded, Exit' },
   { name: 'wide', about: 'the wide field: re-fit, column chrome, pre-fill and sweep-in, resize and rotation' },
   { name: 'versus-join', needs: [], about: 'two players: the 👥 toggle, the lobby, a race\'s join screen, claims, countdown, routed input, leaving' },
-  { name: 'versus-match', needs: [], about: 'two players: shared pause, level sync and ready check, catch-up, respawn, result, the result panel\'s gate, the smoke\'s rematch' },
+  { name: 'versus-match', needs: [], about: 'two players: shared pause (Resume, Quit), level sync and ready check, catch-up, respawn, result, the result panel\'s gate, the smoke\'s rematch' },
   { name: 'versus-ghost', needs: [], about: "two players: the ghost at the distance gap and the rival marker on the level bar" },
   { name: 'tournament', needs: [], about: '🏅 tournament (every two-player session): the lobby (guest, pasted code, host, help), the pad in the panel, seeding (↑ ↓, 🎲, drag), the 🏅 pill in a level break, Bracket / Continue after a race, the podium, abandon to the lobby, two players; each race post backed by its half\'s run (2.8)' },
   { name: 'daily', needs: [], about: "🌞 Daily Dump: the day's level and shared course, endless (no finish line), no coins or skips, the attempt claimed at the start and final at the crash, nothing on the 🏆 lists, an abandoned run finalised; a run that crosses no pipe gives the attempt back (at its crash, or cut off, at the next sync), and its panel's Play again starts the day's run again" },
@@ -2917,7 +2917,7 @@ export async function run(url = DEFAULT_URL, { only = null, date = null } = {}) 
     });
 
     await section('versus-match', async () => {
-      // Versus, the match itself: the shared pause (and a level break that it must not end), the
+      // Versus, the match itself: the shared pause (its Resume and Quit, plan 70: a quit replays the race; and a level break that it must not end), the
       // catch-up box for a trailing player, a crash as a respawn (the death penalty, the tumble, the
       // cleared field, the glide and the blinks under a shared pause, the restart), the end of the
       // match, the result panel (gated until it shows), nothing recorded, the smoke's rematch on a fresh
@@ -2978,6 +2978,63 @@ export async function run(url = DEFAULT_URL, { only = null, date = null } = {}) 
         const lifts = await evaluate(`(() => { ${VS}.setPaused(true); ${VS}.setPaused(false); const vs = [${P1}.poop.body.velocity.y, ${P2}.poop.body.velocity.y]; ${P1}.poop.setVelocity(0, 0); ${P2}.poop.setVelocity(0, 0); return JSON.stringify(vs); })()`).then(JSON.parse);
         ok(lifts.every((vy) => vy === TT.flapVelocity * TT.resumeFlapScale), `the shared resume lifts both poops at half a flap (${lifts.join(' / ')} px/s)`);
         await pin();
+        // Plan 70: Resume and Quit in the shared pause, by real mouse taps through the canvas (the half
+        // under a button hears the same tap). Quit ignores taps for quitLockMs after the pause opens; a
+        // first tap arms it ("Quit? Tap again"); a second inside quitHoldMs is held; a tap elsewhere, the
+        // pause key or a flap key only disarms it; Resume resumes with the half-flap bounce, never a flap.
+        // A confirmed Quit records nothing: the panel opens on the same match, and Play races it again.
+        {
+          const Q = await evaluate(`import('./src/config.js').then((c) => JSON.stringify({ lock: c.TUNING.versus.quitLockMs, hold: c.TUNING.versus.quitHoldMs }))`).then(JSON.parse);
+          const rb = await evaluate(`JSON.stringify(${VS}.pauseBoxes.resume)`).then(JSON.parse);
+          const qb = await evaluate(`JSON.stringify(${VS}.pauseBoxes.quit)`).then(JSON.parse);
+          const qs = () => evaluate(`JSON.stringify({ a: ${P1}.state, b: ${P2}.state, paused: ${VS}.isPaused(), armed: ${VS}.quitArmedAt != null, label: ${VS}.quitButton.getText(), alpha: ${VS}.children.list.find((c) => c.type === 'Text' && c.text === ${VS}.quitButton.getText())?.alpha, shown: [${VS}.resumeButton.visible, ${VS}.quitButton.visible], status: ${VS}.match.status })`).then(JSON.parse);
+          const tapQuit = () => tapAt(qb.x, qb.y);
+          await evaluate(`${VS}.togglePause(), true`);
+          const opened = await qs();
+          await tapQuit(); // inside the lock
+          const locked = await qs();
+          ok(opened.paused && opened.shown.every(Boolean) && opened.label === 'Quit' && opened.alpha < 1 && locked.paused && !locked.armed && locked.a === 'paused' && locked.b === 'paused', `the shared pause shows Resume and Quit; Quit is dimmed (alpha ${opened.alpha}) and a tap on it inside ${Q.lock} ms neither arms it nor resumes`);
+          await sleep(Q.lock);
+          await tapQuit();
+          const armed = await qs();
+          await tapQuit(); // about 260 ms later: inside the hold
+          const held = await qs();
+          ok(armed.armed && armed.label === 'Quit? Tap again' && armed.paused && held.armed && held.paused && held.status === 'playing', `a tap on Quit arms it ("${armed.label}") without resuming; a second inside ${Q.hold} ms is held (status ${held.status})`);
+          await tapAt(qb.x + 300, 900); // elsewhere on P2's half
+          const disarmTap = await qs();
+          await sleep(Q.hold);
+          await tapQuit();
+          await evaluate(`${P1}.padDown(${want.pause}), true`); // Menu: the pause key
+          const disarmKey = await qs();
+          await tapQuit();
+          await evaluate(`${P1}.onVersusKey('ArrowUp'), true`); // P2's flap key
+          await sleep(100);
+          const disarmFlap = await qs();
+          ok(!disarmTap.armed && disarmTap.paused && disarmTap.label === 'Quit' && !disarmKey.armed && disarmKey.paused && !disarmFlap.armed && disarmFlap.paused, 'an armed Quit is only disarmed by a tap elsewhere, the pause key (Menu) or a flap key; the pause stays');
+          await evaluate(`${P1}.onVersusKey('Enter'), true`); // the next flap key resumes as before
+          await sleep(100);
+          const flapResume = await qs();
+          await pin();
+          await evaluate(`${VS}.togglePause(), true`);
+          await sleep(Q.lock);
+          await tapQuit();
+          await tapAt(rb.x, rb.y); // Resume, armed or not; P1's half is under it
+          const resumed2 = await qs();
+          const vy = await evaluate(`JSON.stringify([${P1}.poop.body.velocity.y, ${P2}.poop.body.velocity.y])`).then(JSON.parse);
+          ok(flapResume.a === 'playing' && flapResume.b === 'playing' && !flapResume.paused && resumed2.a === 'playing' && resumed2.b === 'playing' && !resumed2.paused && !resumed2.armed && resumed2.shown.every((v) => !v) && vy.every((v) => v === TT.flapVelocity * TT.resumeFlapScale), `a flap key still resumes; Resume resumes an armed pause, the buttons go, both poops get the half-flap bounce and no flap (${vy.join(' / ')} px/s)`);
+          await pin();
+          const tourBefore = await evaluate(`JSON.stringify(__flappy.registry.get('tournament'))`).then(JSON.parse);
+          await evaluate(`${VS}.togglePause(), true`);
+          await sleep(Q.lock);
+          await tapQuit();
+          await sleep(Q.hold);
+          await tapQuit();
+          const quitPanel = await until(`__flappy.scene.isActive('Versus') && ${VS}.match.status === 'lobby' && !${VS}.match.tournament && document.getElementById('tournament-panel')?.hidden === false && Boolean(document.getElementById('tour-play'))`);
+          const after = await evaluate(`import('./src/tournament.js').then((t) => { const s = __flappy.registry.get('tournament'); return JSON.stringify({ tour: s?.tour, matchId: s?.matchId, next: s && t.nextMatch(s.tour)?.id, halves: [${P1}.state, ${P2}.state], paused: ${VS}.isPaused(), banner: ${VS}.pauseText.visible, count: ${VS}.countText.visible }); })`).then(JSON.parse);
+          ok(quitPanel && JSON.stringify(after.tour) === JSON.stringify(tourBefore.tour) && after.matchId === null && after.next === tourBefore.matchId && !after.paused && !after.banner && !after.count, `two taps on Quit end the race with nothing recorded: the panel opens on the same match (${after.next}), no pause, no countdown under it`);
+          await evaluate(`(document.getElementById('tour-play').click(), true)`);
+          ok((await until(`${VS}.match.status === 'join' && Boolean(${VS}.match.tournament)`, 60)) && (await race()), 'Play on the panel races the same match again: the join screen, then both halves play after the countdown');
+        }
         // A level break on P1 while P2 plays on: the shared pause pauses P2 alone and leaves the break;
         // the shared resume brings P2 back and leaves the break; P1's own tap does not end it (P1 waits
         // for P2, then the shared count starts level 2 for both).
