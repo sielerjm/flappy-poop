@@ -241,14 +241,16 @@ the other player; a respawning half's clock stops with it). Under PAUSED on the 
 (700) after the pause opens (drawn dimmed, so a flapping finger cannot arm it); the first tap arms it ("Quit? Tap
 again") for `saveClearConfirmMs` (4 s); a second tap within `versus.quitHoldMs` (700) of the first is held (a double
 tap never quits); after that it confirms. Every old resume path still resumes (a tap anywhere, the pause key, ⏸,
-the flap keys incl. P2's Enter, pad A ringless, pad B); while Quit is armed any of them only disarms it first. A tap
-on Quit is not a resume for the half under it (`Versus.pauseTapFrame` gate in `setPaused`); Resume lets that half
-resume as a tap anywhere does (bounce, no flap), with a next-tick fallback. A confirmed Quit calls `Versus.quitRace`
+the flap keys incl. P2's Enter, pad A ringless, pad B); while Quit is armed any of them only disarms it first (a tap
+a half takes for itself, its pill or open shop, too). Both buttons have an interactive zone, on while they show, so
+a tap on them stops at Versus (Phaser's top-only input, as an overlay's dimmer): the half under it never hears it,
+so no flap and no shop row bought under it. Resume lifts the pause itself, armed or not (the resume bounce, no flap);
+`Versus.pauseTapFrame` keeps a disarming tap from also resuming. A confirmed Quit calls `Versus.quitRace`
 (a tick later) → `quitTournamentRace(game)` in `src/ui/tournamentPanel.js`: no result, no score, `matchId` cleared,
 Versus restarts on a plain match whose lobby branch opens the tournament panel on the same match (the seeding view
 with Shuffle if it was race 1). A pad cannot reach Quit (no pad focus ring there; D5 rule, decision D0040):
-touch and mouse do, and the keys keep resuming. No Play.js change, no new host method (tests/matchHost.test.js
-unchanged; tests/versusQuit.test.js). Chrome decisions in a match read
+touch and mouse do, and the keys keep resuming. No Play.js change, no new host method (the host contract in
+tests/matchHost.test.js is unchanged; tests/versusQuit.test.js). Chrome decisions in a match read
 `chromeState()` (the match's state, not the half's), so a finished or respawning half still pauses and
 resumes the match. The match ends once **both** have cleared the rectum (the first one out waits under
 "Made it out!" / "Waiting for P2…", `showEscapedBanner`; once the match is over the second finisher's half drops the waiting line, and `Versus.onRunEnded` redraws both halves, so both read only "Made it out!"; plan 35, 4.3, tests/versusEnd.test.js); the result panel names the higher score

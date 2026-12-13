@@ -84,9 +84,16 @@ export class Versus extends Phaser.Scene {
     // Opaque over the divider, as the join screen's Bracket.
     this.resumeButton = createButton(this, this.pauseBoxes.resume, t(this.locale, 'versusResume'), { ...STYLE, fontSize: '40px' }, { depth: 60, fillAlpha: 1 }).setVisible(false);
     this.quitButton = createButton(this, this.pauseBoxes.quit, t(this.locale, 'versusQuit'), { ...STYLE, fontSize: '40px' }, { depth: 60, fillAlpha: 1 }).setVisible(false);
+    // An interactive zone over each, on while they show: a tap on a button stops at this scene (Phaser's
+    // top-only input, as an overlay's dimmer), so the half under it never hears it (no flap, no shop row).
+    this.pauseZones = [this.pauseBoxes.resume, this.pauseBoxes.quit].map((b) => {
+      const zone = this.add.zone(b.x, b.y, b.width, b.height).setDepth(60).setInteractive();
+      zone.input.enabled = false;
+      return zone;
+    });
     this.pauseOpenedAt = 0; // this scene's clock when the shared pause last opened: Quit is locked for versus.quitLockMs after it
     this.quitArmedAt = null; // this scene's clock at Quit's first tap, or null
-    this.pauseTapFrame = -1; // the frame a tap landed on Quit: the half under it does not resume on that tap
+    this.pauseTapFrame = -1; // the frame a pause tap was spent here (Quit, or a disarm): no half resumes on that tap
     this.buttons = null; // the result panel's Continue | Bracket boxes (overButtonsLayout), once it shows
     this.openedAt = 0;
 
@@ -442,6 +449,7 @@ export class Versus extends Phaser.Scene {
     const dim = now - this.pauseOpenedAt < T.versus.quitLockMs || (armed && now - this.quitArmedAt < T.versus.quitHoldMs);
     this.resumeButton?.setVisible(shown);
     this.quitButton?.setVisible(shown);
+    for (const zone of this.pauseZones ?? []) zone.input.enabled = shown;
     this.quitButton?.setText(t(this.locale, armed ? 'versusQuitSure' : 'versusQuit')).setAlpha(dim ? 0.4 : 1);
   }
 
@@ -578,11 +586,11 @@ export class Versus extends Phaser.Scene {
   }
 
   /**
-   * A tap in the shared pause (plan 70). Quit: quitTap decides (locked, armed, held, confirmed), and
-   * the half under it does not take the tap as a resume (pauseTapFrame). Resume: an armed Quit is
-   * dropped and the half under it resumes the pause as a tap anywhere does (same frame, with its
-   * resume bounce, never a flap); if that half's tap did something else (its own shop open in a level
-   * break closes first), the pause lifts right after. Anywhere else: the halves' own resume path.
+   * A tap in the shared pause (plan 70). The two buttons' zones keep their taps from the halves. Quit:
+   * quitTap decides (locked, armed, held, confirmed). Resume: lifts the pause, armed or not (both halves
+   * get the resume bounce). Anywhere else while Quit is armed: only disarms it, even when a half takes
+   * the tap for itself (its pill, its open shop); the halves' own resume path then ignores that tap.
+   * Anywhere else otherwise: the halves' own resume path, as before.
    */
   onPauseTap(pointer) {
     const inBox = (b) => Math.abs(pointer.x - b.x) <= b.width / 2 && Math.abs(pointer.y - b.y) <= b.height / 2;
@@ -602,10 +610,13 @@ export class Versus extends Phaser.Scene {
     }
     if (inBox(this.pauseBoxes.resume)) {
       this.quitArmedAt = null;
-      const opened = this.pauseOpenedAt;
-      this.time.delayedCall(0, () => {
-        if (this.sys.isActive() && this.pauseOpenedAt === opened && this.isPaused()) this.setPaused(false);
-      });
+      this.setPaused(false);
+      return;
+    }
+    if (quitTap(state, now, T, 'other') === 'disarmed') {
+      this.pauseTapFrame = this.game.loop.frame;
+      this.quitArmedAt = null;
+      this.refreshPauseButtons();
     }
   }
 

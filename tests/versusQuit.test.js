@@ -177,3 +177,22 @@ test('quitTournamentRace (D1): nothing recorded, matchId cleared, Versus restart
   assert.equal(restarts[0].tournament, false, 'a plain match: Versus opens the panel over it (its lobby branch), which shows the bracket');
   assert.equal(restarts[0].status, 'join');
 });
+
+test('end review: Resume lifts the pause itself (its zone keeps the tap from the half under it); a tap elsewhere while armed only disarms, even one a half takes for itself', () => {
+  const { vs, halves, tap, at } = race();
+  at(100);
+  vs.setPaused(true);
+  tap(vs.pauseBoxes.resume);
+  assert.deepEqual(halves.map((h) => h.state), ['playing', 'playing'], 'no half needs to hear the Resume tap');
+  at(2000);
+  vs.setPaused(true);
+  at(2000 + LOCK);
+  tap(vs.pauseBoxes.quit);
+  tap({ x: vs.pauseBoxes.quit.x + 400, y: 900 }); // elsewhere (a half's 🏅 pill or open shop may take it)
+  assert.equal(vs.quitArmedAt, null, 'disarmed by the tap itself');
+  vs.setPaused(false); // that half's resume, same frame
+  assert.deepEqual(halves.map((h) => h.state), ['paused', 'paused'], 'the disarming tap does not resume');
+  vs.game.loop.frame += 1;
+  vs.setPaused(false);
+  assert.deepEqual(halves.map((h) => h.state), ['playing', 'playing'], 'the next press resumes as before');
+});
