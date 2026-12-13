@@ -59,7 +59,7 @@ test('Versus.onRunEnded: when the second half reports, the match is over and bot
     pausedHalves: new Set(),
     pauseText: { setVisible: (v) => hidden.push(['text', v]) },
     pauseHint: { setVisible: (v) => hidden.push(['hint', v]) },
-    time: { delayedCall: (ms, fn) => delays.push([ms, fn]) },
+    time: { now: 0, delayedCall: (ms, fn) => delays.push([ms, fn]) }, // now: the pause buttons' clock (plan 70)
     halfScene: (i) => halves[i],
   });
   vs.onRunEnded(1);
