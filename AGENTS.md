@@ -142,7 +142,7 @@ per page and id (Sign in, Sign out and a Merge keeping this device ask again: `P
 code or device that never played them catches up (the home button, the code and, via `showBoardScores`,
 the Sign in's welcome line follow); a pulled row that is now the device's best of its kind is filed in
 `submitStore`, so it is not posted back. **Sign out** forgets the player on the device only (the confirm
-replaced Clear's two taps; `saveClearConfirmMs` now serves only the tournament's Abandon and the level break's Quit).
+replaced Clear's two taps; `saveClearConfirmMs` now serves three two-tap buttons: the tournament's Abandon, the level break's Quit and a local race's Quit in its pause).
 **Test mode** is a session-only sandbox: typing either of `TEST_MODE.words` (`pooptest` or `testpoop`, any
 case) as the username and pressing Save toggles it (a trigger word is never stored as a name, so it can
 never relabel the player's leaderboard row). Settings then grows a test section:
@@ -235,7 +235,20 @@ wraps). A tap while the
 shared pause is on only lifts it. Each half shops in its own break (the panel is Play's, in its strip;
 the other half plays on); a shopper is never ready, so the count cannot start under an open shop. The pause key / ⏸ / Menu toggle the
 **shared pause** (`Versus.setPaused`, remembering which halves it paused so a break is never ended by
-the other player; a respawning half's clock stops with it). Chrome decisions in a match read
+the other player; a respawning half's clock stops with it). Under PAUSED on the split line sit **[Resume] [Quit]**
+(plan 70, 0.40.1; `versusPauseLayout`, strings `versusResume` / `versusQuit` / `versusQuitSure`), the hint below.
+`quitTap(state, now, t, target)` in `src/logic.js` decides each press: Quit ignores taps for `TUNING.versus.quitLockMs`
+(700) after the pause opens (drawn dimmed, so a flapping finger cannot arm it); the first tap arms it ("Quit? Tap
+again") for `saveClearConfirmMs` (4 s); a second tap within `versus.quitHoldMs` (700) of the first is held (a double
+tap never quits); after that it confirms. Every old resume path still resumes (a tap anywhere, the pause key, ⏸,
+the flap keys incl. P2's Enter, pad A ringless, pad B); while Quit is armed any of them only disarms it first. A tap
+on Quit is not a resume for the half under it (`Versus.pauseTapFrame` gate in `setPaused`); Resume lets that half
+resume as a tap anywhere does (bounce, no flap), with a next-tick fallback. A confirmed Quit calls `Versus.quitRace`
+(a tick later) → `quitTournamentRace(game)` in `src/ui/tournamentPanel.js`: no result, no score, `matchId` cleared,
+Versus restarts on a plain match whose lobby branch opens the tournament panel on the same match (the seeding view
+with Shuffle if it was race 1). A pad cannot reach Quit (no pad focus ring there; D5 rule, decision D0040):
+touch and mouse do, and the keys keep resuming. No Play.js change, no new host method (tests/matchHost.test.js
+unchanged; tests/versusQuit.test.js). Chrome decisions in a match read
 `chromeState()` (the match's state, not the half's), so a finished or respawning half still pauses and
 resumes the match. The match ends once **both** have cleared the rectum (the first one out waits under
 "Made it out!" / "Waiting for P2…", `showEscapedBanner`; once the match is over the second finisher's half drops the waiting line, and `Versus.onRunEnded` redraws both halves, so both read only "Made it out!"; plan 35, 4.3, tests/versusEnd.test.js); the result panel names the higher score
@@ -294,6 +307,8 @@ game, not `ctx`) and anything else, or the Final, opens the bracket or the **pod
 🥉 from 3 players; New tournament with the same players, Home). Before 0.13.0 only Continue recorded:
 Bracket on the result panel left the race open and Play raced it again. **Abandon** (two taps) clears the
 registry and restarts Versus on a plain match, i.e. the lobby, with the same players; nothing is saved.
+**Quit** in a race's shared pause (above) ends only that race: `quitTournamentRace(game)` records nothing and
+reopens the panel on the same match, so Abandon alone ends the tournament.
 **Controller**: while the panel is open `padIntent` (`tournamentPanelOpen`) sends nav, A and B to it
 (`{ do: 'panel', action }` → `tournamentPadAction`; Y still mutes, the run buttons wait), ahead of a
 match's own A / RT routing: the d-pad moves a gold ring (`button.pad`) over the visible, enabled buttons
@@ -2914,7 +2929,8 @@ src/
                             setPaused(on) pauses every
                             playing or respawning half and remembers them
                             (pausedHalves), resumes only those; togglePause for the
-                            pause key; anyLive() for chromeState. onRunEnded waits
+                            pause key; the pause's [Resume] [Quit] buttons and
+                            quitRace (plan 70, above); anyLive() for chromeState. onRunEnded waits
                             for both slots to end (the first finisher waits under its
                             own banner), then shows the result panel after
                             deathToOverMs: raceOutcome headline (and how, past the
@@ -3764,6 +3780,8 @@ tests/                      node --test (schema.test.js, schemaOnline.test.js, s
                             Play.pullPlayDays, a late merge asking again
   store.test.js             best-score store incl. throwing/missing storage
   playAgain.test.js         plan 35, 4.1: TUNING.againSlideMs is 350 and launchSlideMs 700; only Play.launch({ solo }) (Over's Play again) slides over againSlideMs
+  versusQuit.test.js        plan 70: versusPauseLayout, quitTap (lock, arm, hold, confirm, expiry), the pause's resume paths vs an armed Quit,
+                            pauseTapFrame, quitRace → quitTournamentRace (no result, matchId cleared, lobby panel on the same match)
   versusEnd.test.js         plan 35, 4.3: the second finisher's half never reads "Waiting for P1…" once the match is over; both halves redrawn
   settings.test.js          settings store (incl. skipSplash, plan 35 4.2; incl. hand; a set() storage refused kept
                             for the page load and shared by the stores over it,
