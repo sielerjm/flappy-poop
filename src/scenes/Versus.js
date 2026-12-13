@@ -1,10 +1,10 @@
 import '../phaserReady.js'; // first: Phaser exists before this module runs (plan 35, 1.2)
 import { GAME_HEIGHT, FIELD, TUNING as T } from '../config.js';
-import { dailyDay, fieldWidth, overButtonsLayout, overHit, canRestart, versusPauseLayout } from '../logic.js';
+import { dailyDay, fieldWidth, overButtonsLayout, overHit, canRestart, versusPauseLayout, quitTap } from '../logic.js';
 import { versusLayout, joinButtonsLayout, createMatch, resetMatch, claimDevice, allClaimed, deviceLabel } from '../versus.js';
 import { t, levelLabel, pauseBannerText, versusName } from '../i18n.js';
 import { raceOutcome } from '../tournament.js';
-import { openTournamentPanel, isTournamentPanelOpen, ROUND_KEYS } from '../ui/tournamentPanel.js';
+import { openTournamentPanel, isTournamentPanelOpen, quitTournamentRace, ROUND_KEYS } from '../ui/tournamentPanel.js';
 import { createButton } from '../ui/button.js';
 import { createFocus } from '../ui/focus.js';
 import { unlock, sfx, stepLoop } from '../sound.js';
@@ -86,6 +86,7 @@ export class Versus extends Phaser.Scene {
     this.quitButton = createButton(this, this.pauseBoxes.quit, t(this.locale, 'versusQuit'), { ...STYLE, fontSize: '40px' }, { depth: 60, fillAlpha: 1 }).setVisible(false);
     this.pauseOpenedAt = 0; // this scene's clock when the shared pause last opened: Quit is locked for versus.quitLockMs after it
     this.quitArmedAt = null; // this scene's clock at Quit's first tap, or null
+    this.pauseTapFrame = -1; // the frame a tap landed on Quit: the half under it does not resume on that tap
     this.buttons = null; // the result panel's Continue | Bracket boxes (overButtonsLayout), once it shows
     this.openedAt = 0;
 
@@ -375,6 +376,17 @@ export class Versus extends Phaser.Scene {
    */
   setPaused(on) {
     if (this.match.status !== 'playing') return;
+    if (!on && this.isPaused()) {
+      // Plan 70 (D3): a tap on Quit reaches the half under it too (this scene's pointerdown runs first),
+      // and that half's resume lands here in the same frame: ignore it. Any other press while Quit is
+      // armed only disarms it; the next one resumes as before.
+      if (this.pauseTapFrame === this.game.loop.frame) return;
+      if (quitTap({ openedAt: this.pauseOpenedAt, armedAt: this.quitArmedAt }, this.time.now, T, 'other') === 'disarmed') {
+        this.quitArmedAt = null;
+        this.refreshPauseButtons();
+        return;
+      }
+    }
     if (on) {
       this.halves().forEach((half, i) => {
         if (half?.state === 'playing' || half?.state === 'respawn') {
@@ -538,10 +550,17 @@ export class Versus extends Phaser.Scene {
     this.focus?.show(); // only under a controller
   }
 
-  /** A tap on this scene: Bracket on the join screen; Continue / Bracket on the result panel (after the lockout). */
+  /**
+   * A tap on this scene: Bracket on the join screen; Resume / Quit in the shared pause; Continue /
+   * Bracket on the result panel (after the lockout).
+   */
   onPointer(pointer) {
     unlock();
     const s = this.match.status;
+    if (s === 'playing' && this.isPaused()) {
+      this.onPauseTap(pointer);
+      return;
+    }
     if (s === 'join') {
       const b = this.homeBox;
       if (Math.abs(pointer.x - b.x) <= b.width / 2 && Math.abs(pointer.y - b.y) <= b.height / 2) {
@@ -556,6 +575,50 @@ export class Versus extends Phaser.Scene {
       if (hit === 'share') this.primary();
       else if (hit === 'home') this.home();
     }
+  }
+
+  /**
+   * A tap in the shared pause (plan 70). Quit: quitTap decides (locked, armed, held, confirmed), and
+   * the half under it does not take the tap as a resume (pauseTapFrame). Resume: an armed Quit is
+   * dropped and the half under it resumes the pause as a tap anywhere does (same frame, with its
+   * resume bounce, never a flap); if that half's tap did something else (its own shop open in a level
+   * break closes first), the pause lifts right after. Anywhere else: the halves' own resume path.
+   */
+  onPauseTap(pointer) {
+    const inBox = (b) => Math.abs(pointer.x - b.x) <= b.width / 2 && Math.abs(pointer.y - b.y) <= b.height / 2;
+    const now = this.time.now;
+    const state = { openedAt: this.pauseOpenedAt, armedAt: this.quitArmedAt };
+    if (inBox(this.pauseBoxes.quit)) {
+      this.pauseTapFrame = this.game.loop.frame;
+      const r = quitTap(state, now, T, 'quit');
+      if (r === 'armed') {
+        this.quitArmedAt = now;
+        this.refreshPauseButtons();
+        this.refreshPauseButtonsAt(now + T.versus.quitHoldMs); // lit again once a second tap counts
+        this.refreshPauseButtonsAt(now + T.saveClearConfirmMs); // back to "Quit" when the arming runs out
+        sfx.pickup();
+      } else if (r === 'confirmed') this.quitRace();
+      return;
+    }
+    if (inBox(this.pauseBoxes.resume)) {
+      this.quitArmedAt = null;
+      const opened = this.pauseOpenedAt;
+      this.time.delayedCall(0, () => {
+        if (this.sys.isActive() && this.pauseOpenedAt === opened && this.isPaused()) this.setPaused(false);
+      });
+    }
+  }
+
+  /**
+   * Quit, confirmed (plan 70, D1): the race ends with no result and the tournament panel opens on the
+   * same match (quitTournamentRace: the lobby restart, as Abandon's). A tick later, once the tap has
+   * passed through both halves.
+   */
+  quitRace() {
+    const match = this.match;
+    this.time.delayedCall(0, () => {
+      if (this.sys.isActive() && this.match === match && match.status === 'playing') quitTournamentRace(this.game);
+    });
   }
 
   /** The pad's A with no ring (Play.onPadAction → padIntent 'versusSelect'): a claim on the join screen, Continue on the panel. */

@@ -240,7 +240,7 @@ test('December\'s blizzard in split screen (plan 17, T16; Michael\'s 1c.S1 (6)):
   const V = T.advent.sound.blizzardVolume;
   const snd = loopSounds();
   const halves = [{ state: 'playing', levelBreak: false, pausePlay() { this.state = 'paused'; }, resumePlay() { this.state = 'playing'; } }, { state: 'playing', levelBreak: false, pausePlay() { this.state = 'paused'; }, resumePlay() { this.state = 'playing'; } }];
-  const vs = Object.assign(Object.create(Versus.prototype), snd, { match: { status: 'playing' }, pausedHalves: new Set(), pauseText: absorb(), pauseHint: absorb(), time: { now: 0, delayedCall: () => {} }, sys: { isActive: () => true }, scene: { get: (k) => (k === 'Play' ? halves[0] : halves[1]) } }); // plan 70: the pause buttons read the scene clock
+  const vs = Object.assign(Object.create(Versus.prototype), snd, { match: { status: 'playing' }, pausedHalves: new Set(), pauseText: absorb(), pauseHint: absorb(), time: { now: 0, delayedCall: () => {} }, sys: { isActive: () => true }, game: { loop: { frame: 0 } }, scene: { get: (k) => (k === 'Play' ? halves[0] : halves[1]) } }); // plan 70: the pause buttons read the scene clock and the frame
   assert.equal(vs.mixBlizzard(0, 0.5), true, 'the host takes it: the half adds no loop of its own');
   assert.equal(snd.made.length, 1);
   assert.ok(Math.abs(snd.made[0].volume - V * 0.5) < 1e-9 && snd.made[0].cfg.loop && snd.made[0].playing);

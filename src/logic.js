@@ -914,6 +914,25 @@ export function versusPauseLayout(cx, titleY, t) {
 }
 
 /**
+ * A press in a split-screen race's shared pause (plan 70, D3 and D4). `state` is { openedAt, armedAt }
+ * on the Versus clock (armedAt null when Quit is not armed); `target` is 'quit' (a tap on Quit),
+ * 'resume' (a tap on Resume) or 'other' (any other way the pause lifts: a tap elsewhere, the pause
+ * key, ⏸, a flap key, pad A or B).
+ * - 'quit': 'locked' inside versus.quitLockMs of the pause opening (a flapping finger cannot arm it);
+ *   then 'armed'; once armed (for saveClearConfirmMs) 'held' inside versus.quitHoldMs of the first
+ *   tap (a double tap never quits), else 'confirmed'.
+ * - 'resume': always 'resume'.
+ * - 'other': 'disarmed' while Quit is armed (the press only takes the prompt down), else 'resume'.
+ */
+export function quitTap(state, now, t, target) {
+  const armed = state.armedAt != null && now - state.armedAt < t.saveClearConfirmMs;
+  if (target === 'resume') return 'resume';
+  if (target !== 'quit') return armed ? 'disarmed' : 'resume';
+  if (armed) return now - state.armedAt < t.versus.quitHoldMs ? 'held' : 'confirmed';
+  return now - state.openedAt < t.versus.quitLockMs ? 'locked' : 'armed';
+}
+
+/**
  * An education run's level break (plan 26, its A2 to Michael's checklist, then plan 28 1.1 to his
  * 15 Nov note): the banner higher (titleY, hintY); the level choice [◀] LV n [▶] on ⏸'s row
  * (trayLayout's pause.y), centred on the column (`levelDown`, `levelLabel`, `levelUp`; `levelStrip`

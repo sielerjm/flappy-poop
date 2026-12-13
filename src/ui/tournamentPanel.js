@@ -565,6 +565,19 @@ function onAbandon() {
 }
 
 /**
+ * Quit in a local race's shared pause (plan 70, D1; Versus.quitRace after its two taps): the race
+ * ends with no winner, no result and no score. The tournament stays with its matchId cleared, so the
+ * same match is still the next one, and Versus restarts on a plain match: its lobby branch opens this
+ * panel over it a tick later, on the bracket (the seeding view with Shuffle if it was the first race).
+ * Play there replays the match; the panel's own Abandon ends the tournament.
+ */
+export function quitTournamentRace(game) {
+  const state = tournamentState(game);
+  if (state) setState({ ...state, matchId: null }, game);
+  versus(game)?.restartWith(createMatch(Date.now() & 0xffffffff, { day: dailyDay(game.registry) }));
+}
+
+/**
  * A race's result from Versus (Continue or Bracket on its result panel): record it once (a second
  * press finds matchId cleared and records nothing), then `then` 'next' starts the next race at
  * once, anything else (or no race left) opens the panel on the bracket or the podium.
