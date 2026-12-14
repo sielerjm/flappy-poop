@@ -280,8 +280,9 @@
 --   undo plan 71 (a name must be one a board can show, name_ok; a board leaves out a row whose shown
 --     name is not): restore submit_score, name_available, submit_tournament, tournament_board,
 --     submit_daily_score, daily_board, advent_board, board_tags, share_education, rename_education,
---     player_stats, submit_trial_score, trial_rows and link_online_player from git (0.40.1, f5ce751)
---     and run this file; then drop function public.name_ok(text).
+--     player_stats, submit_trial_score, trial_rows, link_online_player and fold_player (a trial post
+--     that raises nothing renames; a fold keeps one trial name) from git (0.40.1, f5ce751) and run
+--     this file; then drop function public.name_ok(text).
 --   undo the boards' races (plan 39, 2.4b), before online races' undo: restore finish_match, submit_score,
 --     submit_tournament, run_row_problem, post_must_hold, post_run, hold_run and release_run from git
 --     (2.4a) and run this file; then drop function public.online_count_race(bigint),
@@ -1446,6 +1447,7 @@ declare
   v_keep_first timestamptz;
   v_merge_first timestamptz;
   v_lost text; -- the side whose devices lose trust in this fold, if one does
+  v_tname text; -- the kept player's trial name after the fold (plan 71)
 begin
   if v_keep = v_merge then
     return;
@@ -1494,6 +1496,11 @@ begin
     set score = excluded.score, level = excluded.level, pipes = excluded.pipes, submitted_at = excluded.submitted_at
     where public.advent_season(excluded.day) and excluded.score > public.daily_scores.score;
   delete from public.daily_scores where player_id = v_merge;
+  -- 💪 rows end under one name (plan 71): the kept player's latest trial name, else the merged one's (as release_run).
+  select x.name into v_tname from public.trial_scores x where x.player_id = v_keep order by x.updated_at desc limit 1;
+  if v_tname is null then
+    select x.name into v_tname from public.trial_scores x where x.player_id = v_merge order by x.updated_at desc limit 1;
+  end if;
   insert into public.trial_scores (player_id, trial, rev, name, pipes, posted_at, updated_at) -- plan 33
   select v_keep, x.trial, x.rev, x.name, x.pipes, x.posted_at, x.updated_at
   from public.trial_scores x where x.player_id = v_merge
@@ -1501,6 +1508,7 @@ begin
     set name = excluded.name, pipes = excluded.pipes, posted_at = excluded.posted_at, updated_at = excluded.updated_at
     where excluded.pipes > public.trial_scores.pipes;
   delete from public.trial_scores where player_id = v_merge;
+  update public.trial_scores set name = v_tname where player_id = v_keep and name <> v_tname;
   -- Advent pieces (plan 17): every piece of both, at the earlier day each was found, with that row's Quality score
   -- (plan 54, Stage 3); found on the same day, the kept player's score, else the merged one's (the day and time stay).
   insert into public.advent_pieces (player_id, season, piece, day, submitted_at, quality, quality_run, quality_pipes)
@@ -4284,12 +4292,13 @@ revoke execute on function public.release_run(text, text) from public, anon, aut
 -- rev's own row). Raises (HTTP 400) on bad input ('bad ...': the game drops the post), on a name another player
 -- holds ('name taken'), and on a raise within 5 s of the player's last trial raise or held post, on any trial ('too
 -- soon': not a "bad" message, so the game keeps the post and sends it again). Answers 'not_open' before
--- trials_from() (nothing written; the game keeps the post), 'kept' for a post that raises nothing (nothing written)
--- or that is held, else 'ok'; the game drops its queued post on 'ok' and 'kept'. Held (plan 30, as board_post and
+-- trials_from() (nothing written; the game keeps the post), 'kept' for a post that raises nothing (no score written;
+-- the player's rows under another name take this one, plan 71) or that is held, else 'ok'; the game drops its queued post on 'ok' and 'kept'. Held (plan 30, as board_post and
 -- the December Daily do): the post's only matching runs (trial, rev, pipes) are held, or it has none and require_run
 -- is on, so the run row comes first (submit_runs) and the game keeps the post back until its run has gone; a held
 -- post is kept in held_scores and changes no row. A raise renames the player's other trial rows, so a rename frees
--- the old name (name_blocked counts trial names).
+-- the old name (name_blocked counts trial names). A post that raises nothing but renames is paced as a raise is, the
+-- 5 s running from the player's last trial post, rename or held post.
 create or replace function public.submit_trial_score(p_player_id text, p_name text, p_trial text, p_rev int, p_pipes int)
 returns text
 language plpgsql
@@ -4333,6 +4342,19 @@ begin
   perform pg_advisory_xact_lock(hashtext('trial:' || v_id));
   select * into v_cur from public.trial_scores x where x.player_id = v_id and x.trial = p_trial and x.rev = p_rev;
   if v_cur.player_id is not null and p_pipes <= v_cur.pipes then
+    -- Raises nothing: no score is written, but the player's rows under another name take this one (plan 71), so a
+    -- rename reaches the boards without a new best. Paced as a post is, from the player's last trial post, rename
+    -- (updated_at) or held post, so a rename is never repeated faster than a post.
+    if exists (select 1 from public.trial_scores x where x.player_id = v_id and x.name <> p_name) then
+      select greatest(max(x.posted_at), max(x.updated_at),
+                      (select max(h.posted_at) from public.held_scores h where h.player_id = v_id and h.board = 'trial'))
+      into v_last
+      from public.trial_scores x where x.player_id = v_id;
+      if v_last is not null and v_last > now() - interval '5 seconds' then
+        raise exception 'too soon';
+      end if;
+      update public.trial_scores set name = p_name, updated_at = now() where player_id = v_id and name <> p_name;
+    end if;
     return 'kept';
   end if;
   select greatest(max(x.posted_at),

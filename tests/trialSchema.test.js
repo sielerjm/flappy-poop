@@ -676,7 +676,7 @@ test('submit_trial_score refuses a name blank once trimmed (each trimmed charact
   }
 });
 
-test("a trial post that raises nothing still renames the player's trial rows (pipes and post time stay), paced like a post: another rename or a raise inside 5 s is 'too soon'; a post under the name the rows have is not paced", async () => {
+test("a trial post that raises nothing still renames the player's trial rows (pipes and post time stay), paced like a post: a rename inside 5 s of the last trial post or rename is 'too soon'; a post under the name the rows have is not paced; a raise is paced as before", async () => {
   const db = await dbOn();
   const [P, R] = [id('TrnP'), id('TrnR')];
   assert.equal(await flyAndPost(db, P, 'Alpha', 30), 'ok');
@@ -691,15 +691,13 @@ test("a trial post that raises nothing still renames the player's trial rows (pi
   assert.equal((await trow(db, P)).name, 'Beta');
   assert.equal(await tpost(db, P, 'Beta', 12), 'kept', 'under the name the rows have: nothing to write, not paced');
   await trialRun(db, P, { pipes: 40 });
-  await assert.rejects(tpost(db, P, 'Beta', 40), /too soon/, 'a raise inside 5 s of a rename');
+  assert.equal(await tpost(db, P, 'Beta', 40), 'ok', 'a raise is paced from the last post, as before: a rename does not hold it back');
   await trialRun(db, R, { pipes: 5 });
   await assert.rejects(tpost(db, R, 'beta', 5), /name taken/, 'the new name is the player\'s at once');
+  await assert.rejects(tpost(db, P, 'Gamma', 12), /too soon/, 'a rename inside 5 s of a raise');
   await tunpace(db, P);
   assert.equal(await tpost(db, P, 'Gamma', 12), 'kept');
-  assert.deepEqual([await trow(db, P), await trow(db, P, 'tailgate')], [{ name: 'Gamma', pipes: 30 }, { name: 'Gamma', pipes: 9 }]);
-  await tunpace(db, P);
-  assert.equal(await tpost(db, P, 'Gamma', 40), 'ok', 'the raise lands once paced');
-  assert.deepEqual(await trow(db, P), { name: 'Gamma', pipes: 40 });
+  assert.deepEqual([await trow(db, P), await trow(db, P, 'tailgate')], [{ name: 'Gamma', pipes: 40 }, { name: 'Gamma', pipes: 9 }]);
 });
 
 test("a merge of two players with no 🏆 row leaves the kept player's trial rows under one name: the kept player's latest trial name, else the merged player's latest", async () => {
