@@ -4297,8 +4297,8 @@ revoke execute on function public.release_run(text, text) from public, anon, aut
 -- the December Daily do): the post's only matching runs (trial, rev, pipes) are held, or it has none and require_run
 -- is on, so the run row comes first (submit_runs) and the game keeps the post back until its run has gone; a held
 -- post is kept in held_scores and changes no row. A raise renames the player's other trial rows, so a rename frees
--- the old name (name_blocked counts trial names). A post that raises nothing but renames is paced as a raise is, the
--- 5 s running from the player's last trial post, rename or held post.
+-- the old name (name_blocked counts trial names). A post that raises nothing but renames is paced as a raise is; the
+-- 5 s run from the player's last trial post, rename or held post (plan 71).
 create or replace function public.submit_trial_score(p_player_id text, p_name text, p_trial text, p_rev int, p_pipes int)
 returns text
 language plpgsql
@@ -4341,15 +4341,17 @@ begin
 
   perform pg_advisory_xact_lock(hashtext('trial:' || v_id));
   select * into v_cur from public.trial_scores x where x.player_id = v_id and x.trial = p_trial and x.rev = p_rev;
+  -- The 5 s pacing runs from the player's last trial post, rename (updated_at, plan 71) or held post, so a rename,
+  -- on any path, is never repeated faster than a post.
+  select greatest(max(x.posted_at), max(x.updated_at),
+                  (select max(h.posted_at) from public.held_scores h where h.player_id = v_id and h.board = 'trial'))
+  into v_last
+  from public.trial_scores x where x.player_id = v_id;
   if v_cur.player_id is not null and p_pipes <= v_cur.pipes then
     -- Raises nothing: no score is written, but the player's rows under another name take this one (plan 71), so a
-    -- rename reaches the boards without a new best. Paced as a post is, from the player's last trial post, rename
-    -- (updated_at) or held post, so a rename is never repeated faster than a post.
+    -- rename reaches the boards without a new best; paced as a post is. Under the name the rows have, nothing is
+    -- written and nothing is paced.
     if exists (select 1 from public.trial_scores x where x.player_id = v_id and x.name <> p_name) then
-      select greatest(max(x.posted_at), max(x.updated_at),
-                      (select max(h.posted_at) from public.held_scores h where h.player_id = v_id and h.board = 'trial'))
-      into v_last
-      from public.trial_scores x where x.player_id = v_id;
       if v_last is not null and v_last > now() - interval '5 seconds' then
         raise exception 'too soon';
       end if;
@@ -4357,10 +4359,6 @@ begin
     end if;
     return 'kept';
   end if;
-  select greatest(max(x.posted_at),
-                  (select max(h.posted_at) from public.held_scores h where h.player_id = v_id and h.board = 'trial'))
-  into v_last
-  from public.trial_scores x where x.player_id = v_id;
   if v_last is not null and v_last > now() - interval '5 seconds' then
     raise exception 'too soon';
   end if;
@@ -7098,7 +7096,7 @@ returns text
 language sql
 immutable
 as $$
-  select '884762794b131fb4'::text; -- schema stamp
+  select '318a0d4d31c36028'::text; -- schema stamp
 $$;
 revoke execute on function public.schema_version() from public, authenticated;
 grant  execute on function public.schema_version() to anon;

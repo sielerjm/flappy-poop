@@ -587,7 +587,7 @@ test("trial_bests: the player's own bests, every trial and rev, each the higher 
   await tunpace(db, P);
   await flown(db, P, 'Bester', 11, 'rush_hour');
   await tunpace(db, P);
-  await db.query("insert into public.trial_scores (player_id, trial, rev, name, pipes, posted_at) values ($1, 'squeeze', 2, 'Bester', 3, now() - interval '1 hour')", [P]); // a later rev's row (after a retune)
+  await db.query("insert into public.trial_scores (player_id, trial, rev, name, pipes, posted_at, updated_at) values ($1, 'squeeze', 2, 'Bester', 3, now() - interval '1 hour', now() - interval '1 hour')", [P]); // a later rev's row (after a retune)
   const R = await trialRun(db, P, { pipes: 31 });
   await hold(db, P, R);
   assert.equal(await tpost(db, P, 'Bester', 31), 'kept');
@@ -676,7 +676,7 @@ test('submit_trial_score refuses a name blank once trimmed (each trimmed charact
   }
 });
 
-test("a trial post that raises nothing still renames the player's trial rows (pipes and post time stay), paced like a post: a rename inside 5 s of the last trial post or rename is 'too soon'; a post under the name the rows have is not paced; a raise is paced as before", async () => {
+test("a trial post that raises nothing still renames the player's trial rows (pipes and post time stay), paced like a post: a rename, raise or held post inside 5 s of the last trial post or rename is 'too soon'; a post under the name the rows have is not paced", async () => {
   const db = await dbOn();
   const [P, R] = [id('TrnP'), id('TrnR')];
   assert.equal(await flyAndPost(db, P, 'Alpha', 30), 'ok');
@@ -691,13 +691,19 @@ test("a trial post that raises nothing still renames the player's trial rows (pi
   assert.equal((await trow(db, P)).name, 'Beta');
   assert.equal(await tpost(db, P, 'Beta', 12), 'kept', 'under the name the rows have: nothing to write, not paced');
   await trialRun(db, P, { pipes: 40 });
-  assert.equal(await tpost(db, P, 'Beta', 40), 'ok', 'a raise is paced from the last post, as before: a rename does not hold it back');
+  await assert.rejects(tpost(db, P, 'Beta', 40), /too soon/, 'a raise inside 5 s of a rename');
+  await requireRun(db, true);
+  await assert.rejects(tpost(db, P, 'Gamma', 50), /too soon/, 'nor a held post (no run behind it), which would rename too');
+  await requireRun(db, false);
   await trialRun(db, R, { pipes: 5 });
   await assert.rejects(tpost(db, R, 'beta', 5), /name taken/, 'the new name is the player\'s at once');
-  await assert.rejects(tpost(db, P, 'Gamma', 12), /too soon/, 'a rename inside 5 s of a raise');
+  assert.equal((await trow(db, P)).name, 'Beta');
   await tunpace(db, P);
   assert.equal(await tpost(db, P, 'Gamma', 12), 'kept');
-  assert.deepEqual([await trow(db, P), await trow(db, P, 'tailgate')], [{ name: 'Gamma', pipes: 40 }, { name: 'Gamma', pipes: 9 }]);
+  assert.deepEqual([await trow(db, P), await trow(db, P, 'tailgate')], [{ name: 'Gamma', pipes: 30 }, { name: 'Gamma', pipes: 9 }]);
+  await tunpace(db, P);
+  assert.equal(await tpost(db, P, 'Gamma', 40), 'ok', 'the raise lands once paced');
+  assert.deepEqual(await trow(db, P), { name: 'Gamma', pipes: 40 });
 });
 
 test("a merge of two players with no 🏆 row leaves the kept player's trial rows under one name: the kept player's latest trial name, else the merged player's latest", async () => {

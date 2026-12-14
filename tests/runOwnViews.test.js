@@ -136,7 +136,7 @@ test("a held 💪 trial best (plan 33) on its player's own views: trial_board's 
   assert.equal(await tpost(A, 'Ann', 40), 'ok');
   await fly(H, 10);
   assert.equal(await tpost(H, 'Holdy', 10), 'ok');
-  await db.query("update public.trial_scores set posted_at = posted_at - interval '6 seconds' where player_id = $1", [H]);
+  await db.query("update public.trial_scores set posted_at = posted_at - interval '6 seconds', updated_at = updated_at - interval '6 seconds' where player_id = $1", [H]);
   await hold(db, H, await fly(H, 50));
   assert.equal(await tpost(H, 'Holdy', 50), 'kept', 'held: answered as a post that raised nothing');
   assert.deepEqual(await tb(A), ['Ann 40 me', 'Holdy 10'], 'others see the stored best');

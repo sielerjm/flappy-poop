@@ -71,7 +71,7 @@ test("end to end at 2027-01-01: the run row goes first, then the post; 'not_open
     assert.deepEqual(scene.trialQueue.load(), []);
     // Two trials' bests at once, their runs sent first: the second is too soon after the first (any trial, 5 s).
     await db.query("update public.run_log set received_at = received_at - interval '6 seconds'");
-    await db.query("update public.trial_scores set posted_at = posted_at - interval '6 seconds'");
+    await db.query("update public.trial_scores set posted_at = posted_at - interval '6 seconds', updated_at = updated_at - interval '6 seconds'");
     scene.runQueue.add({ playerId: P, row: trialRow('TsyR2', 'tailgate', 15) }, pinned);
     scene.runQueue.add({ playerId: P, row: trialRow('TsyR3', 'high_low', 12) }, pinned);
     scene.trialQueue.addBetter({ playerId: P, trial: 'tailgate', rev: 1, pipes: 15, name: 'Trier' });
@@ -83,7 +83,7 @@ test("end to end at 2027-01-01: the run row goes first, then the post; 'not_open
     assert.deepEqual(scene.trialQueue.load().map((e) => e.trial), ['high_low'], "'too soon' keeps it");
     await scene.drainTrial();
     assert.match(posts(net).at(-1).text, /too soon/, 'a sync inside the 5 s keeps it again');
-    await db.query("update public.trial_scores set posted_at = posted_at - interval '5 seconds'"); // 5 s on
+    await db.query("update public.trial_scores set posted_at = posted_at - interval '5 seconds', updated_at = updated_at - interval '5 seconds'"); // 5 s on
     await scene.drainTrial();
     assert.equal(posts(net).at(-1).text, '"ok"');
     assert.deepEqual(scene.trialQueue.load(), []);
