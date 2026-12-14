@@ -447,3 +447,32 @@ test('the quality SQL: anon may run fill_advent_quality and advent_quality_share
   const n = async (name) => (await db.query('select count(*)::int as n from pg_proc where proname = $1', [name])).rows[0].n;
   for (const f of ['fill_advent_quality', 'advent_quality_share', 'advent_quality_parts', 'submit_advent_piece', 'advent_progress']) assert.equal(await n(f), 1, f);
 });
+
+test('advent_board leaves out a player whose shown name (the 🏆 name, else the latest 🌞 one) is blank once trimmed, before ranks are counted: every other place as before (plan 71)', async () => {
+  const db = await dbOn('2026-12-31');
+  const lv = await levelOf(db, '2026-12-01');
+  const daily = (pid, name) => db.query("insert into public.daily_scores (player_id, day, name, score, level, pipes) values ($1, '2026-12-01', $2, 1, $3, 1)", [pid, name, lv]);
+  const pieces = (pid, n, minsAgo) => db.query(
+    "insert into public.advent_pieces (player_id, season, piece, day, submitted_at) select $1, 2026, p, make_date(2026, 12, p), now() - make_interval(mins => $3) from generate_series(1, $2::int) p",
+    [pid, n, minsAgo]);
+  const view = async (me = null) => (await asAnon(db, 'select * from public.advent_board($1, 2026, 25)', [me])).rows.map((r) => [r.rank, r.name, r.pieces, r.total, r.me]);
+  const [Ada, Ben, Cy, X, Z] = ['AdvBnA', 'AdvBnB', 'AdvBnC', 'AdvBnX', 'AdvBnZ'].map(id);
+  await daily(Ada, 'Ada');
+  await pieces(Ada, 5, 9);
+  await daily(Ben, 'Ben');
+  await pieces(Ben, 3, 8);
+  await daily(Cy, 'Cy');
+  await pieces(Cy, 1, 7);
+  const before = await view();
+  const benBefore = await view(Ben);
+  assert.deepEqual(before.map((r) => r.slice(0, 4)), [[1, 'Ada', 5, 3], [2, 'Ben', 3, 3], [3, 'Cy', 1, 3]]);
+  await daily(X, ' '); // stored before the rule
+  await pieces(X, 4, 6);
+  assert.deepEqual(await view(), before, 'left out before ranks: no gap, the same total');
+  assert.deepEqual(await view(Ben), benBefore, "another player's own place is unchanged");
+  assert.deepEqual((await view(X)).filter((r) => r[4]), [], 'not even to its own player');
+  await db.query("insert into public.scores (player_id, name, score, toilet, level) values ($1, 'Zed', 5, false, 1)", [Z]);
+  await daily(Z, ' ');
+  await pieces(Z, 2, 5);
+  assert.deepEqual((await view()).map((r) => r.slice(0, 2)), [[1, 'Ada'], [2, 'Ben'], [3, 'Zed'], [4, 'Cy']], 'a 🏆 name that can be shown keeps the row');
+});

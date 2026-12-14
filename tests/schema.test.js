@@ -10,6 +10,8 @@ import { fileURLToPath } from 'node:url';
 import { TUNING as T, LEADERBOARD } from '../src/config.js';
 import { createRng } from '../src/logic.js';
 import { createTournament, nextMatch, recordResult, raceOutcome, placings, tournamentPayload, matchPlayers, reseed, reshuffle } from '../src/tournament.js';
+import { validateName } from '../src/save.js';
+import { TRIM_CODE_POINTS, BLANK_NAMES, KEPT_NAMES } from './support/names.js';
 
 let PGlite;
 try {
@@ -2104,4 +2106,107 @@ test('board pages (plan 28, 5.2): score_board, daily_board, tournament_board and
     const g = (await db.query(`select has_function_privilege('anon', 'public.${fn}(${types})', 'execute') as anon, has_function_privilege('authenticated', 'public.${fn}(${types})', 'execute') as auth`)).rows[0];
     assert.deepEqual(g, { anon: true, auth: false }, `${fn}: anon may call it, authenticated may not`);
   }
+});
+
+// --- plan 71 (D1, D2): a name blank once trimmed as the game trims it -----------------------------------------
+
+test('the blank-name list is exactly what the game trims (String.prototype.trim): validateName refuses a name of any one of them and keeps the names beside the set', () => {
+  const trimmed = [];
+  for (let c = 0; c <= 0xffff; c += 1) if ((c < 0xd800 || c > 0xdfff) && String.fromCharCode(c).trim() === '') trimmed.push(c);
+  assert.deepEqual(trimmed, TRIM_CODE_POINTS);
+  for (const { name, label } of BLANK_NAMES) assert.equal(validateName(name).ok, false, label);
+  for (const name of KEPT_NAMES) assert.equal(validateName(name).ok, true, JSON.stringify(name));
+  assert.match(SQL, /create or replace function public\.name_ok\(p_name text\)/, 'the server spells the same set out once, in name_ok');
+});
+
+test('a name blank once trimmed (each trimmed character alone) is refused by submit_score, submit_daily_score, submit_tournament, share_education and rename_education; name_available says no; player_stats and board_tags find nobody by it', async () => {
+  const db = await freshDb();
+  await pinServerDay(db);
+  const { dailyLevel } = await import('../src/logic.js');
+  const today = await utcToday(db);
+  await openBoard(db);
+  const S = id('BnShare');
+  assert.equal(typeof (await eshare(db, S, 'Sharer')), 'string', 'a sharing player to rename');
+  let k = 0;
+  for (const { name, label } of BLANK_NAMES) {
+    k += 1;
+    await assert.rejects(asAnon(db, 'select public.submit_score($1, $2, 10, false, 1)', [id(`BnS${k}`), name]), /bad name/, `submit_score ${label}`);
+    await assert.rejects(dsubmit(db, id(`BnD${k}`), name, today, 5, dailyLevel(today, T)), /bad name/, `submit_daily_score ${label}`);
+    const payload = tournamentPayload(finished(2, 700 + k, { tag: `BnT${k}p` }), id(`BnT${k}`));
+    payload.players[0].name = name;
+    await assert.rejects(submit(db, id(`BnHost${k}`), payload), /bad tournament: player 0/, `submit_tournament ${label}`);
+    await assert.rejects(eshare(db, id(`BnE${k}`), name), /bad name/, `share_education ${label}`);
+    await assert.rejects(asAnon(db, 'select public.rename_education($1, $2) as r', [S, name]), /bad name/, `rename_education ${label}`);
+    assert.equal((await asAnon(db, 'select public.name_available($1, $2) as r', [name, id(`BnA${k}`)])).rows[0].r, false, `name_available ${label}`);
+    assert.deepEqual((await asAnon(db, 'select public.board_tags($1::text[]) as r', [[name]])).rows[0].r, [], `board_tags ${label}`);
+  }
+  assert.equal((await db.query('select count(*)::int as n from public.scores')).rows[0].n, 0, 'no 🏆 row written');
+  assert.equal((await db.query('select count(*)::int as n from public.daily_scores')).rows[0].n, 0, 'no 🌞 row written');
+  assert.equal((await db.query('select count(*)::int as n from public.tournament_stats')).rows[0].n, 0, 'no 🏅 row written');
+  assert.deepEqual((await db.query('select name from public.education_public')).rows, [{ name: 'Sharer' }], 'no 📚 row written or renamed');
+  // A row stored before the rule (the owner's insert: no function takes such a name now) is found by no name lookup.
+  await db.query("insert into public.scores (player_id, name, score, toilet, level) values ($1, ' ', 10, false, 1)", [id('BnOld')]);
+  assert.deepEqual(await pstats(db, null, ' '), { found: false }, 'player_stats by a blank name');
+  assert.deepEqual(await asAnon(db, 'select public.board_tags($1::text[]) as r', [[' ', 'Sharer']]).then((r) => r.rows[0].r.map((x) => x.name)), ['Sharer']);
+});
+
+test('names beside the blank set still post as before: padded, a zero-width space, U+180E', async () => {
+  const db = await freshDb();
+  await pinServerDay(db);
+  const { dailyLevel } = await import('../src/logic.js');
+  const today = await utcToday(db);
+  let k = 0;
+  for (const name of KEPT_NAMES) {
+    k += 1;
+    await asAnon(db, 'select public.submit_score($1, $2, 10, false, 1)', [id(`KnS${k}`), name]);
+    assert.equal(await dsubmit(db, id(`KnS${k}`), name, today, 5, dailyLevel(today, T)), 'ok', JSON.stringify(name));
+    assert.equal((await asAnon(db, 'select public.name_available($1, $2) as r', [`${name}${k}`, id(`KnA${k}`)])).rows[0].r, true, JSON.stringify(name));
+  }
+  assert.deepEqual((await db.query('select name from public.scores order by player_id')).rows.map((r) => r.name), KEPT_NAMES);
+});
+
+test('daily_board leaves out a row whose shown name (the 🏆 name, else its own) is blank once trimmed, before ranks are counted: no gap, the same total, every other place as before, the profile podiums too', async () => {
+  const db = await freshDb();
+  await pinServerDay(db);
+  const today = await utcToday(db);
+  const put = (tag, name, score, minsAgo) =>
+    db.query('insert into public.daily_scores (player_id, day, name, score, level, pipes, submitted_at) values ($1, $2::date, $3, $4, 3, 0, now() - make_interval(mins => $5))', [id(tag), today, name, score, minsAgo]);
+  const view = async (me = null) => (await dboard(db, me, today)).map((r) => [r.rank, r.name, r.score, r.total, r.me]);
+  await put('BdA', 'Ada', 30, 9);
+  await put('BdB', 'Ben', 20, 8);
+  await put('BdC', 'Cy', 10, 7);
+  const before = await view();
+  const benBefore = await view(id('BdB'));
+  const benPodium = (await pstats(db, id('BdB'))).daily;
+  assert.deepEqual(before.map((r) => r.slice(0, 4)), [[1, 'Ada', 30, 3], [2, 'Ben', 20, 3], [3, 'Cy', 10, 3]]);
+  assert.equal(benPodium.silver, 1);
+  await put('BdX', ' ', 25, 6); // stored before the rule
+  await put('BdY', '　', 40, 5);
+  assert.deepEqual(await view(), before, 'left out before ranks: no gap, no placeholder, the same total');
+  assert.deepEqual(await view(id('BdB')), benBefore, "another player's own place is unchanged");
+  assert.deepEqual((await pstats(db, id('BdB'))).daily, benPodium, 'and so are their profile podiums');
+  assert.deepEqual((await dboard(db, id('BdX'), today)).filter((r) => r.me), [], 'not even to its own player: there is no name to show');
+  await db.query("insert into public.scores (player_id, name, score, toilet, level) values ($1, 'Zed', 5, false, 1)", [id('BdZ')]);
+  await put('BdZ', ' ', 15, 4);
+  assert.deepEqual((await view()).map((r) => r.slice(0, 2)), [[1, 'Ada'], [2, 'Ben'], [3, 'Zed'], [4, 'Cy']], 'a 🏆 name that can be shown keeps the row');
+  await db.query("insert into public.scores (player_id, name, score, toilet, level) values ($1, ' ', 5, false, 1)", [id('BdB')]);
+  assert.deepEqual((await view()).map((r) => r.slice(0, 2)), [[1, 'Ada'], [2, 'Zed'], [3, 'Cy']], 'a blank 🏆 name leaves the row out whatever its own name');
+});
+
+test('tournament_board leaves out a row whose shown name is blank once trimmed, before ranks are counted; every other place as before', async () => {
+  const db = await freshDb();
+  const put = (tag, name, gold, minsAgo) =>
+    db.query('insert into public.tournament_stats (player_id, name, best_score, gold, silver, bronze, events, updated_at) values ($1, $2, 10, $3, 0, 0, 1, now() - make_interval(mins => $4))', [id(tag), name, gold, minsAgo]);
+  const view = async (me = null) => (await board(db, me)).map((r) => [r.rank, r.name, r.gold, r.me]);
+  await put('BtA', 'Ada', 3, 9);
+  await put('BtB', 'Ben', 2, 8);
+  await put('BtC', 'Cy', 1, 7);
+  const before = await view();
+  const benBefore = await view(id('BtB'));
+  assert.deepEqual(before.map((r) => r.slice(0, 2)), [[1, 'Ada'], [2, 'Ben'], [3, 'Cy']]);
+  await put('BtX', ' ', 2, 10); // stored before the rule; the earlier tie-break would put it above Ben
+  await put('BtY', '  ', 5, 5);
+  assert.deepEqual(await view(), before);
+  assert.deepEqual(await view(id('BtB')), benBefore);
+  assert.deepEqual((await board(db, id('BtX'))).filter((r) => r.me), [], 'not even to its own player');
 });

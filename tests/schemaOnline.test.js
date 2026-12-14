@@ -12,6 +12,7 @@ import { SUPABASE_PREAMBLE } from '../tools/supabase_stubs.mjs';
 import { TUNING as T, LEADERBOARD } from '../src/config.js';
 import { createRng, levelEnd } from '../src/logic.js';
 import { raceOutcome } from '../src/tournament.js';
+import { BLANK_NAMES } from './support/names.js';
 
 let PGlite;
 try {
@@ -162,6 +163,14 @@ test('link_online_player refuses a request with no session, a bad id and a bad n
   await assert.rejects(link(db, uid, id('L1'), 'x'.repeat(17)), /bad name/);
   await assert.rejects(link(db, uid, id('L1'), 'tab\there'), /bad name/);
   assert.equal(await rowOf(db, uid), null);
+});
+
+test('link_online_player refuses a name blank once trimmed as the game trims it (each trimmed character alone, plan 71); a padded name links, trimmed', async () => {
+  const db = await freshDb();
+  const uid = await addUser(db);
+  for (const { name, label } of BLANK_NAMES) await assert.rejects(link(db, uid, id('LBlank'), name), /bad name/, label);
+  assert.equal(await rowOf(db, uid), null);
+  assert.deepEqual(await link(db, uid, id('LBlank'), '  Lex  '), { trusted: true, name: 'Lex' });
 });
 
 test('the first device of a player is trusted, a later one waits as pending, and at most three wait at once (a fourth replaces one, 2.4e)', async () => {

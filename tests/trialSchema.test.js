@@ -10,6 +10,7 @@ import { freshDb, asAnon, id, SCHEMA, SUPABASE_PREAMBLE, pinServerDay } from './
 import { TUNING as T } from '../src/config.js';
 import { TRIALS } from '../src/trials.js';
 import { levelEnd } from '../src/logic.js';
+import { BLANK_NAMES, KEPT_NAMES } from './support/names.js';
 
 const FIXTURE = readFileSync(new URL('./fixtures/schema-applied.sql', import.meta.url), 'utf8');
 const OPEN_DAY = '2027-01-05'; // a day the Trials are open (TUNING.trials.from is 2027-01-01)
@@ -312,13 +313,13 @@ test('submit_trial_score refuses bad input with a "bad ..." error and writes not
   assert.equal((await db.query('select count(*)::int as n from public.trial_scores')).rows[0].n, 0);
 });
 
-test("the best is kept per player, trial and rev: a first post 'ok', one that raises nothing 'kept' (nothing written), a higher one 'ok'; other trials are their own rows", async () => {
+test("the best is kept per player, trial and rev: a first post 'ok', one that raises nothing under the same name 'kept' (nothing written), a higher one 'ok'; other trials are their own rows", async () => {
   const db = await dbOn();
   const P = id('TkP');
   assert.equal(await flyAndPost(db, P, 'Keeper', 30), 'ok');
   const first = (await db.query('select posted_at from public.trial_scores where player_id = $1', [P])).rows[0].posted_at;
   assert.equal(await flyAndPost(db, P, 'Keeper', 30), 'kept', 'a tie raises nothing');
-  assert.equal(await flyAndPost(db, P, 'Renamed', 12), 'kept', 'nor a lower one, which writes nothing');
+  assert.equal(await flyAndPost(db, P, 'Keeper', 12), 'kept', 'nor a lower one, which writes nothing');
   assert.deepEqual(await trow(db, P), { name: 'Keeper', pipes: 30 });
   assert.equal((await db.query('select posted_at from public.trial_scores where player_id = $1', [P])).rows[0].posted_at.getTime(), first.getTime(), 'the tie-break time stays');
   await tunpace(db, P);
@@ -440,7 +441,7 @@ test('release keeps the larger best: a best flown since a hold stays; a post hel
   assert.deepEqual(await trow(db, P), { name: 'Larger', pipes: 60 });
 });
 
-test('a fold keeps the larger best per trial and rev (with its name), moves the merged rows and carries held trial posts', async () => {
+test("a fold keeps the larger best per trial and rev, moves the merged rows and carries held trial posts; every kept row takes the kept player's latest trial name (plan 71)", async () => {
   const db = await dbOn();
   const [K, M] = [id('TfK'), id('TfM')];
   await flown(db, K, 'Keep', 20);
@@ -456,9 +457,9 @@ test('a fold keeps the larger best per trial and rev (with its name), moves the 
   await hold(db, M, RH);
   assert.equal(await tpost(db, M, 'Merge', 50), 'kept');
   await asAnon(db, 'select public.merge_players($1, $2)', [K, M]);
-  assert.deepEqual(await trow(db, K), { name: 'Merge', pipes: 35 }, 'the larger best, with its name');
+  assert.deepEqual(await trow(db, K), { name: 'Keep', pipes: 35 }, "the larger best, under the kept player's name");
   assert.deepEqual(await trow(db, K, 'tailgate'), { name: 'Keep', pipes: 9 }, "the kept player's larger best stays");
-  assert.deepEqual(await trow(db, K, 'heavy_load'), { name: 'Merge', pipes: 4 }, 'a trial only the merged player flew moves');
+  assert.deepEqual(await trow(db, K, 'heavy_load'), { name: 'Keep', pipes: 4 }, 'a trial only the merged player flew moves, under the same name');
   assert.equal((await db.query('select count(*)::int as n from public.trial_scores where player_id = $1', [M])).rows[0].n, 0);
   assert.deepEqual((await theld(db, K)).map((h) => h.pipes), [50], 'the held post follows');
   assert.equal(await release(db, K, RH), true, 'and its run');
@@ -656,4 +657,94 @@ test("the board's rows come off the board index in its own order (trial and rev,
   assert.match(named, /trial_scores_name_key/, named);
   await db.exec('reset enable_seqscan; reset enable_bitmapscan');
   assert.equal((await tboardDefault(db, null)).length, 10, 'the board still answers over 2,100 rows');
+});
+
+// --- plan 71: the name rule (D1), the trial rename (D4 (a)) and a board's unshowable rows (D2) ---------------------
+
+test('submit_trial_score refuses a name blank once trimmed (each trimmed character alone) with "bad name" and writes nothing; names beside the set still post', async () => {
+  const db = await dbOn();
+  const P = id('TbnP');
+  for (const { name, label } of BLANK_NAMES) {
+    await assert.rejects(asAnon(db, 'select public.submit_trial_score($1, $2, $3, $4, $5)', [P, name, 'squeeze', 1, 5]), /bad name/, label);
+  }
+  assert.equal((await db.query('select count(*)::int as n from public.trial_scores')).rows[0].n, 0);
+  assert.equal((await db.query("select count(*)::int as n from public.held_scores where board = 'trial'")).rows[0].n, 0);
+  let k = 0;
+  for (const name of KEPT_NAMES) {
+    k += 1;
+    assert.equal(await flyAndPost(db, id(`TknP${k}`), name, 5 + k), 'ok', JSON.stringify(name));
+  }
+});
+
+test("a trial post that raises nothing still renames the player's trial rows (pipes and post time stay), paced like a post: another rename or a raise inside 5 s is 'too soon'; a post under the name the rows have is not paced", async () => {
+  const db = await dbOn();
+  const [P, R] = [id('TrnP'), id('TrnR')];
+  assert.equal(await flyAndPost(db, P, 'Alpha', 30), 'ok');
+  await tunpace(db, P);
+  assert.equal(await flyAndPost(db, P, 'Alpha', 9, 'tailgate'), 'ok');
+  await tunpace(db, P);
+  const at = (await db.query("select posted_at from public.trial_scores where player_id = $1 and trial = 'squeeze'", [P])).rows[0].posted_at;
+  assert.equal(await tpost(db, P, 'Beta', 30), 'kept', 'a tie raises nothing');
+  assert.deepEqual([await trow(db, P), await trow(db, P, 'tailgate')], [{ name: 'Beta', pipes: 30 }, { name: 'Beta', pipes: 9 }], 'every trial row of the player takes the new name');
+  assert.equal((await db.query("select posted_at from public.trial_scores where player_id = $1 and trial = 'squeeze'", [P])).rows[0].posted_at.getTime(), at.getTime(), 'the tie-break time stays');
+  await assert.rejects(tpost(db, P, 'Gamma', 12), /too soon/, 'a second rename inside 5 s');
+  assert.equal((await trow(db, P)).name, 'Beta');
+  assert.equal(await tpost(db, P, 'Beta', 12), 'kept', 'under the name the rows have: nothing to write, not paced');
+  await trialRun(db, P, { pipes: 40 });
+  await assert.rejects(tpost(db, P, 'Beta', 40), /too soon/, 'a raise inside 5 s of a rename');
+  await trialRun(db, R, { pipes: 5 });
+  await assert.rejects(tpost(db, R, 'beta', 5), /name taken/, 'the new name is the player\'s at once');
+  await tunpace(db, P);
+  assert.equal(await tpost(db, P, 'Gamma', 12), 'kept');
+  assert.deepEqual([await trow(db, P), await trow(db, P, 'tailgate')], [{ name: 'Gamma', pipes: 30 }, { name: 'Gamma', pipes: 9 }]);
+  await tunpace(db, P);
+  assert.equal(await tpost(db, P, 'Gamma', 40), 'ok', 'the raise lands once paced');
+  assert.deepEqual(await trow(db, P), { name: 'Gamma', pipes: 40 });
+});
+
+test("a merge of two players with no 🏆 row leaves the kept player's trial rows under one name: the kept player's latest trial name, else the merged player's latest", async () => {
+  const db = await dbOn();
+  const put = (pid, trial, name, pipes, minsAgo) =>
+    db.query('insert into public.trial_scores (player_id, trial, rev, name, pipes, posted_at, updated_at) values ($1, $2, 1, $3, $4, now() - make_interval(mins => $5), now() - make_interval(mins => $5))', [pid, trial, name, pipes, minsAgo]);
+  const names = (pid) => db.query('select distinct name from public.trial_scores where player_id = $1 order by name', [pid]).then((r) => r.rows.map((x) => x.name));
+  const [K, M] = [id('TmK'), id('TmM')];
+  await put(K, 'squeeze', 'Kold', 10, 30);
+  await put(K, 'tailgate', 'Know', 8, 3); // the kept player's latest name
+  await put(M, 'squeeze', 'Mia', 50, 1);
+  await put(M, 'heavy_load', 'Mia', 4, 1);
+  await asAnon(db, 'select public.merge_players($1, $2)', [K, M]);
+  assert.equal((await db.query('select count(*)::int as n from public.scores where player_id in ($1, $2)', [K, M])).rows[0].n, 0, 'no 🏆 row on either side');
+  assert.deepEqual(await names(K), ['Know']);
+  assert.deepEqual([await trow(db, K), await trow(db, K, 'tailgate'), await trow(db, K, 'heavy_load')], [{ name: 'Know', pipes: 50 }, { name: 'Know', pipes: 8 }, { name: 'Know', pipes: 4 }]);
+  const [K2, M2] = [id('TmK2'), id('TmM2')];
+  await put(M2, 'squeeze', 'Mo', 12, 20);
+  await put(M2, 'tailgate', 'Max', 6, 2);
+  await asAnon(db, 'select public.merge_players($1, $2)', [K2, M2]);
+  assert.deepEqual(await names(K2), ['Max'], "a kept player with no trial row takes the merged player's latest");
+  const board = async (trial) => (await asAnon(db, 'select * from public.trial_board(null, $1, 10)', [trial])).rows.map((r) => r.name);
+  assert.deepEqual([await board('squeeze'), await board('tailgate')], [['Know', 'Max'], ['Know', 'Max']], 'one name on every trial board');
+});
+
+test("trial_board and player_stats leave out a row whose shown name (the 🏆 name, else its own) is blank once trimmed, before ranks are counted: no gap, the same total, every other place as before", async () => {
+  const db = await dbOn();
+  const put = (tag, name, pipes, minsAgo) =>
+    db.query("insert into public.trial_scores (player_id, trial, rev, name, pipes, posted_at, updated_at) values ($1, 'squeeze', 1, $2, $3, now() - make_interval(mins => $4), now() - make_interval(mins => $4))", [id(tag), name, pipes, minsAgo]);
+  const view = async (me = null) => (await asAnon(db, "select * from public.trial_board($1, 'squeeze', 10)", [me])).rows.map((r) => [r.rank, r.name, r.pipes, r.total, r.me]);
+  const place = async (tag) => (await asAnon(db, 'select public.player_stats($1, null) as r', [id(tag)])).rows[0].r.trial.find((t) => t.id === 'squeeze')?.place ?? null;
+  await put('TzA', 'Ada', 30, 9);
+  await put('TzB', 'Ben', 20, 8);
+  await put('TzC', 'Cy', 10, 7);
+  const before = await view();
+  const benBefore = await view(id('TzB'));
+  assert.deepEqual(before.map((r) => r.slice(0, 4)), [[1, 'Ada', 30, 3], [2, 'Ben', 20, 3], [3, 'Cy', 10, 3]]);
+  assert.equal(await place('TzB'), 2);
+  await put('TzX', ' ', 25, 6); // stored before the rule
+  await put('TzY', '  ', 40, 5);
+  assert.deepEqual(await view(), before, 'left out before ranks: no gap, no placeholder, the same total');
+  assert.deepEqual(await view(id('TzB')), benBefore, "another player's own place is unchanged");
+  assert.equal(await place('TzB'), 2, "and so is the place on their profile and the 💪 overlay");
+  assert.deepEqual((await view(id('TzX'))).filter((r) => r[4]), [], 'not even to its own player: there is no name to show');
+  await db.query("insert into public.scores (player_id, name, score, toilet, level) values ($1, 'Zed', 5, false, 1)", [id('TzZ')]);
+  await put('TzZ', '　', 15, 4);
+  assert.deepEqual((await view()).map((r) => r.slice(0, 2)), [[1, 'Ada'], [2, 'Ben'], [3, 'Zed'], [4, 'Cy']], 'a 🏆 name that can be shown keeps the row');
 });
