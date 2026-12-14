@@ -117,7 +117,7 @@ export class Trials extends Phaser.Scene {
       .catch(() => null)
       .then((board) => {
         if (gen === this.boardGen && this.sys.isActive()) {
-          this.showBoard(board);
+          this.showBoard(board, board === null);
           this.showPlace(i, board);
         }
       });
@@ -159,8 +159,11 @@ export class Trials extends Phaser.Scene {
     if (this.sel === i) this.showMine(r);
   }
 
-  /** The top 10 rows, or the empty line when there are none. */
-  showBoard(board) {
+  /**
+   * The top 10 rows; the empty line when there are none; the offline line when the read failed (`failed`: no answer,
+   * plan 71, D3); no line while it is still loading (board null, not failed).
+   */
+  showBoard(board, failed = false) {
     const rows = Array.isArray(board?.rows) ? board.rows.slice(0, this.boardRows.length) : [];
     this.boardRows.forEach((row, j) => {
       const e = rows[j];
@@ -170,7 +173,8 @@ export class Trials extends Phaser.Scene {
       row.name.setScale(1);
       if (e) row.name.setScale(fitScale(row.name.width, this.L.right - this.L.left - 140, 0));
     });
-    this.boardEmpty.setVisible(board !== null && rows.length === 0);
+    this.boardEmpty.setText(t(this.locale, failed ? 'leaderboardOffline' : 'trialsBoardEmpty'));
+    this.boardEmpty.setVisible(failed || (board !== null && rows.length === 0));
   }
 
   press() {

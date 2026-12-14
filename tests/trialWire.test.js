@@ -6,6 +6,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { t } from '../src/i18n.js';
 import { playScene, fakeStorage, registry } from './support/scenes.js';
 import { LEADERBOARD } from '../src/config.js';
 import { createTrialStore, createTrialQueue } from '../src/leaderboard.js';
@@ -141,7 +142,19 @@ test('endRun keeps the trial\'s sync for Over, and Over fills its place cell fro
   assert.match(OVER, /if \(place !== undefined && this\.rankText && this\.placeToken === placeToken\) this\.setRank\(trialPlaceCell\(place\)\);/);
 });
 
+test('the 💪 board says when it cannot be read (plan 71, D3 (a)): the offline line on a failed read, nothing while loading, the empty line for nobody yet (Trials is not loadable in Node)', () => {
+  // Loading: select() clears the board with no line before it asks Play.
+  assert.match(TRIALS, /this\.showMine\(r\);\s+this\.showBoard\(null\);\s+const gen = \+\+this\.boardGen;/);
+  // The answer: null (no answer, offline, the board off) is a failed read.
+  assert.match(TRIALS, /\.catch\(\(\) => null\)[\s\S]*?this\.showBoard\(board, board === null\);/);
+  // One line in the empty line's place: leaderboardOffline when failed, else trialsBoardEmpty; shown when failed or
+  // when an answer has no rows, never while loading.
+  assert.match(TRIALS, /showBoard\(board, failed = false\) \{/);
+  assert.match(TRIALS, /this\.boardEmpty\.setText\(t\(this\.locale, failed \? 'leaderboardOffline' : 'trialsBoardEmpty'\)\);\s+this\.boardEmpty\.setVisible\(failed \|\| \(board !== null && rows\.length === 0\)\);/);
+  for (const loc of ['en', 'zh-Hans']) assert.ok(t(loc, 'leaderboardOffline') && t(loc, 'leaderboardOffline') !== 'leaderboardOffline', `${loc} has the offline line (no new string)`);
+});
+
 test('the overlay redraws the chosen row\'s place and the detail line once its board answers (Trials is not loadable in Node)', () => {
-  assert.match(TRIALS, /if \(gen === this\.boardGen && this\.sys\.isActive\(\)\) \{\s+this\.showBoard\(board\);\s+this\.showPlace\(i, board\);/);
+  assert.match(TRIALS, /if \(gen === this\.boardGen && this\.sys\.isActive\(\)\) \{\s+this\.showBoard\(board, board === null\);\s+this\.showPlace\(i, board\);/);
   assert.match(TRIALS, /showPlace\(i, board\) \{/);
 });
