@@ -7098,7 +7098,7 @@ returns text
 language sql
 immutable
 as $$
-  select 'ea9df17602c075c7'::text; -- schema stamp
+  select '884762794b131fb4'::text; -- schema stamp
 $$;
 revoke execute on function public.schema_version() from public, authenticated;
 grant  execute on function public.schema_version() to anon;
