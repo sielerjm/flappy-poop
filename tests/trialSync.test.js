@@ -9,7 +9,7 @@ import { readFileSync } from 'node:fs';
 import { playScene, fakeStorage, registry } from './support/scenes.js';
 import { freshDb, installPostgrest, pinServerDay, id } from './support/postgrest.js';
 import { LEADERBOARD, TUNING as T } from '../src/config.js';
-import { createRunQueue, createTrialQueue, createTrialStore, createSubmitStore, createDailyQueue, fetchTrialBoard, fetchTrialBests, fetchPlayerStats } from '../src/leaderboard.js';
+import { createRunQueue, createTrialQueue, createTrialStore, createSubmitStore, createDailyQueue, createRenameStore, createTournamentQueue, fetchTrialBoard, fetchTrialBests, fetchPlayerStats } from '../src/leaderboard.js';
 
 const timeoutMs = LEADERBOARD.timeoutMs;
 LEADERBOARD.timeoutMs = 150;
@@ -92,7 +92,7 @@ test("end to end at 2027-01-01: the run row goes first, then the post; 'not_open
     // The reads the overlay, the sync and the profile use (4.3 wires them).
     assert.deepEqual(await fetchTrialBoard(P, 'squeeze'), [{ rank: 1, name: 'Trier', pipes: 30, me: true, total: 1 }]);
     assert.deepEqual(await fetchTrialBoard(null, 'tailgate'), [{ rank: 1, name: 'Trier', pipes: 15, me: false, total: 1 }]);
-    assert.deepEqual(await fetchTrialBests(P), [{ id: 'high_low', rev: 1, best: 12 }, { id: 'squeeze', rev: 1, best: 30 }, { id: 'tailgate', rev: 1, best: 15 }]);
+    assert.deepEqual(await fetchTrialBests(P), [{ id: 'high_low', rev: 1, best: 12, stored: 12 }, { id: 'squeeze', rev: 1, best: 30, stored: 30 }, { id: 'tailgate', rev: 1, best: 15, stored: 15 }]);
     const profile = await fetchPlayerStats({ name: 'Trier' });
     assert.deepEqual(profile.trial.map((r) => r.id), T.trials.list.map((tr) => tr.id).filter((t) => ['high_low', 'squeeze', 'tailgate'].includes(t)), 'the trials flown, in catalog order (trialProfileRows fills the rest)');
     assert.deepEqual(profile.trial.find((r) => r.id === 'squeeze'), { id: 'squeeze', best: 30, place: 1, maxPipes: 30 });
@@ -168,6 +168,175 @@ test("Q12 (answered 3 Dec, the default): a sign-in with another player's code ca
     // A Load never counts trial records as this device's own player, so no merge carries them either.
     const panel = readFileSync(new URL('../src/ui/savePanel.js', import.meta.url), 'utf8');
     assert.match(panel, /const ownPlayer = before\.name \|\| before\.top\.length \|\| ctx\.play\?\.researchConsent\?\.\(\);/);
+  } finally {
+    net.restore();
+  }
+});
+
+// Plan 71 (D4 (a), D9 (a)): a rename typed here reaches the player's 💪 rows without a new best. While the rename is
+// pending and not yet carried, the sync asks trial_bests again and posts one entry's stored pipes under the new name
+// (the server answers 'kept' and renames the rows); a "carried" mark (id and name) stops the repeat. The trial post
+// never clears the rename: only a 🏆 post that answers ok does.
+
+/** A device: the real Play.syncLeaderboard with its trial steps and the 🏆 posts over its own storage; the steps beside the point stubbed. */
+function renameDevice(save, storage = fakeStorage(), fields = {}) {
+  return syncScene(save, storage, {
+    mergeStore: { load: () => [] },
+    finishAbandonedDaily() {},
+    tournamentQueue: createTournamentQueue(storage),
+    renameStore: createRenameStore(storage),
+    trialCarryStore: createRenameStore(storage, LEADERBOARD.trialCarryKey),
+    careerStore: { clearBase() {} },
+    streakStore: { clear() {} },
+    drainResearch: async () => {},
+    drainRuns: async () => {},
+    drainDaily: async () => {},
+    drainAdvent: async () => {},
+    pullAdventProgress: async () => {},
+    pullTrialPlaces: async () => {},
+    creditCareer() {},
+    pullPlayDays: async () => {},
+    drainCareer: async () => {},
+    drainEduShare: async () => {},
+    refreshTrialsButton() {},
+    ...fields,
+  });
+}
+const trialNames = async (db, pid) => (await db.query('select trial, name from public.trial_scores where player_id = $1 order by trial', [pid])).rows;
+
+test('a rename reaches the 💪 rows without a new best: the sync posts a stored best under the new name once; a failed 🏆 post leaves the rename pending (plan 71)', async () => {
+  const db = await freshDb();
+  await pinServerDay(db, '2027-01-01');
+  const P = id('CarryP');
+  await db.query("insert into public.trial_scores (player_id, trial, rev, name, pipes, posted_at, updated_at) values ($1, 'squeeze', 1, 'Oldie', 30, now() - interval '1 hour', now() - interval '1 hour'), ($1, 'tailgate', 1, 'Oldie', 9, now() - interval '1 hour', now() - interval '1 hour')", [P]);
+  const net = installPostgrest(db);
+  // The 🏆 post fails before it reaches the server (a 503), while failScore is on.
+  let failScore = true;
+  const api = globalThis.fetch;
+  globalThis.fetch = (url, init) => (failScore && String(url).endsWith('/rpc/submit_score') ? Promise.resolve(new Response('busy', { status: 503 })) : api(url, init));
+  try {
+    const dev = renameDevice({ id: P, name: 'Newbie', top: [{ score: 40, level: 3 }] });
+    dev.renameStore.set({ id: P, name: 'Newbie' });
+    await dev.syncLeaderboard();
+    assert.equal(posts(net).length, 1, 'one trial post carries the rename');
+    assert.equal(posts(net)[0].body.p_name, 'Newbie');
+    assert.equal(posts(net)[0].text, '"kept"', 'at the stored pipes: it raises nothing');
+    assert.deepEqual(await trialNames(db, P), [{ trial: 'squeeze', name: 'Newbie' }, { trial: 'tailgate', name: 'Newbie' }], "all the player's 💪 rows take the new name");
+    assert.deepEqual(dev.trialCarryStore.load(), { id: P, name: 'Newbie' }, 'carried');
+    assert.deepEqual(dev.renameStore.load(), { id: P, name: 'Newbie' }, 'the 🏆 post failed: the rename is still pending');
+    const bestsCalls = net.log.filter((c) => c.fn === 'trial_bests').length;
+    await dev.syncLeaderboard();
+    assert.equal(posts(net).length, 1, 'a second sync posts nothing extra');
+    assert.equal(net.log.filter((c) => c.fn === 'trial_bests').length, bestsCalls, 'and asks trial_bests nothing more');
+    failScore = false;
+    await dev.syncLeaderboard();
+    assert.deepEqual((await db.query('select name, score from public.scores where player_id = $1', [P])).rows, [{ name: 'Newbie', score: 40 }], 'the 🏆 post landed');
+    assert.equal(dev.renameStore.load(), null, 'a 🏆 post that answers ok clears the rename');
+    assert.equal(posts(net).length, 1);
+    // A second rename is carried again (the mark is for the name it carried).
+    await db.query("update public.trial_scores set updated_at = updated_at - interval '1 hour' where player_id = $1", [P]);
+    dev.save = { ...dev.save, name: 'Newer' };
+    dev.renameStore.set({ id: P, name: 'Newer' });
+    failScore = true;
+    await dev.syncLeaderboard();
+    assert.equal(posts(net).length, 2);
+    assert.deepEqual((await trialNames(db, P)).map((r) => r.name), ['Newer', 'Newer']);
+  } finally {
+    globalThis.fetch = api;
+    net.restore();
+  }
+});
+
+test('the carry: a held-only best (stored null) is not sent; a stored 0 is; notOpen and nameTaken leave the mark unset; nothing without a pending rename (plan 71)', async () => {
+  const P = id('CarryQ');
+  const make = ({ bests, answer = 'kept', rename = { id: P, name: 'Newbie' }, save = { id: P, name: 'Newbie', top: [] }, mark = null, open = true } = {}) => {
+    const sent = [];
+    const asked = [];
+    const storage = fakeStorage();
+    const dev = renameDevice(save, storage, {
+      trialsOpenNow: () => open,
+      fetchOwnTrialBests: async (pid) => (asked.push(pid), bests),
+      postTrialCarry: async (e) => (sent.push(e), answer),
+    });
+    if (rename) dev.renameStore.set(rename);
+    if (mark) dev.trialCarryStore.set(mark);
+    return { dev, sent, asked };
+  };
+  const stored = (over = {}) => ({ id: 'squeeze', rev: 1, best: 30, stored: 30, ...over });
+
+  let d = make({ bests: [stored({ stored: null })] });
+  await d.dev.carryTrialRename(P);
+  assert.deepEqual([d.asked.length, d.sent.length, d.dev.trialCarryStore.load()], [1, 0, null], 'held-only: nothing sent, nothing marked');
+
+  d = make({ bests: [stored({ id: 'tailgate', stored: null }), stored({ best: 5, stored: 0 })] });
+  await d.dev.carryTrialRename(P);
+  assert.deepEqual(d.sent, [{ playerId: P, name: 'Newbie', trial: 'squeeze', rev: 1, pipes: 0 }], 'a stored 0 is sent, at its stored pipes, under the new name');
+  assert.deepEqual(d.dev.trialCarryStore.load(), { id: P, name: 'Newbie' });
+
+  d = make({ bests: [stored({ best: 40 }), stored({ id: 'tailgate', stored: 9 })] });
+  await d.dev.carryTrialRename(P);
+  assert.equal(d.sent.length, 1, 'one post carries it (the server renames all the rows)');
+  assert.equal(d.sent[0].pipes, 30, 'the stored pipes, not the best: a held post above would take the held path');
+
+  for (const answer of ['notOpen', 'nameTaken', 'keep', 'rejected']) {
+    d = make({ bests: [stored()], answer });
+    await d.dev.carryTrialRename(P);
+    assert.deepEqual([d.sent.length, d.dev.trialCarryStore.load()], [1, null], `${answer}: the mark stays unset`);
+    assert.deepEqual(d.dev.renameStore.load(), { id: P, name: 'Newbie' }, `${answer}: the rename stays`);
+  }
+  d = make({ bests: [stored()], answer: 'nameTaken' });
+  await d.dev.carryTrialRename(P);
+  assert.equal(d.dev.boardNameTaken, true, 'nameTaken: the panel and the board say so');
+  d = make({ bests: [stored()], answer: 'ok' });
+  await d.dev.carryTrialRename(P);
+  assert.deepEqual(d.dev.trialCarryStore.load(), { id: P, name: 'Newbie' }, "'ok' marks it too");
+  assert.deepEqual(d.dev.renameStore.load(), { id: P, name: 'Newbie' }, 'a trial post never clears the rename');
+
+  for (const [label, o] of [
+    ['no pending rename', { rename: null }],
+    ["another id's rename", { rename: { id: id('CarryR'), name: 'Newbie' } }],
+    ['a rename to a name no longer this device\'s', { rename: { id: P, name: 'Elsewho' } }],
+    ['carried already', { mark: { id: P, name: 'Newbie' } }],
+    ['Trials not open', { open: false }],
+  ]) {
+    d = make({ bests: [stored()], ...o });
+    await d.dev.carryTrialRename(P);
+    assert.deepEqual([d.asked.length, d.sent.length], [0, 0], `${label}: nothing asked, nothing sent`);
+  }
+  d = make({ bests: [stored()], mark: { id: P, name: 'Oldie' } });
+  await d.dev.carryTrialRename(P);
+  assert.equal(d.sent.length, 1, 'a mark for an earlier name does not stop a new rename');
+  d = make({ bests: null });
+  await d.dev.carryTrialRename(P);
+  assert.deepEqual([d.sent.length, d.dev.trialCarryStore.load()], [0, null], 'no answer: nothing sent, the next sync asks again');
+  d = make({ bests: [stored()] });
+  d.dev.postTrialCarry = async () => { throw new Error('x'); };
+  await d.dev.carryTrialRename(P); // never rejects
+  assert.equal(d.dev.trialCarryStore.load(), null);
+
+  // A Load (forgetRename) and a sign-out drop the mark with the rename.
+  d = make({ bests: [stored()], mark: { id: P, name: 'Newbie' } });
+  d.dev.forgetBoardCache = () => {};
+  d.dev.forgetRename();
+  assert.equal(d.dev.trialCarryStore.load(), null, 'forgetRename clears the mark');
+  const play = readFileSync(new URL('../src/scenes/Play.js', import.meta.url), 'utf8');
+  assert.match(play, /signOut\(\) \{[\s\S]*?this\.renameStore\.clear\(\);\s*this\.trialCarryStore\?\.clear\(\);/, 'signOut clears the mark beside the rename');
+  assert.match(play, /\.then\(\(\) => this\.pullTrialBests\(id\)\)[\s\S]*?\.then\(\(\) => this\.carryTrialRename\(id\)\)[\s\S]*?submitPlans\(/, 'the carry runs after the bests pull and before the 🏆 posts');
+});
+
+test('the carry over the schema: a stored row of 0 pipes takes the new name (plan 71)', async () => {
+  const db = await freshDb();
+  await pinServerDay(db, '2027-01-01');
+  const P = id('CarryZ');
+  await db.query("insert into public.trial_scores (player_id, trial, rev, name, pipes, posted_at, updated_at) values ($1, 'squeeze', 1, 'Oldie', 0, now() - interval '1 hour', now() - interval '1 hour')", [P]);
+  const net = installPostgrest(db);
+  try {
+    const dev = renameDevice({ id: P, name: 'Newbie', top: [] });
+    dev.renameStore.set({ id: P, name: 'Newbie' });
+    await dev.carryTrialRename(P);
+    assert.equal(posts(net).at(-1).text, '"kept"');
+    assert.deepEqual(await trialNames(db, P), [{ trial: 'squeeze', name: 'Newbie' }]);
+    assert.deepEqual(dev.trialCarryStore.load(), { id: P, name: 'Newbie' });
   } finally {
     net.restore();
   }

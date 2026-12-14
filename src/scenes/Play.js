@@ -173,7 +173,7 @@ import { perfMark, perfSteps, perfRunStart } from '../ui/perfMeter.js';
 import { createFinishTexture } from '../ui/finish.js';
 import { createLightTexture } from '../ui/pipeShade.js';
 import { createLevelBar } from '../ui/levelBar.js';
-import { enrolResearch, submitResearchEvents, deleteResearch, createEduShareStore, shareEducation, renameEducation, unshareEducation, submitEducationGrades, fetchEducationBoard, createSubmitStore, createMergeStore, createRenameStore, createTournamentQueue, clearRacePosts, createDailyStore, createDailyQueue, createTrialStore, createTrialQueue, submitTrialScore, fetchTrialBoard, fetchTrialBests, createAdventStore, createAdventQueue, clearAdventStores, submitAdventPiece, fetchAdventProgress, adventQualityToFill, fillAdventQuality, waitsForDailyRun, createRunQueue, submitRuns, waitsForRun, submitDailyScore, fetchDailyBoard, submitPlans, submitScore, submitTournament, checkNameAvailable, mergePlayers, fetchPlayerName, fetchRetractions, fetchRank, nameAction, createCareerStore, createStreakStore, fetchPlayDays, submitCounters, claimAchievements, fetchPlayerStats } from '../leaderboard.js';
+import { enrolResearch, submitResearchEvents, deleteResearch, createEduShareStore, shareEducation, renameEducation, unshareEducation, submitEducationGrades, fetchEducationBoard, createSubmitStore, createMergeStore, createRenameStore, createTournamentQueue, clearRacePosts, createDailyStore, createDailyQueue, createTrialStore, createTrialQueue, submitTrialScore, submitTrialCarry, fetchTrialBoard, fetchTrialBests, createAdventStore, createAdventQueue, clearAdventStores, submitAdventPiece, fetchAdventProgress, adventQualityToFill, fillAdventQuality, waitsForDailyRun, createRunQueue, submitRuns, waitsForRun, submitDailyScore, fetchDailyBoard, submitPlans, submitScore, submitTournament, checkNameAvailable, mergePlayers, fetchPlayerName, fetchRetractions, fetchRank, nameAction, createCareerStore, createStreakStore, fetchPlayDays, submitCounters, claimAchievements, fetchPlayerStats } from '../leaderboard.js';
 import { createButton } from '../ui/button.js';
 import { createToggle } from '../ui/toggle.js';
 import { createCoinText } from '../ui/coinText.js';
@@ -371,6 +371,7 @@ export class Play extends Phaser.Scene {
     this.trialNext = null;
     this.trialResult = null; // endRun's record of a counted trial run: { pipes, best, newBest, cleared, newCleared }
     this.renameStore = createRenameStore(); // a rename typed on this device, until a post carries it to the board
+    this.trialCarryStore = createRenameStore(undefined, LEADERBOARD.trialCarryKey); // the rename a 💪 post carried to the trial rows (plan 71)
     this.boardNameTaken = false; // the last sync was refused because another player holds this username
     this.boardBestsFor = null; // the id whose board scores this page already pulled (pullBoardBests)
     this.retractionsFor = null; // the id whose retracted race bests this page already dropped (dropRetractions, plan 61)
@@ -2460,6 +2461,7 @@ export class Play extends Phaser.Scene {
     this.submitStore.clear();
     this.mergeStore.clear();
     this.renameStore.clear();
+    this.trialCarryStore?.clear(); // and the mark that a 💪 post carried it (plan 71)
     this.careerStore.clear(); // counters and badges go with the player
     this.streakStore.clear(); // and the day streaks (plan 34)
     this.eduStore.clear(); // and the education cards' progress (plan 21); the 📚 switch is a setting and stays
@@ -2539,6 +2541,7 @@ export class Play extends Phaser.Scene {
       .then(() => this.drainTrial()) // 💪 trial bests, each behind its run (plan 33, 4.1)
       .then(() => this.pullTrialBests(id)) // and this player's bests from other devices, once a page load
       .then(() => this.pullTrialPlaces(id)) // and their places on every trial, once a page load (4.3)
+      .then(() => this.carryTrialRename(id)) // a rename typed here to their 💪 rows, before the 🏆 posts (plan 71)
       .then(() => this.drainAdvent()) // December's pieces after the Daily's scores and before the career's claims (plan 17, R6)
       .then(() => this.pullAdventProgress()) // the pieces found on other devices, once a page load
       .then(() => this.pullPlayDays(id)) // the day streaks, with the days played on other devices (34.13)
@@ -2642,6 +2645,47 @@ export class Play extends Phaser.Scene {
           if (!list || this.save?.id !== id) return;
           this.registry?.set?.('trialBestsFor', id);
           if (this.trialStore.mergeBests(id, list, utcDayKey()) && !this.match) this.refreshTrialsButton?.(dailyDay(this.registry));
+        })
+        .catch(() => {});
+    } catch {
+      return Promise.resolve();
+    }
+  }
+
+  /** A rename carried to the 💪 rows (submitTrialCarry: 'ok', 'kept', 'notOpen', 'nameTaken', 'rejected' or 'keep'). A method so tests can stub it. */
+  postTrialCarry(entry) {
+    return submitTrialCarry(entry);
+  }
+
+  /** This player's 💪 bests on the board (fetchTrialBests), or null. A method so tests can stub it. */
+  fetchOwnTrialBests(id) {
+    return fetchTrialBests(id);
+  }
+
+  /**
+   * A rename typed here reaches this player's 💪 rows without a new best (plan 71, D4 (a), D9 (a)). While the rename is
+   * pending (renameStore, this id and name) and not carried yet (trialCarryStore), and Trials are open, trial_bests is
+   * asked again (the page-load pull may be stale) and one entry with a stored row is posted at its stored pipes under the
+   * new name: it raises nothing, so the server answers 'kept' and renames all the player's trial rows. A held-only best
+   * (stored null) is never sent: there is no row to rename and a post would add a held one. 'ok' or 'kept' sets the mark;
+   * any other answer leaves it for the next sync. The rename itself stays until a 🏆 post that answers ok clears it.
+   * Never rejects or throws.
+   */
+  carryTrialRename(id) {
+    try {
+      const p = this.renameStore?.load?.();
+      const name = this.save?.name;
+      if (!this.trialCarryStore || !id || !name || !p || p.id !== id || p.name !== name || !this.trialsOpenNow()) return Promise.resolve();
+      const mark = this.trialCarryStore.load();
+      if (mark && mark.id === id && mark.name === name) return Promise.resolve();
+      return Promise.resolve(this.fetchOwnTrialBests(id))
+        .then((list) => {
+          const e = Array.isArray(list) ? list.find((b) => Number.isInteger(b?.stored)) : null;
+          if (!e || this.save?.id !== id || this.save?.name !== name) return null;
+          return this.postTrialCarry({ playerId: id, name, trial: e.id, rev: e.rev, pipes: e.stored }).then((res) => {
+            if (res === 'ok' || res === 'kept') this.trialCarryStore.set({ id, name });
+            else if (res === 'nameTaken' && this.save?.id === id) this.boardNameTaken = true;
+          });
         })
         .catch(() => {});
     } catch {
@@ -2778,6 +2822,7 @@ export class Play extends Phaser.Scene {
    */
   forgetRename() {
     this.renameStore.clear();
+    this.trialCarryStore?.clear(); // and the mark that a 💪 post carried it (plan 71)
     this.forgetBoardCache();
   }
 

@@ -1261,9 +1261,14 @@ test('board readers: a row whose name the game cannot show is dropped and the re
   }
 });
 
-test('fetchTrialBests: trial_bests for the player, [{ id, rev, best }] cleaned, or null (plan 33, 4.1)', async () => {
-  const fetch = fakeFetch({ status: 200, body: [{ id: 'squeeze', rev: 1, best: 30 }, { id: 'colonoscopy', rev: 2, best: 4 }, { id: 'Bad', rev: 1, best: 3 }, { id: 'tailgate', rev: 0, best: 3 }, { id: 'high_low', rev: 1, best: 10001 }, 'x'] });
-  assert.deepEqual(await fetchTrialBests(ID, { fetch, config }), [{ id: 'squeeze', rev: 1, best: 30 }, { id: 'colonoscopy', rev: 2, best: 4 }], "junk dropped; a newer build's trial kept (the store records only known ones)");
+test('fetchTrialBests: trial_bests for the player, [{ id, rev, best, stored }] cleaned, or null (plan 33, 4.1; stored: plan 71)', async () => {
+  const fetch = fakeFetch({ status: 200, body: [{ id: 'squeeze', rev: 1, best: 30, stored: 30 }, { id: 'colonoscopy', rev: 2, best: 4, stored: null }, { id: 'Bad', rev: 1, best: 3 }, { id: 'tailgate', rev: 0, best: 3 }, { id: 'high_low', rev: 1, best: 10001 }, 'x'] });
+  assert.deepEqual(await fetchTrialBests(ID, { fetch, config }), [{ id: 'squeeze', rev: 1, best: 30, stored: 30 }, { id: 'colonoscopy', rev: 2, best: 4, stored: null }], "junk dropped; a newer build's trial kept (the store records only known ones)");
+  // stored: the server's stored row's pipes (0 to 10000), else null (a held-only best, or a server from before plan 71).
+  const storedOf = async (stored) => (await fetchTrialBests(ID, { fetch: fakeFetch({ status: 200, body: [{ id: 'squeeze', rev: 1, best: 30, ...(stored === undefined ? {} : { stored }) }] }), config }))[0].stored;
+  assert.equal(await storedOf(0), 0, 'a stored row of 0 is kept');
+  assert.equal(await storedOf(12), 12, 'a stored row below the best (a held post above it) is kept as it is');
+  for (const junk of [undefined, null, -1, 10001, 2.5, '30', true]) assert.equal(await storedOf(junk), null, `stored ${JSON.stringify(junk)} reads null: no carry`);
   assert.deepEqual(fetch.calls[0].body, { p_player_id: ID });
   assert.equal(fetch.calls[0].url, 'https://x.example/rest/v1/rpc/trial_bests');
   assert.equal(await fetchTrialBests('short', { fetch, config }), null);

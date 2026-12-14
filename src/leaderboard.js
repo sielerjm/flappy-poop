@@ -1476,7 +1476,7 @@ export function createTrialStore(storage = browserStorage(), key = LEADERBOARD.t
       return { pipes, best, newBest: pipes > prev, cleared: had || reached, newCleared: reached && !had };
     },
     /**
-     * The board's bests for this player (trial_bests: [{ id, rev, best }], from any device; plan 33, 4.1): each raises
+     * The board's bests for this player (trial_bests: [{ id, rev, best, stored }], from any device; plan 33, 4.1): each raises
      * the stored best of a trial this build knows, never lowers one, and a best at the trial's goal on any rev is its
      * ✓, dated `day` unless it already has one. Returns whether anything changed; junk changes nothing.
      */
@@ -1507,12 +1507,12 @@ export function createTrialStore(storage = browserStorage(), key = LEADERBOARD.t
 }
 
 /** A queued 💪 trial best, or null: { playerId, trial, rev, pipes, name }; `name` as queued (null with no username yet). */
-function normalizeTrialEntry(raw) {
+function normalizeTrialEntry(raw, minPipes = 1) {
   if (!raw || typeof raw !== 'object' || typeof raw.playerId !== 'string' || !ID_RE.test(raw.playerId)) return null;
   const { trial, rev, pipes } = raw;
   // A trial id by shape, not by this build's list: a newer build's queued best still posts from an older one.
   if (typeof trial !== 'string' || !TRIAL_KEY_RE.test(trial) || !Number.isInteger(rev) || rev < 1 || rev > 999999) return null;
-  if (!Number.isInteger(pipes) || pipes < 1 || pipes > TRIAL_PIPES_MAX) return null;
+  if (!Number.isInteger(pipes) || pipes < minPipes || pipes > TRIAL_PIPES_MAX) return null;
   const name = typeof raw.name === 'string' && validateName(raw.name).ok ? raw.name : null;
   return { playerId: raw.playerId, trial, rev, pipes, name };
 }
@@ -1528,7 +1528,7 @@ const trialEntryId = (e) => `${e.playerId}:${e.trial}:${e.rev}`;
  * and stop, so the next sync sends it. Its run row goes first: the caller holds a post back while its run waits.
  */
 export function createTrialQueue(storage = browserStorage(), { key = LEADERBOARD.trialQueueKey, max = LEADERBOARD.trialQueueMax } = {}) {
-  const q = createPostQueue(storage, { key, max, normalize: normalizeTrialEntry, idOf: trialEntryId });
+  const q = createPostQueue(storage, { key, max, normalize: (raw) => normalizeTrialEntry(raw), idOf: trialEntryId });
   return {
     load: q.load,
     add: q.add,
@@ -1553,7 +1553,19 @@ export function createTrialQueue(storage = browserStorage(), { key = LEADERBOARD
  * ('too soon', offline, a server without the function).
  */
 export async function submitTrialScore(entry, opts = {}) {
-  const e = normalizeTrialEntry(entry);
+  return postTrialEntry(normalizeTrialEntry(entry), opts);
+}
+
+/**
+ * A rename carried to this player's 💪 rows (plan 71): submitTrialScore's post and answers, at a stored row's own pipes,
+ * which may be 0 (a queued best is 1 or more). At or below the stored row it raises nothing: the server answers 'kept'
+ * and renames the player's trial rows.
+ */
+export async function submitTrialCarry(entry, opts = {}) {
+  return postTrialEntry(normalizeTrialEntry(entry, 0), opts);
+}
+
+async function postTrialEntry(e, opts) {
   if (!e || !e.name) return 'rejected';
   const body = { p_player_id: e.playerId, p_name: e.name, p_trial: e.trial, p_rev: e.rev, p_pipes: e.pipes };
   const out = await request('/rpc/submit_trial_score', { method: 'POST', errors: true, body }, opts);
@@ -1590,8 +1602,9 @@ export async function fetchTrialBoard(playerId, trial, opts = {}) {
 
 /**
  * This player's own 💪 bests on the board (trial_bests; plan 33, 3.5), every trial and rev, from any device: [{ id, rev,
- * best }] (junk entries dropped; a newer build's trial kept, the store records only known ones), or null for a junk id
- * (never sent) or no answer.
+ * best, stored }] (junk entries dropped; a newer build's trial kept, the store records only known ones), or null for a
+ * junk id (never sent) or no answer. `best` is the higher of the stored row and an unreleased held post; `stored` is
+ * the stored row's own pipes (0 to 10000), null for a held-only best or a server from before plan 71 (no carry).
  */
 export async function fetchTrialBests(playerId, opts = {}) {
   if (typeof playerId !== 'string' || !ID_RE.test(playerId)) return null;
@@ -1599,7 +1612,7 @@ export async function fetchTrialBests(playerId, opts = {}) {
   if (!Array.isArray(out)) return null;
   return out
     .filter((e) => e && typeof e.id === 'string' && TRIAL_KEY_RE.test(e.id) && Number.isInteger(e.rev) && e.rev >= 1 && e.rev <= 999999 && COUNT(e.best) && e.best <= TRIAL_PIPES_MAX)
-    .map((e) => ({ id: e.id, rev: e.rev, best: e.best }));
+    .map((e) => ({ id: e.id, rev: e.rev, best: e.best, stored: COUNT(e.stored) && e.stored <= TRIAL_PIPES_MAX ? e.stored : null }));
 }
 
 /**
