@@ -8,6 +8,18 @@ import { LOCALES } from './i18n.js';
 
 export const CHANGELOG = [
   {
+    version: '0.40.2',
+    date: '14 Dec 2026',
+    notes: {
+      en: [
+        "🏆 Leaderboard fixes: one player's name can no longer blank a whole board, and a new username now shows on all your boards.",
+      ],
+      'zh-Hans': [
+        '🏆 排行榜修复：不会再因为某位玩家的名字导致整个排行榜空白；你改的新用户名现在会显示在你所有的排行榜上。',
+      ],
+    },
+  },
+  {
     version: '0.40.1',
     date: '13 Dec 2026',
     notes: {
