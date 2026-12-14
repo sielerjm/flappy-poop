@@ -267,6 +267,16 @@ test('the carry: a held-only best (stored null) is not sent; a stored 0 is; notO
   let d = make({ bests: [stored({ stored: null })] });
   await d.dev.carryTrialRename(P);
   assert.deepEqual([d.asked.length, d.sent.length, d.dev.trialCarryStore.load()], [1, 0, null], 'held-only: nothing sent, nothing marked');
+  await d.dev.carryTrialRename(P);
+  assert.equal(d.asked.length, 1, 'nothing stored: not asked again this page load');
+  d.dev.save = { ...d.dev.save, name: 'Newer' };
+  d.dev.renameStore.set({ id: P, name: 'Newer' });
+  await d.dev.carryTrialRename(P);
+  assert.equal(d.asked.length, 2, 'a new name is asked about again');
+  d = make({ bests: null });
+  await d.dev.carryTrialRename(P);
+  await d.dev.carryTrialRename(P);
+  assert.equal(d.asked.length, 2, 'no answer: asked again at the next sync');
 
   d = make({ bests: [stored({ id: 'tailgate', stored: null }), stored({ best: 5, stored: 0 })] });
   await d.dev.carryTrialRename(P);
@@ -314,6 +324,12 @@ test('the carry: a held-only best (stored null) is not sent; a stored 0 is; notO
   await d.dev.carryTrialRename(P); // never rejects
   assert.equal(d.dev.trialCarryStore.load(), null);
 
+  // A new rename typed here clears the mark, so a rename back to a name carried before is carried again.
+  d = make({ bests: [stored()], mark: { id: P, name: 'Newbie' } });
+  d.dev.noteRename('Newbie');
+  assert.equal(d.dev.trialCarryStore.load(), null, 'noteRename clears the mark');
+  await d.dev.carryTrialRename(P);
+  assert.equal(d.sent.length, 1, 'and the rename is carried again');
   // A Load (forgetRename) and a sign-out drop the mark with the rename.
   d = make({ bests: [stored()], mark: { id: P, name: 'Newbie' } });
   d.dev.forgetBoardCache = () => {};

@@ -2668,8 +2668,9 @@ export class Play extends Phaser.Scene {
    * asked again (the page-load pull may be stale) and one entry with a stored row is posted at its stored pipes under the
    * new name: it raises nothing, so the server answers 'kept' and renames all the player's trial rows. A held-only best
    * (stored null) is never sent: there is no row to rename and a post would add a held one. 'ok' or 'kept' sets the mark;
-   * any other answer leaves it for the next sync. The rename itself stays until a 🏆 post that answers ok clears it.
-   * Never rejects or throws.
+   * any other answer leaves it for the next sync. An answer with no stored entry is not asked again this page load for
+   * that id and name (trialCarryNone). The rename itself stays until a 🏆 post that answers ok clears it. Never rejects
+   * or throws.
    */
   carryTrialRename(id) {
     try {
@@ -2678,9 +2679,12 @@ export class Play extends Phaser.Scene {
       if (!this.trialCarryStore || !id || !name || !p || p.id !== id || p.name !== name || !this.trialsOpenNow()) return Promise.resolve();
       const mark = this.trialCarryStore.load();
       if (mark && mark.id === id && mark.name === name) return Promise.resolve();
+      const key = `${id}:${name}`;
+      if (this.trialCarryNone === key) return Promise.resolve();
       return Promise.resolve(this.fetchOwnTrialBests(id))
         .then((list) => {
           const e = Array.isArray(list) ? list.find((b) => Number.isInteger(b?.stored)) : null;
+          if (Array.isArray(list) && !e) this.trialCarryNone = key; // nothing stored to carry: not asked again this page load
           if (!e || this.save?.id !== id || this.save?.name !== name) return null;
           return this.postTrialCarry({ playerId: id, name, trial: e.id, rev: e.rev, pipes: e.stored }).then((res) => {
             if (res === 'ok' || res === 'kept') this.trialCarryStore.set({ id, name });
@@ -2812,7 +2816,9 @@ export class Play extends Phaser.Scene {
 
   /** The save panel stored a username typed on this device: it is a rename the board should take. */
   noteRename(name) {
-    if (this.save?.id) this.renameStore.set({ id: this.save.id, name });
+    if (!this.save?.id) return;
+    this.renameStore.set({ id: this.save.id, name });
+    this.trialCarryStore?.clear(); // a new rename is carried to the 💪 rows again, even back to a name carried before (plan 71)
   }
 
   /**
