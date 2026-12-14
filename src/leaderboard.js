@@ -1168,6 +1168,19 @@ function offsetField(offset) {
 }
 
 /**
+ * A board page's rows in rank order (plan 71, D2): a row whose name the game cannot show (a string that fails
+ * validateName, e.g. blank once trimmed) is left out and the rest of the page stands; any other junk row, a name that
+ * is not text included, still makes the page null. The server leaves such rows out once its schema is pasted, so this
+ * is a safety net against one without it (a rank gap there is acceptable).
+ */
+function boardRows(out, normalize) {
+  const shown = out.filter((raw) => !(raw && typeof raw === 'object' && typeof raw.name === 'string' && !validateName(raw.name).ok));
+  const rows = shown.map(normalize);
+  if (rows.some((r) => r === null)) return null;
+  return rows.sort((a, b) => a.rank - b.rank);
+}
+
+/**
  * The rows a board page asks for (plan 35, 4.5): `limit`, or one more with opts.peek, so the page knows
  * whether another follows (a board of exactly 25 or 50 rows offered an empty next page). The server
  * caps p_limit at 100, so 26 needs no schema change.
@@ -1188,9 +1201,7 @@ export async function fetchDailyBoard(playerId, day = null, opts = {}) {
   const d = typeof day === 'string' && DAY_RE.test(day) ? day : null;
   const out = await request('/rpc/daily_board', { method: 'POST', body: { p_player_id: id, p_day: d, p_limit: pageLimit(limit, opts), ...offsetField(opts.offset) } }, opts);
   if (!Array.isArray(out)) return null;
-  const rows = out.map(normalizeDailyRow);
-  if (rows.some((r) => r === null)) return null;
-  return rows.sort((a, b) => a.rank - b.rank);
+  return boardRows(out, normalizeDailyRow);
 }
 
 /** A 🧩 board row { rank, name, pieces, onDay, award ('decorated' | 'plain' | null), me, total } from advent_board, or null (plan 17, 2.16). */
@@ -1214,9 +1225,7 @@ export async function fetchAdventBoard(playerId, season = null, opts = {}) {
   const y = Number.isInteger(season) ? season : null;
   const out = await request('/rpc/advent_board', { method: 'POST', body: { p_player_id: id, p_season: y, p_limit: pageLimit(limit, opts), ...offsetField(opts.offset) } }, opts);
   if (!Array.isArray(out)) return null;
-  const rows = out.map(normalizeAdventRow);
-  if (rows.some((r) => r === null)) return null;
-  return rows.sort((a, b) => a.rank - b.rank);
+  return boardRows(out, normalizeAdventRow);
 }
 
 /** A 🏅 board row { rank, name, best, gold, silver, bronze, events, me } from a server row, or null. */
@@ -1238,9 +1247,7 @@ export async function fetchTournamentBoard(playerId, opts = {}) {
   const id = typeof playerId === 'string' && ID_RE.test(playerId) ? playerId : null;
   const out = await request('/rpc/tournament_board', { method: 'POST', body: { p_player_id: id, p_limit: pageLimit(limit, opts), ...offsetField(opts.offset) } }, opts);
   if (!Array.isArray(out)) return null;
-  const rows = out.map(normalizeMedalRow);
-  if (rows.some((r) => r === null)) return null;
-  return rows.sort((a, b) => a.rank - b.rank);
+  return boardRows(out, normalizeMedalRow);
 }
 
 /** A board row { name, score, toilet, level } from a server row, or null. A missing level reads as 1. */
@@ -1578,9 +1585,7 @@ export async function fetchTrialBoard(playerId, trial, opts = {}) {
   const id = typeof playerId === 'string' && ID_RE.test(playerId) ? playerId : null;
   const out = await request('/rpc/trial_board', { method: 'POST', body: { p_player_id: id, p_trial: trial, p_limit: limit, ...offsetField(opts.offset) } }, opts);
   if (!Array.isArray(out)) return null;
-  const rows = out.map(normalizeTrialRow);
-  if (rows.some((r) => r === null)) return null;
-  return rows.sort((a, b) => a.rank - b.rank);
+  return boardRows(out, normalizeTrialRow);
 }
 
 /**

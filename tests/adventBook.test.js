@@ -189,7 +189,7 @@ test('fetchAdventBoard: advent_board\'s rows in rank order (pieces, on-day count
   const paged = boardFetch({ body: [] });
   assert.deepEqual(await fetchAdventBoard('nope', 'x', { fetch: paged, config: BCONFIG, offset: 10 }), []);
   assert.deepEqual(paged.calls[0].body, { p_player_id: null, p_season: null, p_limit: BCONFIG.limit, p_offset: 10 }, 'a bad id or season is sent as null');
-  for (const bad of [{ name: '' }, { pieces: 30 }, { on_day: -1 }, { award: 'gold' }, { rank: 0 }]) {
+  for (const bad of [{ name: 7 }, { pieces: 30 }, { on_day: -1 }, { award: 'gold' }, { rank: 0 }]) {
     assert.equal(await fetchAdventBoard(PID, 2026, { fetch: boardFetch({ body: [row(1, bad)] }), config: BCONFIG }), null, JSON.stringify(bad));
   }
   assert.equal(await fetchAdventBoard(PID, 2026, { fetch: boardFetch({ status: 500, body: 'x' }), config: BCONFIG }), null);

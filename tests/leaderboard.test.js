@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { LEADERBOARD, TUNING } from '../src/config.js';
 import { createSubmitStore, createMergeStore, createRenameStore, createTournamentQueue, nameAction, submitPlan, submitPlans, withOwnRows, boardPage, submitScore, submitTournament, checkNameAvailable, mergePlayers, fetchPlayerName, fetchTop, fetchRank, fetchTournamentBoard, submitDailyScore, fetchDailyBoard, createCareerStore, submitCounters, claimAchievements, fetchPlayerStats, createEduShareStore, shareEducation, renameEducation, unshareEducation, submitEducationGrades, fetchEducationBoard, enrolResearch, submitResearchEvents, deleteResearch, submitTrialScore, createTrialQueue, fetchTrialBoard, fetchTrialBests, createTrialStore } from '../src/leaderboard.js';
+import { BLANK_NAMES, KEPT_NAMES } from './support/names.js';
 
 const config = { dataApi: 'https://x.example/rest/v1', publishableKey: 'sb_publishable_test', timeoutMs: 50, limit: 10, maxScore: 200 };
 
@@ -505,7 +506,7 @@ test('fetchTournamentBoard: the rows in rank order with me, or null on junk / fa
   assert.deepEqual(await fetchTournamentBoard(null, { fetch: anon, config }), []);
   assert.deepEqual(anon.calls[0].body, { p_player_id: null, p_limit: config.limit }, 'no id: no caller row');
   assert.equal(await fetchTournamentBoard(ID, { fetch: fakeFetch({ body: [{ ...rows[0], gold: -1 }] }), config }), null);
-  assert.equal(await fetchTournamentBoard(ID, { fetch: fakeFetch({ body: [{ ...rows[0], name: '' }] }), config }), null);
+  assert.deepEqual(await fetchTournamentBoard(ID, { fetch: fakeFetch({ body: [{ ...rows[0], name: '' }] }), config }), [], 'a row with no name to show is left out (plan 71, D2)');
   assert.equal(await fetchTournamentBoard(ID, { fetch: fakeFetch({ status: 500 }), config }), null);
 });
 
@@ -597,7 +598,8 @@ test('fetchDailyBoard: the rows in rank order with me and the total, or null on 
   const loose = fakeFetch({ body: [] });
   assert.deepEqual(await fetchDailyBoard('nope', 'garbage', { fetch: loose, config }), []);
   assert.deepEqual(loose.calls[0].body, { p_player_id: null, p_day: null, p_limit: config.limit }, 'a bad id or day is sent as null (the server picks today)');
-  assert.equal(await fetchDailyBoard(DPID, null, { fetch: fakeFetch({ body: [row(1, { name: '' })] }), config }), null, 'one bad row → null');
+  assert.deepEqual(await fetchDailyBoard(DPID, null, { fetch: fakeFetch({ body: [row(1, { name: '' })] }), config }), [], 'a row with no name to show is left out (plan 71, D2)');
+  assert.equal(await fetchDailyBoard(DPID, null, { fetch: fakeFetch({ body: [row(1, { name: 7 })] }), config }), null, 'one junk row → null');
   assert.equal(await fetchDailyBoard(DPID, null, { fetch: fakeFetch({ body: [row(1, { score: 'x' })] }), config }), null);
   assert.equal(await fetchDailyBoard(DPID, null, { fetch: fakeFetch({ status: 500, body: 'x' }), config }), null);
   assert.equal(await fetchDailyBoard(DPID, null, { fetch: fakeFetch(), config: { ...config, dataApi: '' } }), null);
@@ -1233,6 +1235,30 @@ test('fetchTrialBoard: trial_board for the trial with the caller, the top LEADER
   assert.equal(await fetchTrialBoard(ID, 'squeeze', { fetch: fakeFetch({ status: 200, body: [{ ...rows[0], pipes: -1 }] }), config }), null, 'a junk row');
   assert.equal(await fetchTrialBoard(ID, 'squeeze', { fetch: fakeFetch({ status: 200, body: { rows } }), config }), null);
   assert.equal(await fetchTrialBoard(ID, 'squeeze', { fetch: fakeFetch({ status: 500 }), config }), null, 'offline');
+});
+
+// Plan 71 (D2, AUD-200): a board page keeps its other rows when one name cannot be shown. The server leaves such rows
+// out once its schema is pasted; this is the game's safety net against a server without it (a rank gap is acceptable).
+test('board readers: a row whose name the game cannot show is dropped and the rest of the page stands; other junk still nulls the page (plan 71)', async () => {
+  const { fetchAdventBoard } = await import('../src/leaderboard.js');
+  const boards = [
+    { name: '🌞', read: (fetch) => fetchDailyBoard(DPID, '2026-11-10', { fetch, config }), row: (rank, name) => ({ rank, name, score: 100 - rank, level: 5, pipes: 50, me: false, total: 3 }), junk: { score: 'x' } },
+    { name: '🧩', read: (fetch) => fetchAdventBoard(DPID, 2026, { fetch, config }), row: (rank, name) => ({ rank, name, pieces: 20 - rank, on_day: 5, award: null, me: false, total: 3 }), junk: { pieces: 30 } },
+    { name: '🏅', read: (fetch) => fetchTournamentBoard(ID, { fetch, config }), row: (rank, name) => ({ rank, name, best_score: 40, gold: 3 - rank, silver: 0, bronze: 0, events: 2, me: false }), junk: { gold: -1 } },
+    { name: '💪', read: (fetch) => fetchTrialBoard(ID, 'squeeze', { fetch, config }), row: (rank, name) => ({ rank, name, pipes: 40 - rank, me: false, total: 3 }), junk: { pipes: -1 } },
+  ];
+  for (const b of boards) {
+    for (const { name: blank, label } of [{ name: '', label: 'empty' }, ...BLANK_NAMES]) {
+      const page = await b.read(fakeFetch({ body: [b.row(1, 'Alice'), b.row(2, blank), b.row(3, 'Carol')] }));
+      assert.deepEqual(page?.map((r) => [r.rank, r.name]), [[1, 'Alice'], [3, 'Carol']], `${b.name} ${label}: the other rows stay`);
+    }
+    for (const kept of KEPT_NAMES) {
+      const page = await b.read(fakeFetch({ body: [b.row(1, kept)] }));
+      assert.deepEqual(page?.map((r) => r.name), [kept], `${b.name}: a name the game keeps stays (${JSON.stringify(kept)})`);
+    }
+    assert.equal(await b.read(fakeFetch({ body: [b.row(1, 'Alice'), { ...b.row(2, 'Bob'), ...b.junk }] })), null, `${b.name}: a junk row still nulls the page`);
+    assert.equal(await b.read(fakeFetch({ body: [b.row(1, 'Alice'), { ...b.row(2, 'Bob'), name: null }] })), null, `${b.name}: a name that is not text is junk`);
+  }
 });
 
 test('fetchTrialBests: trial_bests for the player, [{ id, rev, best }] cleaned, or null (plan 33, 4.1)', async () => {
