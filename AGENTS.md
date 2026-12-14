@@ -108,7 +108,14 @@ a username belongs to the player holding it on the board (`submit_score` raises
 'name taken'; the panel asks `name_available` first through `Play.checkNameAvailable`
 and refuses the name with the Sign in steps; the board cannot say → saved locally,
 `saveNameOffline`; a refused sync sets `Play.boardNameTaken`, shown by the panel and
-the 🏆 footer). **Sign in, Sign out, Merge players…** (plan 44, 0.29.0; the save panel's words, replacing Load and Clear).
+the 🏆 footer). **The name rule** (plan 71): the server's internal `name_ok(text)` refuses a name that is blank once trimmed with
+JavaScript's `trim()` set (spelled as explicit code points, matching `validateName`), besides the old 1 to 16 characters and no control
+character; every function that takes a name uses it (the post functions, `name_available`, `player_stats`' lookup by name,
+`link_online_player`); the table CHECKs are unchanged. The board functions (🏅, 🌞, 🧩 and
+`trial_rows` for 💪) and `board_tags` leave out a row whose shown name (the 🏆 name if any, else its own) fails `name_ok`, before ranks are
+counted, for everyone including its own player. The game's readers (`src/leaderboard.js` `boardRows`) for 🌞, 🧩, 🏅 and 💪 drop a row
+whose name is a string failing `validateName` and keep the rest of the page; any other junk row still makes the page null. `fetchTop`
+(🏆) is unchanged. **Sign in, Sign out, Merge players…** (plan 44, 0.29.0; the save panel's words, replacing Load and Clear).
 Signed out, the panel shows only **Sign in** and **Create user**, each with its own screen and ‹ Back. Sign in
 pastes a code: a preview card from the code alone (no server call), a line for a guest's progress, then one
 tap. A guest's progress joins the code's player: the code's state wins, `queueMerge(code id, guest id)`
@@ -430,6 +437,11 @@ post queue (`createTrialQueue`, `flappyPoop.trialQueue`, `trialQueueMax` 20, ent
 The run row (`runStats`: `mode` 'trial', `trial` and `trial_rev` as row fields beside `mode`, score = `data.pipes`) is queued first and its
 queue entry pinned until the trial's post goes (`waitsForRun` learns 'trial'; `Play.runBehindUnposted`), as the single and daily rows are.
 `syncLeaderboard` runs `drainTrial` after `drainDaily` and its answers, then `pullTrialBests` and `pullTrialPlaces` once a page load.
+**The rename carry** (plan 71, `Play.carryTrialRename`, after `pullTrialPlaces` and before the 🏆 posts): while a rename typed here is pending
+and not yet carried (`trialCarryStore`, localStorage `flappyPoop.trialCarry`, cleared by `signOut` and `forgetRename`) and Trials are open, it
+re-pulls `trial_bests` and posts one entry with a stored row at its stored pipes under the new name through `submitTrialCarry` (0 allowed;
+`submitTrialScore` keeps 1 or more); 'ok' or 'kept' marks it. The trial post never clears the rename store (only a 🏆 post that answers ok
+does). A held-only best is never sent.
 `Play.trialBoard(id)` (the top 10 and the player's own row, also refreshing the place), `fetchTrialRows`, `fetchTrialStats` and `postTrialScore`
 are the methods the smoke stubs; `Play.trialPlaceAfter(sync, trial)` gives Over's place cell once the post settles (null when the board has
 no row of the player's, undefined when it could not be read). Career: `trialGames` joins the counters (`runDeltas`, `countsAsRun`: no run badge,
@@ -437,7 +449,7 @@ no streak day; the 🎮 Games 1000 badge still counts `games` + `dailyGames` onl
 **The screens.** From the date, 💪 (with "x/7") takes the Advent button's slot on the ready screen and the Advent button is hidden
 (`refreshAdventButton`); the Advent book stays reachable from the save panel's 🧩 Advent. A TEST badge sits under the 💪 in test mode.
 `src/scenes/Trials.js` (overlay `'trials'`): seven numbered rows over the chosen trial's detail (rule, "Off: items, farts, shop", the goal, your
-best and place, the top 10 and your own place, no pages yet), tier 2 shown 🔒 "Locked" until three ✓, a footer "Completed x/7", Play (Practice
+best and place, the top 10 and your own place, no pages yet; `showBoard(board, failed)`: a failed board read shows the `leaderboardOffline` line in the empty line's place, nothing while loading), tier 2 shown 🔒 "Locked" until three ✓, a footer "Completed x/7", Play (Practice
 in test mode). The HUD line "💪 3 · Squeeze · Best 41" takes the level bar's place. Over shows the trial's name as its headline, pipes, best,
 ✓ and the place cell, with Retry | 💪 Trials | Home (`Play.startAgain('trial:<id>')`) and no Share. The profile has a 💪 section between
 Tournament and Career ("Completed x/7", one row per trial from `trialProfileRows`; another player's from `player_stats.trial`).
@@ -445,11 +457,11 @@ Tournament and Career ("Completed x/7", one row per trial from `trialProfileRows
 rev)`, owner-only like the other score tables); `trial_catalog()` (the `(id, rev)` list, pinned to `TRIALS` by a test);
 `submit_trial_score` (the run's row must exist first and its hold must pass; keeps the larger: 'ok' or 'kept', both drop the queued entry;
 'not_open' before 2027-01-01; raises 'too soon' within 5 s of the player's last trial post on any trial, 'name taken', and 'bad ...' on bad
-input); `trial_board(p_player_id, p_trial, p_limit 10, p_offset 0)` (the current `rev`, hidden players left out, the caller's own row kept
-and flagged `me`); `trial_bests` (every rev, held bests included); `player_stats.trial` (`id`, `best`, `place`, `maxPipes`);
+input; a post that raises nothing still renames the player's trial rows, all trials and revs, when they carry another name, paced by the same 5 s check from the latest trial `posted_at`, `updated_at` or held post); `trial_board(p_player_id, p_trial, p_limit 10, p_offset 0)` (the current `rev`, hidden players left out, the caller's own row kept
+and flagged `me`); `trial_bests` (every rev, held bests included; entries `{ id, rev, best, stored }`: best = the higher of the stored row and an unreleased held post, stored = the stored row's own pipes or null for a held-only best); `player_stats.trial` (`id`, `best`, `place`, `maxPipes`);
 `run_row_problem`'s trial branch (the catalog id, level 3, score = `data.pipes`) and `run_limits`' `trial_pair_ms` and `trial_level`;
 `hold_run` / `release_run` trial branches (a held run takes the player's row off that trial's board and stays off until a release or a
-higher run); `fold_player` (keeps the larger per `(trial, rev)`) and `player_by_name` (reaches a player who only flew trials). Every
+higher run); `fold_player` (keeps the larger per `(trial, rev)` and leaves the kept player's trial rows under one name) and `player_by_name` (reaches a player who only flew trials). Every
 trial branch is explicit; a trial row never falls into a Daily `else`. The schema paste is held to the push week (once pasted, a push from `main` needs
 `--no-schema-check` until plan 33 lands). Tests: `levelDiff`, `trials`, `playTrial`, `trialProfile`, `trialSchema`, `trialSync`, `trialWire`,
 and the smoke's `trials` section.
