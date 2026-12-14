@@ -280,9 +280,10 @@
 --   undo plan 71 (a name must be one a board can show, name_ok; a board leaves out a row whose shown
 --     name is not): restore submit_score, name_available, submit_tournament, tournament_board,
 --     submit_daily_score, daily_board, advent_board, board_tags, share_education, rename_education,
---     player_stats, submit_trial_score, trial_rows, link_online_player and fold_player (a trial post
---     that raises nothing renames; a fold keeps one trial name) from git (0.40.1, f5ce751) and run
---     this file; then drop function public.name_ok(text).
+--     player_stats, submit_trial_score, trial_rows, link_online_player, fold_player (a trial post
+--     that raises nothing renames; a fold keeps one trial name) and trial_bests (each best says its
+--     stored row's pipes) from git (0.40.1, f5ce751) and run this file; then drop function
+--     public.name_ok(text).
 --   undo the boards' races (plan 39, 2.4b), before online races' undo: restore finish_match, submit_score,
 --     submit_tournament, run_row_problem, post_must_hold, post_run, hold_run and release_run from git
 --     (2.4a) and run this file; then drop function public.online_count_race(bigint),
@@ -4454,7 +4455,8 @@ $$;
 -- trial_bests: the player's own 💪 bests, every trial and rev they have a row or an unreleased held post on, each the
 -- higher of the two (their own view, as own_best), so a device pulls its bests and its ✓ (a best at the trial's goal
 -- on any rev) at sync. By the player's own secret id (resolved), never by name; null for a malformed id.
--- [{ id, rev, best }] by id, then rev.
+-- [{ id, rev, best, stored }] by id, then rev. stored: the stored row's own pipes, null when the player has no row
+-- on that trial and rev (plan 71), so a device carries a rename with a post that raises nothing.
 create or replace function public.trial_bests(p_player_id text)
 returns jsonb
 language sql
@@ -4465,14 +4467,15 @@ as $$
   select case
     when p_player_id is null or p_player_id !~ '^[A-Za-z0-9_-]{22}$' then null
     else coalesce((
-      select jsonb_agg(jsonb_build_object('id', b.trial, 'rev', b.rev, 'best', b.best) order by b.trial, b.rev)
+      select jsonb_agg(jsonb_build_object('id', b.trial, 'rev', b.rev, 'best', b.best, 'stored', b.stored)
+                       order by b.trial, b.rev)
       from (
-        select y.trial, y.rev, max(y.pipes)::int as best
+        select y.trial, y.rev, max(y.pipes)::int as best, (max(y.pipes) filter (where y.stored))::int as stored
         from (
-          select x.trial, x.rev, x.pipes from public.trial_scores x
+          select x.trial, x.rev, x.pipes, true as stored from public.trial_scores x
           where x.player_id = public.resolve_player(p_player_id)
           union all
-          select h.trial, h.trial_rev, coalesce(h.pipes, h.score) from public.held_scores h
+          select h.trial, h.trial_rev, coalesce(h.pipes, h.score), false from public.held_scores h
           where h.player_id = public.resolve_player(p_player_id) and h.board = 'trial' and h.released_at is null
         ) y
         group by y.trial, y.rev
@@ -7096,7 +7099,7 @@ returns text
 language sql
 immutable
 as $$
-  select '318a0d4d31c36028'::text; -- schema stamp
+  select '2b9d84e93a36d5a9'::text; -- schema stamp
 $$;
 revoke execute on function public.schema_version() from public, authenticated;
 grant  execute on function public.schema_version() to anon;
