@@ -1855,7 +1855,9 @@ async function liveView(db) {
     aliasName: await call('select public.player_name($1) as r', [id('UpCarolOld')]),
     available: await call('select public.name_available($1, $2) as r', ['upalice', id('UpZed')]),
     profiles: [await profile(id('UpAlice'), null), await profile(null, 'UpDave'), await profile(id('UpCarolOld'), null)],
-    tags: (await call('select public.board_tags($1::text[]) as r', [['UpAlice', 'UpBob', 'UpDave', 'Nobody']]))[0].r,
+    // board_tags' entries by name: the array's order is not part of its answer (no caller reads it in order), and
+    // plan 71's name filter moved the planner's pick of it.
+    tags: (await call('select public.board_tags($1::text[]) as r', [['UpAlice', 'UpBob', 'UpDave', 'Nobody']]))[0].r.sort((a, b) => (a.name < b.name ? -1 : 1)),
   };
 }
 
