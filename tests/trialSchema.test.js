@@ -578,7 +578,7 @@ test('a hidden player leaves every trial board but their own view of it; their h
   assert.deepEqual(line(await tboard(db, null)), ['1 Ann 40', '2 Hidey 30', '3 Bob 20'], 'unflagged: back');
 });
 
-test("trial_bests: the player's own bests, every trial and rev, each the higher of the stored row and a held post; by their own id (resolved), never by name", async () => {
+test("trial_bests: the player's own bests, every trial and rev, each the higher of the stored row and a held post, with the stored row's own pipes (null when none, plan 71); by their own id (resolved), never by name", async () => {
   const db = await dbOn();
   const P = id('TtP');
   assert.deepEqual(await bests(db, P), [], 'none yet');
@@ -591,10 +591,17 @@ test("trial_bests: the player's own bests, every trial and rev, each the higher 
   const R = await trialRun(db, P, { pipes: 31 });
   await hold(db, P, R);
   assert.equal(await tpost(db, P, 'Bester', 31), 'kept');
-  assert.deepEqual(await bests(db, P), [{ id: 'rush_hour', rev: 1, best: 11 }, { id: 'squeeze', rev: 1, best: 31 }, { id: 'squeeze', rev: 2, best: 3 }]);
+  await tunpace(db, P);
+  await hold(db, P, await flown(db, P, 'Bester', 9, 'tailgate')); // its row moves to held_scores: nothing stored on tailgate
+  assert.deepEqual(await bests(db, P), [
+    { id: 'rush_hour', rev: 1, best: 11, stored: 11 },
+    { id: 'squeeze', rev: 1, best: 31, stored: 26 },
+    { id: 'squeeze', rev: 2, best: 3, stored: 3 },
+    { id: 'tailgate', rev: 1, best: 9, stored: null },
+  ], 'best is the higher of the two; stored is the stored row alone');
   const M = id('TtOld');
   await db.query('insert into public.player_aliases (alias_id, canonical_id) values ($1, $2)', [M, P]);
-  assert.deepEqual((await bests(db, M)).length, 3, 'an old id reads the player it was merged into');
+  assert.deepEqual((await bests(db, M)).length, 4, 'an old id reads the player it was merged into');
 });
 
 test("player_stats' trial: for each trial a player flew, their best and place on its current rev and their most pipes on any rev; by name as anyone sees it, by id with their own held best", async () => {

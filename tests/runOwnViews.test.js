@@ -141,7 +141,7 @@ test("a held 💪 trial best (plan 33) on its player's own views: trial_board's 
   assert.equal(await tpost(H, 'Holdy', 50), 'kept', 'held: answered as a post that raised nothing');
   assert.deepEqual(await tb(A), ['Ann 40 me', 'Holdy 10'], 'others see the stored best');
   assert.deepEqual(await tb(H), ['Holdy 50 me', 'Ann 40'], 'the held player sees their held best, once, at its rank');
-  assert.deepEqual((await asAnon(db, 'select public.trial_bests($1) as r', [H])).rows[0].r, [{ id: 'squeeze', rev: 1, best: 50 }]);
+  assert.deepEqual((await asAnon(db, 'select public.trial_bests($1) as r', [H])).rows[0].r, [{ id: 'squeeze', rev: 1, best: 50, stored: 10 }]);
   assert.deepEqual((await stats(db, { pid: H })).trial, [{ id: 'squeeze', best: 50, place: 1, maxPipes: 50 }]);
   assert.deepEqual((await stats(db, { name: 'Holdy' })).trial, [{ id: 'squeeze', best: 10, place: 2, maxPipes: 10 }]);
 });
