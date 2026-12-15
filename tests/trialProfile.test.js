@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { TUNING as T } from '../src/config.js';
 import { TRIALS, trialRows, trialProfileRows } from '../src/trials.js';
+import './support/scenes.js'; // the Phaser stand-in, for Stats.otherView
 
 test('own sheet: the overlay\'s rows as they are (✓, best on this rev, place, locks: four levels cleared opens 1 to 4), with x/7', () => {
   const cleared = { high_low: '2027-01-01', fast_food: '2027-01-02', rush_hour: '2027-01-03' };
@@ -54,4 +55,16 @@ test('Stats draws the 💪 section between Tournaments and Career, only once Tri
   assert.ok(tour > 0 && tour < trials && trials < career, 'Tournaments < 💪 Trials < Career');
   assert.match(src, /trialProfileRows\(/);
   assert.match(src, /trialsOpenNow\?\.\(\)/, 'gated on Play.trialsOpenNow');
+});
+
+test('another player\'s sheet carries their 💪 list into the view (Stats.otherView keeps server.trial), so the section shows for them (plan 72 Preview A finding)', async () => {
+  const { Stats } = await import('../src/scenes/Stats.js');
+  const server = { found: true, name: 'Rival', single: { maxLevel: 5, wins: 0 }, daily: {}, tournament: {}, counters: {}, achievements: [], trial: [{ id: 'squeeze', best: 12, place: 5, maxPipes: 40 }] };
+  const play = { fetchProfile: async () => server, educationAvailable: () => false };
+  const view = await Stats.prototype.otherView.call({ askedName: 'Rival', sharedEduView: () => null }, play);
+  assert.deepEqual(view.trial, server.trial);
+  const p = trialProfileRows(view.trial, view.single);
+  assert.deepEqual(p.rows.map((r) => r.locked), [false, false, false, false, true, true, true], 'their four cleared levels open trials 1 to 4');
+  const older = await Stats.prototype.otherView.call({ askedName: 'Rival', sharedEduView: () => null }, { ...play, fetchProfile: async () => ({ ...server, trial: undefined }) });
+  assert.equal(trialProfileRows(older.trial, older.single), null, 'an older server with no trial key: no section');
 });

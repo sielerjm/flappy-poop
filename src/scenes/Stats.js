@@ -256,6 +256,8 @@ export class Stats extends Phaser.Scene {
       earned: server.achievements.map((a) => ({ entry: achievementById(a.id), at: a.at })).filter((b) => b.entry),
       locked: openQuests(utcDayKey()).filter((e) => !earnedIds.has(e.id) && !earnedIds.has(e.hiddenBy)),
       tags: server.tags ?? [],
+      // Their 💪 Trials (player_stats.trial; null from an older server: no section). Without it their sheet never showed one (plan 72, Preview A).
+      trial: server.trial ?? null,
       // Their day streaks, as the server counts them (plan 34, 34.14); none from a server before 34.14.
       streaks: server.streaks ?? null,
       // Only when they share it, and only on a device with education mode unlocked.
