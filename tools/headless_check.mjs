@@ -9205,13 +9205,28 @@ export async function run(url = DEFAULT_URL, { only = null, date = null } = {}) 
       await evaluate(`import('./src/ui/savePanel.js').then((m) => (m.closeSavePanel(), true))`);
       ok(Boolean(book.season) && book.shown && String(book.text).includes('Advent'), `1 Jan, a piece holder: the save panel's 🧩 Advent button is the book's way in (${JSON.stringify(book)})`);
       await until(`${play}.state === 'ready'`, 30);
-      const pid = await evaluate(`import('./src/save.js').then((m) => { const p = ${play}; p.setSaveState(m.ensureId(m.saveLocal({ ...p.getSaveState(), name: 'TrialTester', top: [] }))); return p.save.id; })`);
+      // Plan 72: no 🏆 level cleared yet: every trial is locked, the overlay opens on trial 1 with its hint in Play's place,
+      // and a board read that fails shows the offline line (plan 71's deferred check).
+      await evaluate(`(globalThis.__trRows = null, ${play}.handleChrome('trials'), true)`);
+      await until(`__flappy.scene.isActive('Trials')`, 40);
+      await until(`__flappy.scene.getScene('Trials').boardEmpty?.visible === true`, 40);
+      const none = await evaluate(`import('./src/i18n.js').then((m) => { const s = __flappy.scene.getScene('Trials'); return JSON.stringify({ sel: s.sel, locked: s.view.rows.every((r) => r.locked), hint: s.lockText.visible ? s.lockText.text : null, play: s.button.visible, empty: s.boardEmpty.text, offline: m.t('en', 'leaderboardOffline') }); })`).then(JSON.parse);
+      ok(none.sel === 0 && none.locked && none.hint === 'Clear level 1 to unlock this trial' && !none.play && none.empty === none.offline, `no 🏆 level cleared: all seven locked, trial 1 chosen with "${none.hint}" and no Play; a failed board read shows "${none.empty}" (plan 72; plan 71's offline line)`);
+      await evaluate(`(__flappy.scene.getScene('Trials').close(), true)`);
+      await until(`!__flappy.scene.isActive('Trials') && ${play}.state === 'ready'`, 40);
+      const pid = await evaluate(`import('./src/save.js').then((m) => { const p = ${play}; p.setSaveState(m.ensureId(m.saveLocal({ ...p.getSaveState(), name: 'TrialTester', top: [{ score: 60, toilet: false, level: 5 }] }))); return p.save.id; })`);
+      // Plan 72: a 🏆 run that reached level 5 opens trials 1 to 4; the 💪 glows while fewer were seen, and stops once they are.
+      await evaluate(`(localStorage.setItem('flappyPoop.trialsSeen', JSON.stringify({ [${play}.save.id]: 3 })), ${play}.refreshTrialsButton('2027-01-01'), true)`);
+      const glow = await evaluate(`JSON.stringify({ on: ${play}.trialsHalo.visible, open: ${play}.trialsView().open })`).then(JSON.parse);
+      await evaluate(`(localStorage.setItem('flappyPoop.trialsSeen', JSON.stringify({ [${play}.save.id]: 4 })), ${play}.refreshTrialsButton('2027-01-01'), true)`);
+      const calm = await evaluate(`${play}.trialsHalo.visible`);
+      ok(glow.on === true && glow.open === 4 && calm === false, `level 5 reached: trials 1 to 4 open; the 💪 glows with 3 seen and not with 4 (${JSON.stringify(glow)}, ${calm}; plan 72)`);
       await evaluate(`(globalThis.__trRows = ${JSON.stringify(boardRows(10, 12))}, globalThis.__trStats = { trial: [{ id: 'fast_food', best: 9, place: 3, maxPipes: 9 }] }, ${play}.handleChrome('trials'), true)`);
       await until(`__flappy.scene.isActive('Trials')`, 40);
       await until(`__flappy.scene.getScene('Trials').boardRows?.[0]?.name?.text === 'Rival1'`, 40);
       const ov = await evaluate(`(() => { const s = __flappy.scene.getScene('Trials'); return JSON.stringify({ sel: s.sel, rows: s.view.rows.map((r) => [r.id, r.locked]), tails: s.rowObjs.map((o) => o.tailText.text), mine: s.dMine.text, board: s.boardRows.map((r) => r.name.text).filter(Boolean), asked: __tr.boards }); })()`).then(JSON.parse);
       const tier2 = ov.rows.filter(([, locked]) => locked).map(([id]) => id);
-      ok(ov.rows.length === TR.list.length && JSON.stringify(tier2) === JSON.stringify(['tailgate', 'peristalsis', 'heavy_load']) && ov.tails.slice(4).every((x) => x.includes('Locked')), `the overlay: seven rows, tier 2 locked with the word beside 🔒 (${tier2.join(', ')})`);
+      ok(ov.rows.length === TR.list.length && JSON.stringify(tier2) === JSON.stringify(['tailgate', 'peristalsis', 'heavy_load']) && ov.tails.slice(4).every((x) => x.includes('Locked')), `the overlay: seven rows, trials 5 to 7 locked (levels 5 and 6 not cleared, not made it out; plan 72) with the word beside 🔒 (${tier2.join(', ')})`);
       ok(ov.sel === 0 && ov.board.length === 10 && ov.board[0] === 'Rival1' && JSON.stringify(ov.asked[0]) === JSON.stringify([pid, 'high_low']), `its board: the top 10 for the chosen trial, asked with the player's id (${ov.board.length} rows, ${JSON.stringify(ov.asked[0])})`);
       ok(ov.mine.includes('#12') && ov.tails[0].includes('#12'), `the player's own row (12th, off the page) shows as their place in the detail and on the row ("${ov.mine}", "${ov.tails[0]}")`);
       await evaluate(`(__flappy.scene.getScene('Trials').close(), true)`);
