@@ -234,7 +234,7 @@ The 🌞 board, like the others, is for friends, not prizes: the course comes fr
 
 ## 💪 Trials
 
-From **1 January 2027** a **💪** on the home screen (it takes the round Advent button's place; the Advent book stays in your user panel) opens seven hand-built trials, each its own endless course, the same for everyone: High Road, Low Road, Fast Food, Squeeze, Rush Hour, Tailgate, Peristalsis and Heavy Load. Pure flying (no items, farts or shop); your score is the pipes you pass. Reach 25 for a ✓, and any three ✓ open the harder trials. Each trial has its own top 10, with 🥇 🥈 🥉 for the top three, and your profile has a 💪 section. You need a username to post a score.
+From **1 January 2027** a **💪** on the home screen (it takes the round Advent button's place; the Advent book stays in your user panel) opens seven hand-built trials, each its own endless course, the same for everyone: High Road, Low Road, Fast Food, Squeeze, Rush Hour, Tailgate, Peristalsis and Heavy Load. Pure flying (no items, farts or shop); your score is the pipes you pass. Reach 25 for a ✓. Each 🏆 level you clear opens the next trial, making it out opens them all, and the 💪 glows when a new one opens. Each trial has its own top 10, with 🥇 🥈 🥉 for the top three, and your profile has a 💪 section. You need a username to post a score.
 
 ![Finish line](docs/finish-divider.svg)
 

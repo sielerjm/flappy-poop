@@ -1104,7 +1104,7 @@ Chinese: translated by Claude, checked by DeepL
 | trialsGoal | Goal: {n} pipes for a ✓ (plan 33: {n} is the pipes a ✓ needs (25)) | 目标：飞过 {n} 根管道得 ✓ |
 | trialsBest | Your best: {n} (plan 33: the player's best on this trial; {n} is pipes, or – with none) | 你的最佳：{n} |
 | trialsPlace | Your place: {place} (plan 33: beside the best; {place} is 🥇 🥈 🥉 or #n) | 你的名次：{place} |
-| trialsLocked | Locked (plan 33: beside 🔒 on a tier 2 row until three ✓) | 未解锁 |
+| trialsLocked | Locked (plan 33: beside 🔒 on a trial's row until its 🏆 level is cleared, plan 72) | 未解锁 |
 | trialsUnlockLevel | Clear level {n} to unlock this trial (plan 72: in Play's place when a locked trial is chosen; {n} is the 🏆 level, 1 to 6) | 通过第 {n} 关即可解锁此试炼 |
 | trialsUnlockOut | Make it out to unlock this trial (plan 72: the same place, for trial 7, which opens by winning a 🏆 run; "Make it out" as achWin, 成功脱出) | 成功脱出即可解锁此试炼 |
 | trialsCompleted | Completed {n}/{total} (plan 33: under the overlay's title; {n} ✓ of {total} trials) | 已完成 {n}/{total} |
