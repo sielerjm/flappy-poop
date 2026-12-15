@@ -277,6 +277,13 @@
 --     and run this file.
 --   undo plan 64 (a removed device told so; the player's own room told apart): restore
 --     link_online_player and join_room from git (0.39.2, 00fcdc9) and run this file.
+--   undo plan 71 (a name must be one a board can show, name_ok; a board leaves out a row whose shown
+--     name is not): restore submit_score, name_available, submit_tournament, tournament_board,
+--     submit_daily_score, daily_board, advent_board, board_tags, share_education, rename_education,
+--     player_stats, submit_trial_score, trial_rows, link_online_player, fold_player (a trial post
+--     that raises nothing renames; a fold keeps one trial name) and trial_bests (each best says its
+--     stored row's pipes) from git (0.40.1, f5ce751) and run this file; then drop function
+--     public.name_ok(text).
 --   undo the boards' races (plan 39, 2.4b), before online races' undo: restore finish_match, submit_score,
 --     submit_tournament, run_row_problem, post_must_hold, post_run, hold_run and release_run from git
 --     (2.4a) and run this file; then drop function public.online_count_race(bigint),
@@ -441,6 +448,23 @@ as $$
   select lower(btrim(p_name));
 $$;
 revoke execute on function public.name_key(text) from public, anon, authenticated;
+
+-- A name a board can show (plan 71): 1 to 16 characters, none a control character, and at least one
+-- that is not blank as the game's validateName trims it. That is JavaScript's trim() set, spelled out
+-- because [[:space:]] and \s follow the locale: U+0009 to U+000D, U+0020, U+00A0, U+1680, U+2000 to
+-- U+200A, U+2028, U+2029, U+202F, U+205F, U+3000, U+FEFF (tests/support/names.js holds the same
+-- list). False for null. Every function that takes a name checks it here, and a board leaves out a
+-- row whose shown name fails it. Internal.
+create or replace function public.name_ok(p_name text)
+returns boolean
+language sql
+immutable
+as $$
+  select coalesce(p_name ~ '^[^[:cntrl:]]{1,16}$'
+                  and p_name ~ E'[^\u0009-\u000D\u0020\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000\uFEFF]',
+                  false);
+$$;
+revoke execute on function public.name_ok(text) from public, anon, authenticated;
 
 create index if not exists scores_name_key on public.scores (public.name_key(name));
 
@@ -811,7 +835,7 @@ begin
   if p_player_id is null or p_player_id !~ '^[A-Za-z0-9_-]{22}$' then
     raise exception 'bad player id';
   end if;
-  if p_name is null or p_name !~ '^[^[:cntrl:]]{1,16}$' then
+  if not public.name_ok(p_name) then
     raise exception 'bad name';
   end if;
   if p_score is null or p_score < 0 or p_score > 1000 then
@@ -851,7 +875,7 @@ security definer
 set search_path = public
 as $$
   select case
-    when p_name is null or p_name !~ '^[^[:cntrl:]]{1,16}$' then false
+    when not public.name_ok(p_name) then false
     when p_player_id is null or p_player_id !~ '^[A-Za-z0-9_-]{22}$' then false
     else not public.name_blocked(public.name_key(p_name), public.resolve_player(p_player_id))
   end;
@@ -1424,6 +1448,7 @@ declare
   v_keep_first timestamptz;
   v_merge_first timestamptz;
   v_lost text; -- the side whose devices lose trust in this fold, if one does
+  v_tname text; -- the kept player's trial name after the fold (plan 71)
 begin
   if v_keep = v_merge then
     return;
@@ -1472,6 +1497,11 @@ begin
     set score = excluded.score, level = excluded.level, pipes = excluded.pipes, submitted_at = excluded.submitted_at
     where public.advent_season(excluded.day) and excluded.score > public.daily_scores.score;
   delete from public.daily_scores where player_id = v_merge;
+  -- 💪 rows end under one name (plan 71): the kept player's latest trial name, else the merged one's (as release_run).
+  select x.name into v_tname from public.trial_scores x where x.player_id = v_keep order by x.updated_at desc limit 1;
+  if v_tname is null then
+    select x.name into v_tname from public.trial_scores x where x.player_id = v_merge order by x.updated_at desc limit 1;
+  end if;
   insert into public.trial_scores (player_id, trial, rev, name, pipes, posted_at, updated_at) -- plan 33
   select v_keep, x.trial, x.rev, x.name, x.pipes, x.posted_at, x.updated_at
   from public.trial_scores x where x.player_id = v_merge
@@ -1479,6 +1509,7 @@ begin
     set name = excluded.name, pipes = excluded.pipes, posted_at = excluded.posted_at, updated_at = excluded.updated_at
     where excluded.pipes > public.trial_scores.pipes;
   delete from public.trial_scores where player_id = v_merge;
+  update public.trial_scores set name = v_tname where player_id = v_keep and name <> v_tname;
   -- Advent pieces (plan 17): every piece of both, at the earlier day each was found, with that row's Quality score
   -- (plan 54, Stage 3); found on the same day, the kept player's score, else the merged one's (the day and time stay).
   insert into public.advent_pieces (player_id, season, piece, day, submitted_at, quality, quality_run, quality_pipes)
@@ -1852,7 +1883,7 @@ begin
     if v_pid is null then
       continue;
     end if;
-    if v_pid !~ '^[A-Za-z0-9_-]{22}$' or v_pname is null or v_pname !~ '^[^[:cntrl:]]{1,16}$' then
+    if v_pid !~ '^[A-Za-z0-9_-]{22}$' or not public.name_ok(v_pname) then
       raise exception 'bad tournament: player %', i;
     end if;
     v_pid := public.resolve_player(v_pid);
@@ -2040,7 +2071,8 @@ $$;
 -- flagged `me` and appended with its true rank when it is not on the page. No
 -- ids leave the server. p_offset (plan 28, 5.2; default 0, so page 1's call is
 -- unchanged): the page of places p_offset + 1 to p_offset + p_limit. The old
--- two-argument signature is dropped first, so a call never finds two.
+-- two-argument signature is dropped first, so a call never finds two. A row whose
+-- shown name fails name_ok is left out before ranks, for everyone (plan 71).
 drop function if exists public.tournament_board(text, int);
 create or replace function public.tournament_board(p_player_id text default null, p_limit int default 25, p_offset int default 0)
 returns table (rank int, name text, best_score int, gold int, silver int, bronze int, events int, me boolean)
@@ -2059,7 +2091,8 @@ as $$
            st.best_score as pbest, st.gold as pgold, st.silver as psilver, st.bronze as pbronze, st.events as pevents,
            row_number() over (order by st.gold desc, st.silver desc, st.bronze desc, st.best_score desc, st.updated_at asc)::int as prank
     from public.tournament_stats st
-    where not public.player_hidden(st.player_id) or st.player_id = (select cid from caller) -- plan 30
+    where (not public.player_hidden(st.player_id) or st.player_id = (select cid from caller)) -- plan 30
+      and public.name_ok(coalesce((select s.name from public.scores s where s.player_id = st.player_id order by s.updated_at desc limit 1), st.name)) -- plan 71
   )
   select r.prank, r.pname, r.pbest, r.pgold, r.psilver, r.pbronze, r.pevents,
          coalesce(r.pid = (select cid from caller), false)
@@ -2092,7 +2125,7 @@ begin
   if p_player_id is null or p_player_id !~ '^[A-Za-z0-9_-]{22}$' then
     raise exception 'bad player id';
   end if;
-  if p_name is null or p_name !~ '^[^[:cntrl:]]{1,16}$' then
+  if not public.name_ok(p_name) then
     raise exception 'bad name';
   end if;
   if p_score is null or p_score < 0 or p_score > 10000 then
@@ -2244,6 +2277,7 @@ as $$
     ) ds
     where ds.day = (select d from today)
       and (not public.player_hidden(ds.player_id) or ds.player_id = (select cid from caller)) -- plan 30
+      and public.name_ok(coalesce((select s.name from public.scores s where s.player_id = ds.player_id order by s.updated_at desc limit 1), ds.name)) -- plan 71
   )
   select r.prank, r.pname, r.pscore, r.plevel, r.ppipes,
          coalesce(r.pid = (select cid from caller), false), r.ptotal, r.pgift
@@ -2465,6 +2499,7 @@ revoke execute on function public.advent_award(text, int) from public, anon, aut
 -- on their own day (most first), then the time the last of them came in (earlier first) (S13), each with
 -- their tree (advent_award). Names as daily_board picks them; no ids. Hidden players (plan 30) are left out
 -- except the caller's own row, which comes with every page (me). A page from p_offset, as daily_board's.
+-- A player whose shown name fails name_ok is left out before ranks, for everyone (plan 71).
 create or replace function public.advent_board(p_player_id text default null, p_season int default null, p_limit int default 25, p_offset int default 0)
 returns table (rank int, name text, pieces int, on_day int, award text, me boolean, total int)
 language sql
@@ -2492,7 +2527,7 @@ as $$
     from agg g
   ), ranked as (
     select n.*, row_number() over (order by n.n desc, n.onday desc, n.last_at asc)::int as prank, (count(*) over ())::int as ptotal
-    from named n where n.pname is not null
+    from named n where public.name_ok(n.pname) -- a name the board can show (plan 71); null is none
   )
   select r.prank, r.pname, r.n, r.onday, public.advent_award(r.pid, (select y from season)),
          coalesce(r.pid = (select cid from caller), false), r.ptotal
@@ -2609,7 +2644,7 @@ as $$
   select coalesce(jsonb_agg(jsonb_build_object('name', x.n, 'tags',
            to_jsonb(case when public.player_hidden(x.pid) then '{}'::text[] else public.player_tags(x.pid) end))), '[]'::jsonb)
   from (select d.n, public.player_by_name(d.n) as pid
-        from (select distinct n from unnest((coalesce(p_names, '{}'::text[]))[1:100]) n where n ~ '^[^[:cntrl:]]{1,16}$') d) x;
+        from (select distinct n from unnest((coalesce(p_names, '{}'::text[]))[1:100]) n where public.name_ok(n)) d) x;
 $$;
 
 -- Maintenance only (no role may call it): mark the player a board shows under
@@ -2783,7 +2818,7 @@ begin
   if p_player_id is null or p_player_id !~ '^[A-Za-z0-9_-]{22}$' then
     raise exception 'bad player id';
   end if;
-  if p_name is null or p_name !~ '^[^[:cntrl:]]{1,16}$' then
+  if not public.name_ok(p_name) then
     raise exception 'bad name';
   end if;
   if p_adult is not true then
@@ -2935,7 +2970,7 @@ begin
   if p_player_id is null or p_player_id !~ '^[A-Za-z0-9_-]{22}$' then
     raise exception 'bad player id';
   end if;
-  if p_name is null or p_name !~ '^[^[:cntrl:]]{1,16}$' then
+  if not public.name_ok(p_name) then
     raise exception 'bad name';
   end if;
   v_id := public.resolve_player(p_player_id);
@@ -3367,7 +3402,7 @@ declare
 begin
   if p_player_id ~ '^[A-Za-z0-9_-]{22}$' then
     v_id := public.resolve_player(p_player_id);
-  elsif p_name ~ '^[^[:cntrl:]]{1,16}$' then
+  elsif public.name_ok(p_name) then
     v_id := public.player_by_name(p_name);
     if public.player_hidden(v_id) then
       v_id := null; -- hidden by the owner (plan 30): their own device asks by id
@@ -3395,7 +3430,8 @@ begin
   from (
     select 1 + (select count(*) from public.daily_scores o
                 where o.day = d.day and (o.score > d.score or (o.score = d.score and o.submitted_at < d.submitted_at))
-                  and not public.player_hidden(o.player_id)) as rk
+                  and not public.player_hidden(o.player_id)
+                  and public.name_ok(coalesce((select s.name from public.scores s where s.player_id = o.player_id order by s.updated_at desc limit 1), o.name))) as rk -- plan 71: as daily_board
     from public.daily_scores d
     where d.player_id = v_id
   ) x;
@@ -4257,12 +4293,13 @@ revoke execute on function public.release_run(text, text) from public, anon, aut
 -- rev's own row). Raises (HTTP 400) on bad input ('bad ...': the game drops the post), on a name another player
 -- holds ('name taken'), and on a raise within 5 s of the player's last trial raise or held post, on any trial ('too
 -- soon': not a "bad" message, so the game keeps the post and sends it again). Answers 'not_open' before
--- trials_from() (nothing written; the game keeps the post), 'kept' for a post that raises nothing (nothing written)
--- or that is held, else 'ok'; the game drops its queued post on 'ok' and 'kept'. Held (plan 30, as board_post and
+-- trials_from() (nothing written; the game keeps the post), 'kept' for a post that raises nothing (no score written;
+-- the player's rows under another name take this one, plan 71) or that is held, else 'ok'; the game drops its queued post on 'ok' and 'kept'. Held (plan 30, as board_post and
 -- the December Daily do): the post's only matching runs (trial, rev, pipes) are held, or it has none and require_run
 -- is on, so the run row comes first (submit_runs) and the game keeps the post back until its run has gone; a held
 -- post is kept in held_scores and changes no row. A raise renames the player's other trial rows, so a rename frees
--- the old name (name_blocked counts trial names).
+-- the old name (name_blocked counts trial names). A post that raises nothing but renames is paced as a raise is; the
+-- 5 s run from the player's last trial post, rename or held post (plan 71).
 create or replace function public.submit_trial_score(p_player_id text, p_name text, p_trial text, p_rev int, p_pipes int)
 returns text
 language plpgsql
@@ -4279,7 +4316,7 @@ begin
   if p_player_id is null or p_player_id !~ '^[A-Za-z0-9_-]{22}$' then
     raise exception 'bad player id';
   end if;
-  if p_name is null or p_name !~ '^[^[:cntrl:]]{1,16}$' then
+  if not public.name_ok(p_name) then
     raise exception 'bad name';
   end if;
   if p_trial is null or not exists (select 1 from public.trial_catalog() c where c.id = p_trial) then
@@ -4305,13 +4342,24 @@ begin
 
   perform pg_advisory_xact_lock(hashtext('trial:' || v_id));
   select * into v_cur from public.trial_scores x where x.player_id = v_id and x.trial = p_trial and x.rev = p_rev;
-  if v_cur.player_id is not null and p_pipes <= v_cur.pipes then
-    return 'kept';
-  end if;
-  select greatest(max(x.posted_at),
+  -- The 5 s pacing runs from the player's last trial post, rename (updated_at, plan 71) or held post, so a rename,
+  -- on any path, is never repeated faster than a post.
+  select greatest(max(x.posted_at), max(x.updated_at),
                   (select max(h.posted_at) from public.held_scores h where h.player_id = v_id and h.board = 'trial'))
   into v_last
   from public.trial_scores x where x.player_id = v_id;
+  if v_cur.player_id is not null and p_pipes <= v_cur.pipes then
+    -- Raises nothing: no score is written, but the player's rows under another name take this one (plan 71), so a
+    -- rename reaches the boards without a new best; paced as a post is. Under the name the rows have, nothing is
+    -- written and nothing is paced.
+    if exists (select 1 from public.trial_scores x where x.player_id = v_id and x.name <> p_name) then
+      if v_last is not null and v_last > now() - interval '5 seconds' then
+        raise exception 'too soon';
+      end if;
+      update public.trial_scores set name = p_name, updated_at = now() where player_id = v_id and name <> p_name;
+    end if;
+    return 'kept';
+  end if;
   if v_last is not null and v_last > now() - interval '5 seconds' then
     raise exception 'too soon';
   end if;
@@ -4337,8 +4385,9 @@ $$;
 -- trial_rows: one 💪 trial board (trial and rev) as p_caller sees it: everyone's visible rows (a hidden player's left
 -- out, plan 30) and the caller's own at their own best, the higher of their stored row and their best unreleased
 -- held post, hidden or not (as own_best does for 🏆; a held run's row is shown to its player alone). p_caller null:
--- the visible rows alone. trial_board and player_stats rank it the same way: most pipes, then the earlier post.
--- Internal.
+-- the visible rows alone. A row whose shown name (the 🏆 one, else its own) fails name_ok is left out for everyone,
+-- its own player too (plan 71). trial_board and player_stats rank it the same way: most pipes, then the earlier
+-- post. Internal.
 create or replace function public.trial_rows(p_caller text, p_trial text, p_rev int)
 returns table (pid text, name text, pipes int, at timestamptz)
 language sql
@@ -4350,6 +4399,7 @@ as $$
   from public.trial_scores x
   where x.trial = p_trial and x.rev = p_rev and x.player_id is distinct from p_caller
     and not public.player_hidden(x.player_id)
+    and public.name_ok(coalesce((select s.name from public.scores s where s.player_id = x.player_id order by s.updated_at desc limit 1), x.name)) -- plan 71
   union all
   select o.pid, o.name, o.pipes, o.at
   from (
@@ -4363,7 +4413,8 @@ as $$
         and h.released_at is null
     ) y
     order by y.pid, y.pipes desc, y.pri asc
-  ) o;
+  ) o
+  where public.name_ok(coalesce((select s.name from public.scores s where s.player_id = o.pid order by s.updated_at desc limit 1), o.name)); -- plan 71
 $$;
 revoke execute on function public.trial_rows(text, text, int) from public, anon, authenticated;
 
@@ -4404,7 +4455,8 @@ $$;
 -- trial_bests: the player's own 💪 bests, every trial and rev they have a row or an unreleased held post on, each the
 -- higher of the two (their own view, as own_best), so a device pulls its bests and its ✓ (a best at the trial's goal
 -- on any rev) at sync. By the player's own secret id (resolved), never by name; null for a malformed id.
--- [{ id, rev, best }] by id, then rev.
+-- [{ id, rev, best, stored }] by id, then rev. stored: the stored row's own pipes, null when the player has no row
+-- on that trial and rev (plan 71), so a device carries a rename with a post that raises nothing.
 create or replace function public.trial_bests(p_player_id text)
 returns jsonb
 language sql
@@ -4415,14 +4467,15 @@ as $$
   select case
     when p_player_id is null or p_player_id !~ '^[A-Za-z0-9_-]{22}$' then null
     else coalesce((
-      select jsonb_agg(jsonb_build_object('id', b.trial, 'rev', b.rev, 'best', b.best) order by b.trial, b.rev)
+      select jsonb_agg(jsonb_build_object('id', b.trial, 'rev', b.rev, 'best', b.best, 'stored', b.stored)
+                       order by b.trial, b.rev)
       from (
-        select y.trial, y.rev, max(y.pipes)::int as best
+        select y.trial, y.rev, max(y.pipes)::int as best, (max(y.pipes) filter (where y.stored))::int as stored
         from (
-          select x.trial, x.rev, x.pipes from public.trial_scores x
+          select x.trial, x.rev, x.pipes, true as stored from public.trial_scores x
           where x.player_id = public.resolve_player(p_player_id)
           union all
-          select h.trial, h.trial_rev, coalesce(h.pipes, h.score) from public.held_scores h
+          select h.trial, h.trial_rev, coalesce(h.pipes, h.score), false from public.held_scores h
           where h.player_id = public.resolve_player(p_player_id) and h.board = 'trial' and h.released_at is null
         ) y
         group by y.trial, y.rev
@@ -4668,7 +4721,7 @@ begin
   if p_player_id is null or p_player_id !~ '^[A-Za-z0-9_-]{22}$' then
     raise exception 'bad player id';
   end if;
-  if v_name is null or v_name !~ '^[^[:cntrl:]]{1,16}$' then
+  if not public.name_ok(v_name) then
     raise exception 'bad name';
   end if;
   -- Paced before any lock or housekeeping runs; the same player again (every 🌐 entry) never is.
@@ -7046,7 +7099,7 @@ returns text
 language sql
 immutable
 as $$
-  select 'ea9df17602c075c7'::text; -- schema stamp
+  select '2b9d84e93a36d5a9'::text; -- schema stamp
 $$;
 revoke execute on function public.schema_version() from public, authenticated;
 grant  execute on function public.schema_version() to anon;
