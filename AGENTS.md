@@ -418,7 +418,7 @@ trial's `rev`, so its board starts again); the rules are `src/trials.js` (pure):
 `flapMul` at pair k and pipes passed p), `trialRunStart`, `gapFloor` and `reachableDy` / `stepReach` (closed forms: the smallest gap a perfect
 flap arc clears, how far the poop can move between two pairs; a gap is drawn inside the band that reach allows, so a harder trial varies its
 gaps less; `tests/trials.test.js` walks 500 pairs of each for gap >= floor + `slackPx` and a change <= reach - `marginPx`; never a solver),
-`unlockedTiers`, `trialRows`, `trialProfileRows`, `trialPlacesFrom`, `trialsOpen(day)` and `trialsDevSwitch`. The date gate is
+`levelsCleared`, `trialUnlocked`, `trialsUnlockedCount`, `trialRows`, `trialProfileRows`, `trialPlacesFrom`, `trialsOpen(day)` and `trialsDevSwitch`. The date gate is
 `trialsOpen` on the game's day (`dailyDay`, so test mode's Pretend date can show it early) and the server's `trials_from()`; the dev-host-only
 `?trials=open` switch (`trialsDevSwitch`, honored on `localHost` only) lets one real run happen before the date. `Play.trialsOpenNow()` is what the home 💪 and `startTrial` both ask, so the switch opens both.
 Push 2 (tier 3, the 💪 medal table, 🏋️ Heavyweight Champion) is not built.
@@ -429,8 +429,12 @@ spacing, every other run's `pipeSpacing` live). Score = pipes flown (`runPipes`,
 (the zero-run rule, plan 48: `runNotCounted` comes first in `endRun`). Off in a trial: items, beans, boxes, coins and kernels, the shop, the
 toilet, 📚, storms, Advent piece rolls, the Share button. The background color steps every 25 pipes (a cue; the HUD carries the count). At
 the goal (25) the trial gets its **✓** (a "✓ Cleared!" popup and `NewLevel.mp3`; the run keeps going). A ✓ is kept per trial id, never per
-`rev`, and is permanent; it is stored with the run's best at the crash (a tab killed first loses it). Tier 2 opens after any three ✓
-(`unlockedTiers`); test mode opens all seven as practice and stores and posts nothing.
+`rev`, and is permanent; it is stored with the run's best at the crash (a tab killed first loses it). **The unlock rule** (plan 72): one trial per
+🏆 level cleared, not per ✓ (a ✓ opens nothing). `levelsCleared(progress)` is every level once the player has made it out (a win or the win badge),
+else the best level reached minus one, never past level 6; trial n opens with level n cleared, trial 7 and any later one only by making it out
+(`trialUnlocked`; `trialsUnlockedCount` counts the open ones). Test mode opens all seven as practice and stores and posts nothing.
+`Play.trialProgress()` is the 🏆 record, the largest of three sources: the career totals, the `player_stats` single kept by `pullTrialPlaces`
+(`trialSingle`, this id only, so another device's runs count) and the top list's best level, plus the win badge; `startTrial` refuses a locked trial.
 **The device** (`createTrialStore`, `flappyPoop.trial`, keyed by player id as the daily store is: ✓ per trial, a best per `id:rev`; a second
 player on the device starts clean, a sign-in with another player's code leaves this device's unposted records under the earlier id) and the
 post queue (`createTrialQueue`, `flappyPoop.trialQueue`, `trialQueueMax` 20, entry `player:trial:rev`, a better score replacing a queued one).
@@ -448,11 +452,14 @@ no row of the player's, undefined when it could not be read). Career: `trialGame
 no streak day; the 🎮 Games 1000 badge still counts `games` + `dailyGames` only).
 **The screens.** From the date, 💪 (with "x/7") takes the Advent button's slot on the ready screen and the Advent button is hidden
 (`refreshAdventButton`); the Advent book stays reachable from the save panel's 🧩 Advent. A TEST badge sits under the 💪 in test mode.
+**The 💪 halo** pulses (the Advent button's glow) while more trials are open than the player last saw (`Play.trialsGlowing`; never in test mode).
+`createTrialsSeenStore` (`flappyPoop.trialsSeen`, `LEADERBOARD.trialsSeenKey`) keeps that count per player id ('' with none); `signOut` clears it.
 `src/scenes/Trials.js` (overlay `'trials'`): seven numbered rows over the chosen trial's detail (rule, "Off: items, farts, shop", the goal, your
-best and place, the top 10 and your own place, no pages yet; `showBoard(board, failed)`: a failed board read shows the `leaderboardOffline` line in the empty line's place, nothing while loading), tier 2 shown 🔒 "Locked" until three ✓, a footer "Completed x/7", Play (Practice
+best and place, the top 10 and your own place, no pages yet; `showBoard(board, failed)`: a failed board read shows the `leaderboardOffline` line in the empty line's place, nothing while loading), a locked row shown 🔒 "Locked" with a hint where Play would be (`trialsUnlockLevel` "Clear level n to unlock this trial", `trialsUnlockOut` "Make it out ..." for trial 7), a footer "Completed x/7", Play (Practice
 in test mode). The HUD line "💪 3 · Squeeze · Best 41" takes the level bar's place. Over shows the trial's name as its headline, pipes, best,
 ✓ and the place cell, with Retry | 💪 Trials | Home (`Play.startAgain('trial:<id>')`) and no Share. The profile has a 💪 section between
-Tournament and Career ("Completed x/7", one row per trial from `trialProfileRows`; another player's from `player_stats.trial`).
+Tournament and Career ("Completed x/7", one row per trial from `trialProfileRows`; another player's from `player_stats.trial`, locked by their own `single`: none known locks all).
+The overlay marks the trials seen on open (`Play.markTrialsSeen`, never in test mode) and, while the 💪 was glowing, opens on the newest open trial.
 **The server** (`db/schema.sql`): `trial_scores (player_id, trial, rev, name, pipes, posted_at, updated_at)` (primary key `(player_id, trial,
 rev)`, owner-only like the other score tables); `trial_catalog()` (the `(id, rev)` list, pinned to `TRIALS` by a test);
 `submit_trial_score` (the run's row must exist first and its hold must pass; keeps the larger: 'ok' or 'kept', both drop the queued entry;
@@ -462,8 +469,7 @@ and flagged `me`); `trial_bests` (every rev, held bests included; entries `{ id,
 `run_row_problem`'s trial branch (the catalog id, level 3, score = `data.pipes`) and `run_limits`' `trial_pair_ms` and `trial_level`;
 `hold_run` / `release_run` trial branches (a held run takes the player's row off that trial's board and stays off until a release or a
 higher run); `fold_player` (keeps the larger per `(trial, rev)` and leaves the kept player's trial rows under one name) and `player_by_name` (reaches a player who only flew trials). Every
-trial branch is explicit; a trial row never falls into a Daily `else`. The schema paste is held to the push week (once pasted, a push from `main` needs
-`--no-schema-check` until plan 33 lands). Tests: `levelDiff`, `trials`, `playTrial`, `trialProfile`, `trialSchema`, `trialSync`, `trialWire`,
+trial branch is explicit; a trial row never falls into a Daily `else`. Tests: `levelDiff`, `trials`, `playTrial`, `trialProfile`, `trialSchema`, `trialSync`, `trialWire`,
 and the smoke's `trials` section.
 
 **Christmas** (December, plan 17, Stage 1, v0.32.0): decoration only. No SQL, no new server call, no change to a hitbox,
@@ -2094,8 +2100,8 @@ src/
                             trialCourse (createCourse's gap and swing hooks), trialDiff (gap, spacing,
                             speed, gravity and flap per pair), gapFloor / reachableDy / stepReach (the
                             closed-form reach every gap stays inside), trialsOpen (the date gate),
-                            trialsDevSwitch (?trials=open, a dev host only), unlockedTiers,
-                            trialUnlocked, clearedCount, trialRows, trialProfileRows,
+                            trialsDevSwitch (?trials=open, a dev host only), levelsCleared,
+                            trialUnlocked, trialsUnlockedCount, clearedCount, trialRows, trialProfileRows,
                             trialPlacesFrom, placeGlyph. Unit-tested (trials, levelDiff,
                             trialProfile).
   share.js                  Sharing a file, NO Phaser; navigator / document / URL
@@ -3771,7 +3777,7 @@ tests/                      node --test (schema.test.js, schemaOnline.test.js, s
                             both flaps), and every level's diff is what the bare helpers gave
   trials.test.js            plan 33: the seven trials' rules (gap, spacing, speed, swing, physics per
                             pair), gapFloor / reachableDy / stepReach, the 500-pair walk of each
-                            trial, trialSeed, unlockedTiers, the date gate and ?trials=open
+                            trial, trialSeed, levelsCleared / trialUnlocked, the date gate and ?trials=open
   playTrial.test.js         plan 33: Play's trial run (frame, off-list, the zero-run rule, ✓, the
                             store and queue writes, the pinned run row, Over, Retry, the
                             overlay and HUD, the home 💪 and the Advent button's date)
