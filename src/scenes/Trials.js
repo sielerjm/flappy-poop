@@ -16,7 +16,7 @@ const CLEARED = '#9be89b';
 /**
  * The 💪 Trials overlay (plan 33, 2.3b; Preview A: list over detail, the board inside it, Q2 / Q3), from the home
  * screen's 💪 or Over's 💪 Trials. "Completed x/7" under the title; seven numbered rows (name; ✓ and your place, or
- * 🔒 Locked for tier 2 until three ✓); the chosen trial's rule, what is off, the goal, your best and place, its top 10
+ * 🔒 Locked until its 🏆 level is cleared, plan 72; its hint names the level); the chosen trial's rule, what is off, the goal, your best and place, its top 10
  * (Play.trialBoard, which also refreshes the place: plan 33, 4.3), and Play (Practice in test mode). The note under Play: test mode's, or that a
  * best stays on the device until a username is saved. ✕ / Esc / a tap outside / B: the home screen. No text input.
  */
@@ -76,7 +76,7 @@ export class Trials extends Phaser.Scene {
     const box = L.play;
     this.button = createButton(this, box, '', { ...STYLE, fontSize: '38px', color: PINK }, { depth: 2, fillAlpha: 1 });
     this.buttonZone = this.add.zone(box.x, box.y, box.width, box.height).setInteractive({ useHandCursor: true }).on('pointerdown', () => this.press());
-    this.lockText = this.add.text(box.x, box.y, t(locale, 'trialsLockedHint'), { ...STYLE, fontSize: '26px', color: MUTED, fontStyle: 'normal', wordWrap: wrap }).setOrigin(0.5).setVisible(false);
+    this.lockText = this.add.text(box.x, box.y, '', { ...STYLE, fontSize: '26px', color: MUTED, fontStyle: 'normal', wordWrap: wrap }).setOrigin(0.5).setVisible(false);
     const note = v.test ? t(locale, 'trialsTestNote') : v.named ? '' : t(locale, 'trialsNoName');
     this.add.text(L.note.x, L.note.y, note, { ...STYLE, fontSize: '22px', color: MUTED, fontStyle: 'normal', wordWrap: wrap }).setOrigin(0.5);
 
@@ -86,11 +86,14 @@ export class Trials extends Phaser.Scene {
     const items = [pressable('close', close), ...this.rowObjs.map((o, i) => pressable(`row:${i}`, o.zone)), pressable('play', this.buttonZone)];
     this.focus = createFocus(this, T, { items });
 
-    // The last trial chosen this page load, else the first open one without a ✓.
+    // The newest open trial when the 💪 was glowing for it (plan 72, D5), else the last trial chosen this page load, else
+    // the first open one without a ✓, else trial 1 (whose hint then names the level to clear). Opening marks them seen.
     const remembered = this.registry.get('trialsSel');
     const firstOpen = v.rows.findIndex((r) => !r.locked && !r.cleared);
+    const newest = v.rows.reduce((m, r, i) => (r.locked ? m : i), -1);
     this.boardGen = 0;
-    this.select(Number.isInteger(remembered) && v.rows[remembered] ? remembered : Math.max(0, firstOpen));
+    this.select(v.fresh && newest >= 0 ? newest : Number.isInteger(remembered) && v.rows[remembered] ? remembered : Math.max(0, firstOpen));
+    play?.markTrialsSeen?.();
     this.focus.show(); // only under a controller (registry padMode)
   }
 
@@ -123,7 +126,12 @@ export class Trials extends Phaser.Scene {
       });
     this.button.setText(t(loc, this.view.test ? 'trialsPractice' : 'trialsPlay')).setVisible(!r.locked);
     this.buttonZone.setVisible(!r.locked);
-    this.lockText.setVisible(r.locked);
+    this.lockText.setText(r.locked ? this.unlockHint(r) : '').setVisible(r.locked);
+  }
+
+  /** A locked row's hint where Play would be (plan 72, D4): the 🏆 level it waits for, or making it out for the last. */
+  unlockHint(r) {
+    return r.needs === 'out' ? t(this.locale, 'trialsUnlockOut') : t(this.locale, 'trialsUnlockLevel').replace('{n}', String(r.needs));
   }
 
   /** A row's right-hand text: ✓ and the place, or 🔒 Locked. */

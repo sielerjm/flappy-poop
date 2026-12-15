@@ -326,7 +326,7 @@ export class Stats extends Phaser.Scene {
     // compact row per trial: number, name and ✓; best and place (🔒 while locked). The own sheet reads this device's store
     // (Play.trialsView); another player's comes from player_stats.trial (3.5; null from an older server: no section).
     const play = this.scene.get('Play');
-    const trials = play?.trialsOpenNow?.() ? trialProfileRows(view.own ? play.trialsView?.() : view.trial) : null;
+    const trials = play?.trialsOpenNow?.() ? trialProfileRows(view.own ? play.trialsView?.() : view.trial, view.own ? null : view.single) : null; // another player's locks from their own 🏆 levels (plan 72, D7)
     if (trials) {
       header('statsTrials');
       row('statsTrialsCompleted', `${trials.cleared}/${trials.total}`, GOLD);

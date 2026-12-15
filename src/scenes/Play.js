@@ -1,7 +1,7 @@
 import '../phaserReady.js'; // first: Phaser exists before this module runs (plan 35, 1.2)
 import { GAME_HEIGHT, FIELD, TUNING as T, LEVELS, LEVEL_COLORS, BACKGROUND, TEST_MODE, EDUCATION, LEADERBOARD } from '../config.js';
 import { ADVENT_ART } from '../advent.js';
-import { TRIALS, trialById, trialCourse, trialDiff, trialRunStart, trialsOpen, trialUnlocked, clearedCount, trialRows, trialPlacesFrom } from '../trials.js';
+import { TRIALS, trialById, trialCourse, trialDiff, trialRunStart, trialsOpen, trialUnlocked, trialsUnlockedCount, clearedCount, trialRows, trialPlacesFrom } from '../trials.js';
 import {
   createRng,
   createCourse,
@@ -173,7 +173,7 @@ import { perfMark, perfSteps, perfRunStart } from '../ui/perfMeter.js';
 import { createFinishTexture } from '../ui/finish.js';
 import { createLightTexture } from '../ui/pipeShade.js';
 import { createLevelBar } from '../ui/levelBar.js';
-import { enrolResearch, submitResearchEvents, deleteResearch, createEduShareStore, shareEducation, renameEducation, unshareEducation, submitEducationGrades, fetchEducationBoard, createSubmitStore, createMergeStore, createRenameStore, createTournamentQueue, clearRacePosts, createDailyStore, createDailyQueue, createTrialStore, createTrialQueue, submitTrialScore, submitTrialCarry, fetchTrialBoard, fetchTrialBests, createAdventStore, createAdventQueue, clearAdventStores, submitAdventPiece, fetchAdventProgress, adventQualityToFill, fillAdventQuality, waitsForDailyRun, createRunQueue, submitRuns, waitsForRun, submitDailyScore, fetchDailyBoard, submitPlans, submitScore, submitTournament, checkNameAvailable, mergePlayers, fetchPlayerName, fetchRetractions, fetchRank, nameAction, createCareerStore, createStreakStore, fetchPlayDays, submitCounters, claimAchievements, fetchPlayerStats } from '../leaderboard.js';
+import { createTrialsSeenStore, enrolResearch, submitResearchEvents, deleteResearch, createEduShareStore, shareEducation, renameEducation, unshareEducation, submitEducationGrades, fetchEducationBoard, createSubmitStore, createMergeStore, createRenameStore, createTournamentQueue, clearRacePosts, createDailyStore, createDailyQueue, createTrialStore, createTrialQueue, submitTrialScore, submitTrialCarry, fetchTrialBoard, fetchTrialBests, createAdventStore, createAdventQueue, clearAdventStores, submitAdventPiece, fetchAdventProgress, adventQualityToFill, fillAdventQuality, waitsForDailyRun, createRunQueue, submitRuns, waitsForRun, submitDailyScore, fetchDailyBoard, submitPlans, submitScore, submitTournament, checkNameAvailable, mergePlayers, fetchPlayerName, fetchRetractions, fetchRank, nameAction, createCareerStore, createStreakStore, fetchPlayDays, submitCounters, claimAchievements, fetchPlayerStats } from '../leaderboard.js';
 import { createButton } from '../ui/button.js';
 import { createToggle } from '../ui/toggle.js';
 import { createCoinText } from '../ui/coinText.js';
@@ -372,6 +372,7 @@ export class Play extends Phaser.Scene {
     this.trialResult = null; // endRun's record of a counted trial run: { pipes, best, newBest, cleared, newCleared }
     this.renameStore = createRenameStore(); // a rename typed on this device, until a post carries it to the board
     this.trialCarryStore = createRenameStore(undefined, LEADERBOARD.trialCarryKey); // the rename a 💪 post carried to the trial rows (plan 71)
+    this.trialsSeenStore = createTrialsSeenStore(); // how many trials each player had open when they last opened the overlay: the 💪 glows past it (plan 72)
     this.boardNameTaken = false; // the last sync was refused because another player holds this username
     this.boardBestsFor = null; // the id whose board scores this page already pulled (pullBoardBests)
     this.retractionsFor = null; // the id whose retracted race bests this page already dropped (dropRetractions, plan 61)
@@ -619,9 +620,16 @@ export class Play extends Phaser.Scene {
       this.adventShown = false;
     }
     // 💪 Trials (plan 33, 2.3a; Preview A, Q1): from trialsOpen the Advent button's slot holds the 💪 in the same round
-    // button, "x/7" (trials with a ✓) on its corner as the Advent button carries "N/24"; no halo (refreshTrialsButton).
+    // button, "x/7" (trials with a ✓) on its corner as the Advent button carries "N/24"; the Advent button's pulsing halo
+    // while a trial has opened since this player last looked (plan 72, D3; refreshTrialsButton).
     {
       const b = this.readyBoxes.trials;
+      this.trialsHalo = createGlow(this, b.x, b.y, { radius: T.beans.glowRadiusPx, fadeFrac: T.beans.glowFadeFrac })
+        .setDepth(19)
+        .setScale((b.width / 2 + T.readyPromptGlowPx) / T.beans.glowRadiusPx)
+        .setAlpha(T.readyPromptMinAlpha)
+        .setVisible(false);
+      this.trialsHaloTween = this.tweens.add({ targets: this.trialsHalo, alpha: T.readyPromptMaxAlpha, yoyo: true, repeat: -1, duration: T.readyPromptPulseMs });
       this.trialsBtn = createButton(this, b, '', { ...TEXT_STYLE, fontSize: '44px' });
       this.trialsBtn.setVisible(false);
       this.trialsGlyph = this.add.text(b.x, b.y, '\u{1F4AA}', { fontFamily: 'sans-serif', fontSize: '50px' }).setOrigin(0.5).setDepth(21).setVisible(false);
@@ -1019,14 +1027,14 @@ export class Play extends Phaser.Scene {
    * A 💪 trial (plan 33), from the Trials overlay's Play (Stage 2; the smoke drives it before) or Over's Retry
    * (`again`: the quicker slide): the launch slide, then start() builds the trial's shared course on level 3
    * (trialRunStart). The 👥 and 📚 switches are ignored. Refused in a match, mid-slide or off the ready screen, for an
-   * unknown or locked trial (tier 2 opens after any three ✓; test mode opens all seven), and before Trials open on
+   * unknown or locked trial (trial n opens with 🏆 level n cleared, plan 72: trialProgress; test mode opens all seven), and before Trials open on
    * the decorations' day (trialsOpen(dailyDay): the real UTC day, or test mode's Pretend date). False when no run starts.
    */
   startTrial({ id, again = false } = {}) {
     if (this.match || this.launching || this.state !== 'ready') return false;
     const trial = trialById(id);
     if (!trial || !this.trialsOpenNow()) return false;
-    if (!trialUnlocked(trial.id, this.trialStore?.cleared(this.save?.id ?? null) ?? {}, { test: this.isTestMode() })) return false;
+    if (!trialUnlocked(trial.id, this.trialProgress(), { test: this.isTestMode() })) return false;
     this.trialNext = { id: trial.id };
     this.launch({ trial: true, solo: again });
     return this.launching;
@@ -2239,7 +2247,7 @@ export class Play extends Phaser.Scene {
     return this.trialsHome(dailyDay(this.registry));
   }
 
-  /** The home screen's 💪 on `day` (null hides it: a match): from trialsHome, with the ready UI, "x/7" ✓ on its corner (plan 33). */
+  /** The home screen's 💪 on `day` (null hides it: a match): from trialsHome, with the ready UI, "x/7" ✓ on its corner (plan 33), glowing while a trial is new to this player (trialsGlowing, plan 72). */
   refreshTrialsButton(day) {
     if (!this.trialsBtn) return;
     const shown = this.trialsHome(day) && this.readyUiShown;
@@ -2248,6 +2256,7 @@ export class Play extends Phaser.Scene {
     this.trialsGlyph.setVisible(shown);
     const n = this.isTestMode() ? 0 : clearedCount(this.trialCleared());
     this.trialsCount.setText(`${n}/${TRIALS.length}`).setVisible(shown);
+    this.trialsHalo?.setVisible(shown && this.trialsGlowing());
     this.refreshTestBadge(); // it moves under the 💪 while it shows (Q7)
   }
 
@@ -2259,8 +2268,39 @@ export class Play extends Phaser.Scene {
   trialsView() {
     const pid = this.save?.id ?? null;
     const test = this.isTestMode();
-    const view = trialRows({ cleared: this.trialCleared(), best: (id, rev) => this.trialStore?.best(pid, id, rev) ?? 0, places: this.trialPlaces ?? {}, test });
-    return { ...view, test, named: Boolean(this.save?.name) };
+    const view = trialRows({ progress: this.trialProgress(), cleared: this.trialCleared(), best: (id, rev) => this.trialStore?.best(pid, id, rev) ?? 0, places: this.trialPlaces ?? {}, test });
+    return { ...view, test, named: Boolean(this.save?.name), fresh: this.trialsGlowing() };
+  }
+
+  /**
+   * This player's 🏆 record for the trial locks (plan 72, D2; levelsCleared reads it): the largest maxLevel and wins of
+   * the career totals, the player_stats single kept from pullTrialPlaces (for this id only) and the top list's best
+   * level (the three the profile merges), and the win badge. Every player who flew before plan 72 opens what they earned.
+   */
+  trialProgress() {
+    const pid = this.save?.id ?? null;
+    const num = (v) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : 0);
+    const totals = this.careerStore?.totals?.(pid) ?? {};
+    const single = pid && this.trialSingle?.id === pid ? this.trialSingle.single ?? {} : {};
+    const topLevel = (this.save?.top ?? []).reduce((m, e) => Math.max(m, num(e?.level)), 0);
+    return {
+      maxLevel: Math.max(num(totals.maxLevel), num(single.maxLevel), topLevel),
+      wins: Math.max(num(totals.wins), num(single.wins)),
+      winBadge: Boolean(this.careerStore?.unlocked?.()?.win_game),
+    };
+  }
+
+  /** Does the 💪 glow (plan 72, D3)? More trials are open than this player saw when they last opened the overlay; never in test mode (all open). */
+  trialsGlowing() {
+    if (this.isTestMode()) return false;
+    return trialsUnlockedCount(this.trialProgress()) > (this.trialsSeenStore?.get(this.save?.id ?? null) ?? 0);
+  }
+
+  /** The Trials overlay opened (plan 72): remember how many are open, so the 💪 stops glowing; a practice visit (test mode) marks nothing. */
+  markTrialsSeen() {
+    if (this.isTestMode()) return;
+    this.trialsSeenStore?.set(this.save?.id ?? null, trialsUnlockedCount(this.trialProgress()));
+    this.refreshTrialsButton(this.match ? null : dailyDay(this.registry));
   }
 
   /**
@@ -2312,7 +2352,12 @@ export class Play extends Phaser.Scene {
       if (!id || this.registry?.get?.('trialPlacesFor') === id || !this.trialsOpenNow()) return Promise.resolve();
       return Promise.resolve(this.fetchTrialStats(id))
         .then((profile) => {
-          if (!Array.isArray(profile?.trial) || this.save?.id !== id) return;
+          if (this.save?.id !== id) return;
+          if (profile?.single && typeof profile.single === 'object') {
+            this.trialSingle = { id, single: profile.single }; // this player's 🏆 levels for the trial locks (plan 72): another device's runs count
+            this.refreshTrialsButton(this.match ? null : dailyDay(this.registry));
+          }
+          if (!Array.isArray(profile?.trial)) return;
           this.registry?.set?.('trialPlacesFor', id);
           this.trialPlaces = trialPlacesFrom(profile.trial);
         })
@@ -2462,6 +2507,7 @@ export class Play extends Phaser.Scene {
     this.mergeStore.clear();
     this.renameStore.clear();
     this.trialCarryStore?.clear(); // and the mark that a 💪 post carried it (plan 71)
+    this.trialsSeenStore?.clear(); // and what the 💪 glow last showed (plan 72)
     this.careerStore.clear(); // counters and badges go with the player
     this.streakStore.clear(); // and the day streaks (plan 34)
     this.eduStore.clear(); // and the education cards' progress (plan 21); the 📚 switch is a setting and stays
@@ -2484,6 +2530,7 @@ export class Play extends Phaser.Scene {
     this.registry?.remove?.('trialBestsFor'); // and for its 💪 bests (plan 33, 4.1)
     this.registry?.remove?.('trialPlacesFor'); // and its places (4.3)
     this.trialPlaces = null;
+    this.trialSingle = null; // and its 🏆 levels for the trial locks (plan 72)
   }
 
   /**

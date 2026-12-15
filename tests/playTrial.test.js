@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs';
 import { playScene, absorb, fakeStorage, registry, toggleStub } from './support/scenes.js';
 import { LEADERBOARD, TUNING as T } from '../src/config.js';
 import { createSettingsStore, levelDiff, utcDayKey } from '../src/logic.js';
-import { createTrialStore, createTrialQueue, createDailyStore, createDailyQueue, createRunQueue, createStreakStore } from '../src/leaderboard.js';
+import { createTrialsSeenStore, createTrialStore, createTrialQueue, createDailyStore, createDailyQueue, createRunQueue, createStreakStore } from '../src/leaderboard.js';
 import { trialById, trialSeed, trialDiff, trialsOpen } from '../src/trials.js';
 
 const P = 'TestPlayerAAAAAAAAAAAA';
@@ -48,22 +48,23 @@ test('startTrial refuses in a match, mid-slide, off the ready screen, for an unk
   }
   assert.equal(ready({}, OPEN).s.startTrial({ id: 'colonoscopy' }), false, 'tier 3 is push 2');
   assert.equal(ready({}, OPEN).s.startTrial({}), false);
-  // Outside test mode: tier 2 waits for three ✓ (the date gate is checked on the real day below).
+  // Outside test mode (the dev switch opens Trials before the date): trial n waits for 🏆 level n (plan 72); ✓ opens nothing.
   const store = createTrialStore(fakeStorage());
-  const locked = ready({ trialStore: store });
-  const day = utcDayKey();
-  if (trialsOpen(day)) {
-    assert.equal(locked.s.startTrial({ id: 'tailgate' }), false, 'tier 2 locked with no ✓');
-    for (const id of ['high_low', 'fast_food', 'squeeze']) store.record(P, { id, rev: 1, pipes: 25, goal: 25, day });
-    assert.equal(locked.s.startTrial({ id: 'tailgate' }), true, 'any three ✓ open tier 2');
-  }
+  const locked = ready({ trialStore: store }, { trialsDevOpen: true });
+  assert.equal(locked.s.startTrial({ id: 'high_low' }), false, 'no level cleared: trial 1 locked');
+  for (const id of ['high_low', 'fast_food', 'squeeze']) store.record(P, { id, rev: 1, pipes: 25, goal: 25, day: '2027-01-02' });
+  assert.equal(locked.s.startTrial({ id: 'high_low' }), false, 'three ✓ open nothing');
+  const two = ready({ save: { id: P, name: 'Tester', top: [{ score: 40, toilet: false, level: 3 }] } }, { trialsDevOpen: true });
+  assert.equal(two.s.startTrial({ id: 'squeeze' }), false, 'a run that ended in level 3 cleared 2');
+  assert.equal(two.s.startTrial({ id: 'fast_food' }), true);
   assert.equal(ready({}, OPEN).s.startTrial({ id: 'tailgate' }), true, 'test mode opens all seven');
 });
 
 test('startTrial keeps the date gate: before 2027-01-01 on the decorations\' day (test mode\'s Pretend date, else the real day), nothing starts', () => {
   assert.equal(ready({}, { testMode: true, testPretendDay: '2026-12-31' }).s.startTrial({ id: 'high_low' }), false, 'the day before');
   assert.equal(ready({}, { testMode: true, testPretendDay: '2027-01-15' }).s.startTrial({ id: 'high_low' }), true);
-  assert.equal(ready().s.startTrial({ id: 'high_low' }), trialsOpen(utcDayKey()), 'a normal run follows the real UTC day');
+  const cleared1 = { save: { id: P, name: 'Tester', top: [{ score: 30, toilet: false, level: 2 }] } }; // level 1 cleared: trial 1 open (plan 72)
+  assert.equal(ready(cleared1).s.startTrial({ id: 'high_low' }), trialsOpen(utcDayKey()), 'a normal run follows the real UTC day');
 });
 
 test('startAgain: Over\'s one-shot playAgain "trial:<id>" starts that trial again with the quick slide; a junk id starts nothing', () => {
@@ -525,12 +526,14 @@ test('2.3a (Q8): the dev flag opens both gates before the date, startTrial and t
   assert.equal(dev.s.startTrial({ id: 'squeeze' }), true, 'startTrial open on a dev host');
 });
 
-test('2.3b: Play.trialsView is trialRows over this player\'s store (named or not, test mode), and the board is null until 4.3 wires it', async () => {
+test('2.3b: Play.trialsView is trialRows over this player\'s store and 🏆 progress (named or not, test mode), and the board is null until 4.3 wires it', async () => {
   const { s } = homeScene();
   s.trialStore.record(P, { id: 'squeeze', rev: 1, pipes: 31, goal: 25, day: '2027-01-02' });
   const v = s.trialsView();
-  assert.deepEqual([v.test, v.named, v.cleared, v.total], [false, true, 1, 7]);
-  assert.deepEqual(v.rows.find((r) => r.id === 'squeeze'), { id: 'squeeze', n: 3, tier: 1, goal: 25, locked: false, cleared: true, best: 31, place: null });
+  assert.deepEqual([v.test, v.named, v.cleared, v.total, v.open, v.fresh], [false, true, 1, 7, 0, false], 'no level cleared: none open, no glow');
+  assert.deepEqual(v.rows.find((r) => r.id === 'squeeze'), { id: 'squeeze', n: 3, tier: 1, goal: 25, locked: true, needs: 3, cleared: true, best: 31, place: null });
+  s.save.top = [{ score: 50, toilet: false, level: 4 }];
+  assert.deepEqual([s.trialsView().open, s.trialsView().rows[2].locked], [3, false], 'level 4 reached: trials 1 to 3 open (plan 72)');
   const t = homeScene({ testMode: true }).s.trialsView();
   assert.equal(t.test, true);
   assert.ok(t.rows.every((r) => !r.locked));
@@ -599,4 +602,84 @@ test('2.3c: Over is handed the trial: its id, number and rev, the store\'s best 
   launched.length = 0;
   s.showOver();
   assert.equal(launched[0][1].trial, null, 'any other run: no trial');
+});
+
+// ---- plan 72: trials open one per 🏆 level cleared; the 💪 glows for a new one; the overlay marks it seen
+
+/** A career store stand-in: totals for one player, the badges unlocked. */
+const career = (totals = {}, unlocked = {}) => ({ totals: (pid) => (pid === P ? totals : {}), unlocked: () => unlocked });
+
+test('plan 72: trialProgress takes the largest maxLevel and wins of the career totals, the kept player_stats single (this id only) and the top list, and the win badge', () => {
+  const { s } = homeScene({}, { careerStore: career({ maxLevel: 3, wins: 0 }), save: { id: P, name: 'Tester', top: [{ score: 9, level: 5 }, null] } });
+  assert.deepEqual(s.trialProgress(), { maxLevel: 5, wins: 0, winBadge: false });
+  s.trialSingle = { id: P, single: { maxLevel: 6, wins: 1 } };
+  assert.deepEqual(s.trialProgress(), { maxLevel: 6, wins: 1, winBadge: false });
+  s.trialSingle = { id: Q, single: { maxLevel: 7, wins: 9 } };
+  assert.deepEqual(s.trialProgress(), { maxLevel: 5, wins: 0, winBadge: false }, 'another player\'s read never counts');
+  s.careerStore = career({}, { win_game: '2026-12-01' });
+  assert.equal(s.trialProgress().winBadge, true);
+  assert.deepEqual(homeScene({}, { save: null }).s.trialProgress(), { maxLevel: 0, wins: 0, winBadge: false }, 'no save, no store: nothing');
+});
+
+test('plan 72: the seen store keeps a count per player (\'\' with none), reads junk as 0, and clears', () => {
+  const st = createTrialsSeenStore(fakeStorage());
+  assert.equal(st.get(P), 0);
+  st.set(P, 3);
+  st.set(null, 1);
+  assert.deepEqual([st.get(P), st.get(null), st.get(Q)], [3, 1, 0]);
+  st.set(P, -2);
+  st.set(P, 'x');
+  assert.equal(st.get(P), 3, 'a bad count is ignored');
+  st.clear();
+  assert.equal(st.get(P), 0);
+  const junk = fakeStorage();
+  junk.setItem(LEADERBOARD.trialsSeenKey, '[1,2]');
+  assert.equal(createTrialsSeenStore(junk).get(P), 0);
+});
+
+test('plan 72: the 💪 glows while more trials are open than this player last saw, stops once the overlay marks them seen; never in test mode, never while hidden', () => {
+  const halo = {};
+  const mk = (reg, fields = {}) => homeScene(reg, { trialsHalo: { setVisible(v) { halo.on = v; return this; } }, trialsSeenStore: createTrialsSeenStore(fakeStorage()), careerStore: career({ maxLevel: 4 }), ...fields });
+  const { s } = mk({ trialsDevOpen: true });
+  s.refreshTrialsButton('2026-12-16');
+  assert.equal(s.trialsShown, true);
+  assert.equal(halo.on, true, 'three open, none seen');
+  assert.equal(s.trialsView().fresh, true);
+  s.markTrialsSeen();
+  assert.equal(s.trialsSeenStore.get(P), 3);
+  assert.equal(halo.on, false, 'marking seen refreshes the button');
+  s.careerStore = career({ maxLevel: 5 });
+  s.refreshTrialsButton('2026-12-16');
+  assert.equal(halo.on, true, 'level 4 cleared: a fourth trial glows');
+  s.refreshTrialsButton('2026-12-16');
+  s.readyUiShown = false;
+  s.refreshTrialsButton('2026-12-16');
+  assert.equal(halo.on, false, 'hidden with the button');
+  const t = mk({ testMode: true, testPretendDay: '2027-01-01' });
+  t.s.refreshTrialsButton('2027-01-01');
+  assert.equal(halo.on, false, 'test mode: all open, no glow');
+  t.s.markTrialsSeen();
+  assert.equal(t.s.trialsSeenStore.get(P), 0, 'a practice visit marks nothing seen');
+  const none = mk({ trialsDevOpen: true }, { careerStore: career({}) });
+  none.s.refreshTrialsButton('2026-12-16');
+  assert.equal(halo.on, false, 'no level cleared: nothing to glow for');
+});
+
+test('plan 72: pullTrialPlaces keeps player_stats single for its id and refreshes the 💪; signing out drops it with the places', async () => {
+  let refreshed = 0;
+  const { s } = homeScene({ trialsDevOpen: true }, { fetchTrialStats: async () => ({ trial: [], single: { maxLevel: 3, wins: 0 } }), refreshTrialsButton() { refreshed += 1; } });
+  await s.pullTrialPlaces(P);
+  assert.deepEqual(s.trialSingle, { id: P, single: { maxLevel: 3, wins: 0 } });
+  assert.equal(refreshed, 1);
+  const src = readFileSync(new URL('../src/scenes/Play.js', import.meta.url), 'utf8');
+  assert.match(src, /this\.trialPlaces = null;\s*\n\s*this\.trialSingle = null;/, 'dropped beside trialPlaces');
+});
+
+test('plan 72: the Trials overlay marks the trials seen when it opens, opens on the newest when the 💪 was glowing, and shows a locked row\'s own level', () => {
+  const src = readFileSync(new URL('../src/scenes/Trials.js', import.meta.url), 'utf8');
+  assert.match(src, /markTrialsSeen\?\.\(\)/);
+  assert.match(src, /v\.fresh/);
+  assert.match(src, /trialsUnlockOut/);
+  assert.match(src, /trialsUnlockLevel/);
+  assert.doesNotMatch(src, /trialsLockedHint/);
 });

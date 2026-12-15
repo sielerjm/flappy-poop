@@ -208,6 +208,46 @@ function normalizeRename(raw) {
   return { id, name };
 }
 
+/**
+ * The 💪 glow's mark (plan 72, D3): per player id ('' with none), how many trials were open when that player last opened
+ * the Trials overlay. A junk record reads as 0 (the glow shows once more, never wrongly hides).
+ */
+export function createTrialsSeenStore(storage = browserStorage(), key = LEADERBOARD.trialsSeenKey) {
+  const read = () => {
+    try {
+      const v = JSON.parse(storage?.getItem(key) ?? '{}');
+      return v && typeof v === 'object' && !Array.isArray(v) ? v : {};
+    } catch {
+      return {};
+    }
+  };
+  return {
+    /** The count this player last saw (0 with none). */
+    get(pid) {
+      const n = read()[pid ?? ''];
+      return Number.isInteger(n) && n >= 0 ? n : 0;
+    },
+    /** Remember that `n` trials were open when this player last looked; a bad count is ignored. */
+    set(pid, n) {
+      if (!Number.isInteger(n) || n < 0) return;
+      const all = read();
+      all[pid ?? ''] = n;
+      try {
+        storage?.setItem(key, JSON.stringify(all));
+      } catch {
+        /* storage full or blocked: the glow shows again next time */
+      }
+    },
+    clear() {
+      try {
+        storage?.removeItem(key);
+      } catch {
+        /* nothing to clear */
+      }
+    },
+  };
+}
+
 export function createRenameStore(storage = browserStorage(), key = LEADERBOARD.renameKey) {
   return {
     /** The pending rename { id, name }, or null. */

@@ -791,6 +791,7 @@ export const LEADERBOARD = {
   visibleRows: 14, // rows inside the board's window at once; the rest of the page scrolls (finger, wheel, d-pad); the ‹ 26-50 › row sits under them (plan 28, 5.2: was 15)
   storageKey: 'flappyPoop.leaderboard', // localStorage key for the last confirmed submit
   mergesKey: 'flappyPoop.merges', // localStorage key for account merges still to send (merge_players after a Load user code)
+  trialsSeenKey: 'flappyPoop.trialsSeen', // localStorage key for the 💪 glow (plan 72): { <player id, '' with none>: how many trials were open when they last opened the Trials overlay }
   trialCarryKey: 'flappyPoop.trialCarry', // localStorage key for the rename { id, name } a 💪 post has carried to this player's trial rows (plan 71), so the next sync does not post it again
   renameKey: 'flappyPoop.rename', // localStorage key for a rename typed on this device, until a post carries it to the board (else the device adopts the board's name)
   tournamentsKey: 'flappyPoop.tournaments', // localStorage key for finished tournaments (🏅) the board has not confirmed yet (submit_tournament)
