@@ -106,7 +106,7 @@ export function buildTrials(t = TUNING) {
   return t.trials.list.map((e) => makeTrial(e, t));
 }
 
-/** The seven trials of push 1 (tiers 1 and 2), in order. */
+/** The seven trials of push 1 (tiers 1 and 2: data for push 2; trial n opens with 🏆 level n cleared, plan 72), in order. */
 export const TRIALS = buildTrials(TUNING);
 
 /** The trial with this id, or null. */
@@ -169,40 +169,43 @@ export function placeGlyph(place) {
 
 /**
  * The rows the Trials overlay and the profile draw (plan 33, 2.3b): every trial in order with { id, n, tier, goal,
- * locked, cleared, best, place }. `cleared` is { id: day } (✓), `best(id, rev)` the best on a rev (0 with none),
- * `places` { id: place } from the board (4.3). Tier 2 opens at three ✓ (unlockedTiers). Test mode opens all seven and
- * shows nothing stored (practice saves nothing). Also { cleared: count, total }.
+ * locked, needs, cleared, best, place }. `progress` is the player's 🏆 record ({ maxLevel, wins, winBadge }: plan 72,
+ * levelsCleared); a locked row's `needs` is the level it waits for (a number, or 'out' for making it out), null once
+ * open. `cleared` is { id: day } (✓, which opens nothing), `best(id, rev)` the best on a rev (0 with none), `places`
+ * { id: place } from the board (4.3). Test mode opens all seven and shows nothing stored (practice saves nothing).
+ * Also { cleared: ✓ count, open: trials open, total }.
  */
-export function trialRows({ cleared = {}, best = () => 0, places = {}, test = false } = {}, t = TUNING) {
+export function trialRows({ progress = null, cleared = {}, best = () => 0, places = {}, test = false } = {}, t = TUNING) {
   const done = test ? {} : (cleared ?? {});
-  const tiers = unlockedTiers(done, t);
   const rows = TRIALS.map((tr) => ({
     id: tr.id,
     n: tr.n,
     tier: tr.tier,
     goal: tr.goal,
-    locked: !test && !tiers.includes(tr.tier),
+    locked: !trialUnlocked(tr.id, progress, { test }, t),
+    needs: trialUnlocked(tr.id, progress, { test }, t) ? null : trialNeeds(tr, t),
     cleared: Boolean(done[tr.id]),
     best: test ? 0 : best(tr.id, tr.rev) || 0,
     place: test ? null : (Number.isInteger(places?.[tr.id]) ? places[tr.id] : null),
   }));
-  return { rows, cleared: clearedCount(done), total: TRIALS.length };
+  return { rows, cleared: clearedCount(done), open: rows.filter((r) => !r.locked).length, total: TRIALS.length };
 }
 
 /**
  * The profile's 💪 section (plan 33, 2.3d): { cleared, total, rows } from the own sheet's trialRows view (as it is), or
  * from another player's player_stats.trial ([{ id, best, place, maxPipes }], from 3.5): ✓ where maxPipes (across revs)
- * reached the goal, best and place on the current rev, tier 2 locked under three ✓; ids this build does not know are
- * left out. Null when there is nothing to show (an older server sends no trial key).
+ * reached the goal, best and place on the current rev, locked by that player's own 🏆 `progress` (their profile's
+ * single { maxLevel, wins }; plan 72, D7: none known locks all); ids this build does not know are left out. Null when
+ * there is nothing to show (an older server sends no trial key).
  */
-export function trialProfileRows(source, t = TUNING) {
+export function trialProfileRows(source, progress = null, t = TUNING) {
   if (source && Array.isArray(source.rows)) return { cleared: source.cleared, total: source.total, rows: source.rows };
   if (!Array.isArray(source)) return null;
   const by = {};
   for (const e of source) if (e && typeof e === 'object' && trialById(e.id)) by[e.id] = e;
   const int = (v) => (Number.isInteger(v) && v > 0 ? v : null);
   const cleared = Object.fromEntries(TRIALS.filter((tr) => (int(by[tr.id]?.maxPipes) ?? 0) >= tr.goal).map((tr) => [tr.id, true]));
-  return trialRows({ cleared, best: (id) => int(by[id]?.best) ?? 0, places: Object.fromEntries(Object.entries(by).map(([id, e]) => [id, int(e.place)])) }, t);
+  return trialRows({ progress, cleared, best: (id) => int(by[id]?.best) ?? 0, places: Object.fromEntries(Object.entries(by).map(([id, e]) => [id, int(e.place)])) }, t);
 }
 
 /**
@@ -226,15 +229,35 @@ export function clearedCount(cleared) {
   return TRIALS.filter((tr) => Boolean(cleared[tr.id])).length;
 }
 
-/** The tiers open with these ✓ (TUNING.trials.tiers: tier 1 always, tier 2 after any three). */
-export function unlockedTiers(cleared, t = TUNING) {
-  const n = clearedCount(cleared);
-  return t.trials.tiers.filter((x) => x.needs <= n).map((x) => x.tier);
+/**
+ * How many 🏆 levels this player has cleared (plan 72, D2), from `progress` { maxLevel, wins, winBadge }: every level
+ * (lastLevel) once they have made it out (a win, or the win badge), else the level their best run reached minus one
+ * (a run that ended in level n cleared n − 1), never past lastLevel − 1. Junk reads as 0.
+ */
+export function levelsCleared(progress, t = TUNING) {
+  const last = t.levels.lastLevel;
+  const wins = Number(progress?.wins);
+  if (progress?.winBadge === true || (Number.isFinite(wins) && wins > 0)) return last;
+  const reached = Math.floor(Number(progress?.maxLevel));
+  return Number.isFinite(reached) && reached > 1 ? Math.min(last - 1, reached - 1) : 0;
 }
 
-/** Can this trial be flown now? Its tier is open, or test mode opens every one (practice: nothing saved or posted). */
-export function trialUnlocked(id, cleared, { test = false } = {}, t = TUNING) {
+/** The level a trial waits for (plan 72): trial n opens with level n cleared; the last level's trial and any later one (push 2) open by making it out ('out'). */
+function trialNeeds(tr, t = TUNING) {
+  return tr.n < t.levels.lastLevel ? tr.n : 'out';
+}
+
+/** Can this trial be flown now? Its level is cleared (trialNeeds over levelsCleared), or test mode opens every one (practice: nothing saved or posted). */
+export function trialUnlocked(id, progress, { test = false } = {}, t = TUNING) {
   const tr = trialById(id);
   if (!tr) return false;
-  return test || unlockedTiers(cleared, t).includes(tr.tier);
+  if (test) return true;
+  const needs = trialNeeds(tr, t);
+  const done = levelsCleared(progress, t);
+  return needs === 'out' ? done >= t.levels.lastLevel : done >= needs;
+}
+
+/** How many current trials are open for `progress` (the 💪 button's glow compares it with the count last seen; plan 72, D3). */
+export function trialsUnlockedCount(progress, { test = false } = {}, t = TUNING) {
+  return TRIALS.filter((tr) => trialUnlocked(tr.id, progress, { test }, t)).length;
 }

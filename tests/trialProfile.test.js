@@ -7,9 +7,9 @@ import { readFileSync } from 'node:fs';
 import { TUNING as T } from '../src/config.js';
 import { TRIALS, trialRows, trialProfileRows } from '../src/trials.js';
 
-test('own sheet: the overlay\'s rows as they are (✓, best on this rev, place, locks), with x/7', () => {
+test('own sheet: the overlay\'s rows as they are (✓, best on this rev, place, locks: four levels cleared opens 1 to 4), with x/7', () => {
   const cleared = { high_low: '2027-01-01', fast_food: '2027-01-02', rush_hour: '2027-01-03' };
-  const view = trialRows({ cleared, best: (id) => ({ high_low: 41, fast_food: 27, squeeze: 18, rush_hour: 30 })[id] ?? 0, places: { high_low: 2, squeeze: 31 } });
+  const view = trialRows({ progress: { maxLevel: 5 }, cleared, best: (id) => ({ high_low: 41, fast_food: 27, squeeze: 18, rush_hour: 30 })[id] ?? 0, places: { high_low: 2, squeeze: 31 } });
   const p = trialProfileRows(view);
   assert.deepEqual([p.cleared, p.total], [3, 7]);
   assert.deepEqual(p.rows.map((r) => [r.n, r.id, r.cleared, r.best, r.place, r.locked]).slice(0, 5), [
@@ -17,24 +17,27 @@ test('own sheet: the overlay\'s rows as they are (✓, best on this rev, place, 
     [2, 'fast_food', true, 27, null, false],
     [3, 'squeeze', false, 18, 31, false],
     [4, 'rush_hour', true, 30, null, false],
-    [5, 'tailgate', false, 0, null, false],
+    [5, 'tailgate', false, 0, null, true],
   ]);
 });
 
-test('another player\'s sheet from player_stats.trial: ✓ from maxPipes across revs, best and place on the current rev, tier 2 locked under three ✓; junk and unknown ids ignored', () => {
+test('another player\'s sheet from player_stats.trial: ✓ from maxPipes across revs, best and place on the current rev, locks from that player\'s own 🏆 levels (plan 72, D7); junk and unknown ids ignored', () => {
   const p = trialProfileRows([
     { id: 'squeeze', best: 12, place: 5, maxPipes: 40 },
     { id: 'high_low', best: 30, place: 1, maxPipes: 30 },
     { id: 'colonoscopy', best: 99, place: 1, maxPipes: 99 },
     { id: 'fast_food', best: 'x', place: null, maxPipes: 3 },
     null,
-  ]);
+  ], { maxLevel: 5, wins: 0 });
   assert.deepEqual([p.cleared, p.total], [2, 7], 'two ✓ (a newer build\'s trial never counts)');
   const by = Object.fromEntries(p.rows.map((r) => [r.id, r]));
   assert.deepEqual([by.squeeze.cleared, by.squeeze.best, by.squeeze.place], [true, 12, 5], 'a ✓ from an earlier rev, the best on this one');
   assert.deepEqual([by.high_low.cleared, by.high_low.best, by.high_low.place], [true, 30, 1]);
   assert.deepEqual([by.fast_food.cleared, by.fast_food.best], [false, 0], 'a bad best reads as none');
-  assert.equal(by.tailgate.locked, true, 'two ✓: tier 2 still locked');
+  assert.equal(by.rush_hour.locked, false, 'four levels cleared: trial 4 open');
+  assert.equal(by.tailgate.locked, true, 'trial 5 waits for level 5');
+  assert.ok(trialProfileRows([{ id: 'squeeze', best: 1, place: 1, maxPipes: 1 }], { wins: 2 }).rows.every((r) => !r.locked), 'made it out: all open');
+  assert.ok(trialProfileRows([{ id: 'squeeze', best: 1, place: 1, maxPipes: 1 }]).rows.every((r) => r.locked), 'no levels known: all locked');
   assert.deepEqual(p.rows.map((r) => r.id), TRIALS.map((tr) => tr.id), 'all seven, in order');
   assert.ok(T.trials.goal === 25);
 });

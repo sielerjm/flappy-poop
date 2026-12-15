@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { GAME_HEIGHT, TUNING as T } from '../src/config.js';
 import { createCourse, createRng, fnv1a32, gapBounds, levelGap, levelSpeed, mixSeed, pipeGapY, pipeMoveShiftPx, pipeSpacing } from '../src/logic.js';
-import { TRIALS, buildTrials, trialRows, placeGlyph, trialById, trialSeed, trialCourse, trialRunStart, trialDiff, trialsOpen, unlockedTiers, trialUnlocked, clearedCount, gapFloor, reachableDy, stepReach } from '../src/trials.js';
+import { TRIALS, buildTrials, trialRows, placeGlyph, trialById, trialSeed, trialCourse, trialRunStart, trialDiff, trialsOpen, levelsCleared, trialsUnlockedCount, trialUnlocked, clearedCount, gapFloor, reachableDy, stepReach } from '../src/trials.js';
 
 const TR = T.trials;
 const START = trialRunStart(T).pipes;
@@ -175,18 +175,37 @@ test('trialDiff: the run\'s numbers at pair k with p pipes passed, in levelDiff\
   assert.deepEqual(trialDiff(rh, 12, 11), { pipeSpeed: 315, gapHeight: 340, spacing: rh.spacing(12), gravityMul: 1, flapMul: 1 });
 });
 
-test('tiers: 1 to 4 open; 5 to 7 after any three ✓ (unknown ids never count); test mode opens all seven', () => {
-  assert.deepEqual(unlockedTiers({}), [1]);
-  assert.deepEqual(unlockedTiers({ high_low: '2027-01-01', squeeze: '2027-01-02' }), [1]);
-  assert.deepEqual(unlockedTiers({ high_low: 'd', squeeze: 'd', colonoscopy: 'd', bogus: 'd' }), [1], 'only current trial ids count');
-  assert.deepEqual(unlockedTiers({ high_low: 'd', squeeze: 'd', fast_food: 'd' }), [1, 2]);
-  assert.deepEqual(unlockedTiers({ high_low: 'd', squeeze: 'd', tailgate: 'd' }), [1, 2], 'any three, tier 2\'s own included');
+test('levelsCleared: a 🏆 run that ended in level n cleared n − 1 (at most 6); making it out clears all 7; junk reads 0 (plan 72, D2)', () => {
+  assert.equal(levelsCleared({}), 0);
+  assert.equal(levelsCleared(null), 0);
+  assert.equal(levelsCleared({ maxLevel: 1 }), 0, 'died in level 1: nothing cleared');
+  assert.equal(levelsCleared({ maxLevel: 2 }), 1);
+  assert.equal(levelsCleared({ maxLevel: 4, wins: 0 }), 3);
+  assert.equal(levelsCleared({ maxLevel: 7 }), 6, 'reaching level 7 is not making it out');
+  assert.equal(levelsCleared({ maxLevel: 99 }), 6, 'capped below the finish');
+  assert.equal(levelsCleared({ maxLevel: 3, wins: 1 }), 7, 'a win clears every level');
+  assert.equal(levelsCleared({ winBadge: true }), 7, 'the win badge counts as a win');
+  for (const bad of [{ maxLevel: 'x' }, { maxLevel: -3 }, { maxLevel: NaN }, { wins: -1 }, { wins: 'y' }]) assert.equal(levelsCleared(bad), 0, JSON.stringify(bad));
+  assert.equal(levelsCleared({ maxLevel: 3.9 }), 2, 'a fraction rounds down');
+});
+
+test('trialUnlocked: trial n opens once level n is cleared, trial 7 (and any later one) only by making it out; test mode opens all; unknown ids never (plan 72)', () => {
+  const at = (maxLevel, wins = 0) => ({ maxLevel, wins });
+  assert.equal(trialUnlocked('high_low', at(1)), false, 'no level cleared: even trial 1 is locked');
+  assert.equal(trialUnlocked('high_low', at(2)), true);
+  assert.equal(trialUnlocked('fast_food', at(2)), false);
+  assert.equal(trialUnlocked('fast_food', at(3)), true);
+  assert.equal(trialUnlocked('peristalsis', at(7)), true, 'level 6 cleared opens trial 6');
+  assert.equal(trialUnlocked('heavy_load', at(7)), false, 'trial 7 waits for the finish');
+  assert.equal(trialUnlocked('heavy_load', at(2, 1)), true, 'making it out opens the rest');
+  assert.equal(trialUnlocked('tailgate', {}, { test: true }), true);
+  assert.equal(trialUnlocked('nope', at(7, 1), { test: true }), false);
+  assert.deepEqual([0, 1, 2, 3, 4, 5, 6, 7].map((n) => trialsUnlockedCount(n === 7 ? { wins: 1 } : { maxLevel: n + 1 })), [0, 1, 2, 3, 4, 5, 6, 7]);
+  assert.equal(trialsUnlockedCount(null), 0);
+  assert.equal(trialsUnlockedCount({}, { test: true }), TRIALS.length, 'test mode: all open');
   assert.equal(clearedCount({ high_low: 'd', bogus: 'd' }), 1);
   assert.equal(clearedCount(null), 0);
-  assert.equal(trialUnlocked('tailgate', {}), false);
-  assert.equal(trialUnlocked('tailgate', {}, { test: true }), true);
-  assert.equal(trialUnlocked('rush_hour', {}), true);
-  assert.equal(trialUnlocked('nope', {}, { test: true }), false);
+  assert.equal(T.trials.tiers, undefined, 'the ✓ tier rule is gone (plan 72)');
 });
 
 test('trialsOpen: from 2027-01-01 (UTC day keys), never before, never on junk', () => {
@@ -232,19 +251,24 @@ test('placeGlyph: 🥇 🥈 🥉 for the top three, "#n" after, nothing for no p
   for (const v of [null, undefined, 0, -1, 1.5, '2']) assert.equal(placeGlyph(v), null, String(v));
 });
 
-test('trialRows: the seven in order with their lock, ✓, best on the current rev and place; tier 2 opens at three ✓; test mode opens all and shows nothing stored', () => {
-  const none = trialRows({ cleared: {}, best: () => 0, places: {} });
+test('trialRows: the seven in order with their lock (one per 🏆 level cleared, plan 72), the level each locked one needs, ✓, best on the current rev and place; ✓ opens nothing; test mode opens all and shows nothing stored', () => {
+  const none = trialRows({ progress: {}, cleared: {}, best: () => 0, places: {} });
   assert.deepEqual(none.rows.map((r) => r.id), TRIALS.map((tr) => tr.id));
-  assert.deepEqual(none.rows.map((r) => r.locked), [false, false, false, false, true, true, true]);
-  assert.deepEqual([none.cleared, none.total], [0, 7]);
+  assert.deepEqual(none.rows.map((r) => r.locked), [true, true, true, true, true, true, true], 'no level cleared: all locked');
+  assert.deepEqual(none.rows.map((r) => r.needs), [1, 2, 3, 4, 5, 6, 'out']);
+  assert.deepEqual([none.cleared, none.total, none.open], [0, 7, 0]);
   const cleared = { high_low: '2027-01-01', fast_food: '2027-01-02', rush_hour: '2027-01-02' };
   const best = (id, rev) => ({ 'high_low:1': 41, 'fast_food:1': 27, 'squeeze:1': 18, 'rush_hour:1': 30 })[`${id}:${rev}`] ?? 0;
-  const three = trialRows({ cleared, best, places: { high_low: 2, squeeze: 31 } });
+  const three = trialRows({ progress: { maxLevel: 4 }, cleared, best, places: { high_low: 2, squeeze: 31 } });
   assert.equal(three.cleared, 3);
-  assert.ok(three.rows.every((r) => !r.locked), 'any three ✓ open tier 2');
+  assert.equal(three.open, 3);
+  assert.deepEqual(three.rows.map((r) => r.locked), [false, false, false, true, true, true, true], 'three levels cleared: trials 1 to 3; three ✓ open nothing more');
   assert.deepEqual(three.rows.slice(0, 4).map((r) => [r.id, r.cleared, r.best, r.place]), [['high_low', true, 41, 2], ['fast_food', true, 27, null], ['squeeze', false, 18, 31], ['rush_hour', true, 30, null]]);
+  assert.equal(three.rows[0].needs, null, 'an open row needs nothing');
   assert.deepEqual(three.rows[0].goal, T.trials.goal);
-  const test = trialRows({ cleared, best, places: { high_low: 2 }, test: true });
+  assert.ok(trialRows({ progress: { wins: 1 } }).rows.every((r) => !r.locked), 'made it out: all seven');
+  assert.deepEqual(trialRows().rows.map((r) => r.locked), [true, true, true, true, true, true, true], 'no arguments: all locked');
+  const test = trialRows({ progress: {}, cleared, best, places: { high_low: 2 }, test: true });
   assert.ok(test.rows.every((r) => !r.locked && !r.cleared && r.best === 0 && r.place === null), 'practice: all open, nothing stored shown');
   assert.equal(test.cleared, 0);
   assert.equal(trialRows({ cleared: { colonoscopy: '2027-01-01' }, best: () => 0 }).cleared, 0, 'a newer build\'s id never counts');
