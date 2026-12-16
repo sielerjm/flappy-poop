@@ -54,6 +54,7 @@ test('Stats draws the 💪 section between Tournaments and Career, only once Tri
   const career = src.indexOf("header('statsCareer')");
   assert.ok(tour > 0 && tour < trials && trials < career, 'Tournaments < 💪 Trials < Career');
   assert.match(src, /trialProfileRows\(/);
+  assert.match(src, /trialProfileRows\(view\.own \? play\.trialsView\?\.\(\) : view\.trial, view\.own \? null : view\.single\)/, 'another player\'s sheet locks by their own single (plan 72, D7; end review)');
   assert.match(src, /trialsOpenNow\?\.\(\)/, 'gated on Play.trialsOpenNow');
 });
 

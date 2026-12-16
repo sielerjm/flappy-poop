@@ -2296,10 +2296,15 @@ export class Play extends Phaser.Scene {
     return trialsUnlockedCount(this.trialProgress()) > (this.trialsSeenStore?.get(this.save?.id ?? null) ?? 0);
   }
 
-  /** The Trials overlay opened (plan 72): remember how many are open, so the 💪 stops glowing; a practice visit (test mode) marks nothing. */
+  /**
+   * The Trials overlay opened (plan 72): remember how many are open, so the 💪 stops glowing; a practice visit (test mode)
+   * marks nothing. The mark never goes down: a win from another device that has not synced yet would otherwise glow again.
+   */
   markTrialsSeen() {
     if (this.isTestMode()) return;
-    this.trialsSeenStore?.set(this.save?.id ?? null, trialsUnlockedCount(this.trialProgress()));
+    const pid = this.save?.id ?? null;
+    const seen = this.trialsSeenStore?.get(pid) ?? 0;
+    this.trialsSeenStore?.set(pid, Math.max(seen, trialsUnlockedCount(this.trialProgress())));
     this.refreshTrialsButton(this.match ? null : dailyDay(this.registry));
   }
 

@@ -661,6 +661,10 @@ test('plan 72: the 💪 glows while more trials are open than this player last s
   assert.equal(halo.on, false, 'test mode: all open, no glow');
   t.s.markTrialsSeen();
   assert.equal(t.s.trialsSeenStore.get(P), 0, 'a practice visit marks nothing seen');
+  const back = mk({ trialsDevOpen: true });
+  back.s.trialsSeenStore.set(P, 7);
+  back.s.markTrialsSeen();
+  assert.equal(back.s.trialsSeenStore.get(P), 7, 'the seen mark never goes down (a win from another device not synced yet; end review)');
   const none = mk({ trialsDevOpen: true }, { careerStore: career({}) });
   none.s.refreshTrialsButton('2026-12-16');
   assert.equal(halo.on, false, 'no level cleared: nothing to glow for');
