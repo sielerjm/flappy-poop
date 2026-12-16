@@ -9,7 +9,8 @@ import { playScene, absorb, fakeStorage, registry, toggleStub } from './support/
 import { LEADERBOARD, TUNING as T } from '../src/config.js';
 import { createSettingsStore, levelDiff, utcDayKey } from '../src/logic.js';
 import { createTrialsSeenStore, createTrialStore, createTrialQueue, createDailyStore, createDailyQueue, createRunQueue, createStreakStore } from '../src/leaderboard.js';
-import { trialById, trialSeed, trialDiff, trialsOpen } from '../src/trials.js';
+import { trialById, trialSeed, trialDiff, trialsOpen, trialRows, trialsFirstRow } from '../src/trials.js';
+import { t } from '../src/i18n.js';
 
 const P = 'TestPlayerAAAAAAAAAAAA';
 const Q = 'TestPlayerBBBBBBBBBBBB';
@@ -682,4 +683,56 @@ test('plan 72: the Trials overlay marks the trials seen when it opens, opens on 
   assert.match(src, /trialsUnlockOut/);
   assert.match(src, /trialsUnlockLevel/);
   assert.doesNotMatch(src, /trialsLockedHint/);
+});
+
+/** The Trials overlay on stubs: just what select() and unlockHint read; the hint and the Play button record what they show. */
+async function trialsOverlay(view, locale = 'en') {
+  const { Trials } = await import('../src/scenes/Trials.js');
+  const o = Object.create(Trials.prototype);
+  const shown = { lock: null, lockOn: null, button: null };
+  const reg = registry();
+  Object.assign(o, {
+    view, locale, registry: reg, boardGen: 0,
+    rowObjs: view.rows.map(() => ({ bg: absorb() })),
+    dName: absorb(), dRule: absorb(), dGoal: absorb(), dMine: absorb(),
+    showMine() {}, showBoard() {}, showPlace() {},
+    scene: { get: () => ({ trialBoard: async () => null }) },
+    sys: { isActive: () => false },
+    button: { setText() { return this; }, setVisible(v) { shown.button = v; return this; } },
+    buttonZone: { setVisible() { return this; } },
+    lockText: { setText(s) { shown.lock = s; return this; }, setVisible(v) { shown.lockOn = v; return this; } },
+  });
+  return { o, shown, reg };
+}
+
+test('plan 72 (72.4): a locked row shows its own hint where Play would be: "Clear level n" (the level it waits for), trial 7 "Make it out"; an open row shows Play and no hint; zh too', async () => {
+  const view = trialRows({ progress: { maxLevel: 4, wins: 0 } }); // levels 1 to 3 cleared: trials 1 to 3 open
+  const { o, shown } = await trialsOverlay(view);
+  o.select(0);
+  assert.deepEqual(shown, { lock: '', lockOn: false, button: true }, 'trial 1: open');
+  o.select(3);
+  assert.deepEqual(shown, { lock: t('en', 'trialsUnlockLevel').replace('{n}', '4'), lockOn: true, button: false }, 'trial 4 waits for level 4');
+  assert.equal(shown.lock, 'Clear level 4 to unlock this trial');
+  o.select(6);
+  assert.deepEqual(shown, { lock: 'Make it out to unlock this trial', lockOn: true, button: false }, 'trial 7 waits for a win');
+  const zh = await trialsOverlay(view, 'zh-Hans');
+  zh.o.select(4);
+  assert.equal(zh.shown.lock, t('zh-Hans', 'trialsUnlockLevel').replace('{n}', '5'));
+  assert.ok(zh.shown.lock.includes('5') && !zh.shown.lock.includes('{n}'));
+  zh.o.select(6);
+  assert.equal(zh.shown.lock, t('zh-Hans', 'trialsUnlockOut'));
+  const none = await trialsOverlay(trialRows({ progress: { maxLevel: 0, wins: 0 } }));
+  none.o.select(0);
+  assert.deepEqual(none.shown, { lock: 'Clear level 1 to unlock this trial', lockOn: true, button: false }, 'no level cleared: row 1 names level 1');
+});
+
+test('plan 72 (72.4, D5): the overlay opens on the newest open trial when the 💪 glowed, else the last chosen this page load, else the first open one without a ✓, else trial 1', () => {
+  const rows = (open, done = []) => trialRows({ progress: { maxLevel: open + 1, wins: 0 }, cleared: Object.fromEntries(done.map((id) => [id, '2027-01-01'])) }).rows;
+  assert.equal(trialsFirstRow(rows(3), { fresh: true }), 2, 'glowing: the newest of three open');
+  assert.equal(trialsFirstRow(rows(3), { fresh: true, remembered: 0 }), 2, 'the glow wins over the remembered row');
+  assert.equal(trialsFirstRow(rows(3), { fresh: false, remembered: 1 }), 1, 'no glow: the row chosen this page load');
+  assert.equal(trialsFirstRow(rows(3), { fresh: false, remembered: 9 }), 0, 'a remembered row that is gone falls back');
+  assert.equal(trialsFirstRow(rows(3, ['high_low']), { fresh: false }), 1, 'the first open one without a ✓');
+  assert.equal(trialsFirstRow(rows(0), { fresh: true }), 0, 'nothing open: trial 1 (its hint names level 1)');
+  assert.equal(trialsFirstRow(rows(1, ['high_low']), {}), 0, 'every open one cleared: trial 1');
 });

@@ -1,7 +1,7 @@
 import '../phaserReady.js'; // first: Phaser exists before this module runs (plan 35, 1.2)
 import { GAME_HEIGHT, TUNING as T } from '../config.js';
 import { chromeIntent, overlayOutsideHit, fitScale, trialsLayout } from '../logic.js';
-import { placeGlyph } from '../trials.js';
+import { placeGlyph, trialsFirstRow } from '../trials.js';
 import { createFocus, pressable } from '../ui/focus.js';
 import { isTopOverlay } from '../ui/overlayStack.js';
 import { createButton } from '../ui/button.js';
@@ -86,13 +86,9 @@ export class Trials extends Phaser.Scene {
     const items = [pressable('close', close), ...this.rowObjs.map((o, i) => pressable(`row:${i}`, o.zone)), pressable('play', this.buttonZone)];
     this.focus = createFocus(this, T, { items });
 
-    // The newest open trial when the 💪 was glowing for it (plan 72, D5), else the last trial chosen this page load, else
-    // the first open one without a ✓, else trial 1 (whose hint then names the level to clear). Opening marks them seen.
-    const remembered = this.registry.get('trialsSel');
-    const firstOpen = v.rows.findIndex((r) => !r.locked && !r.cleared);
-    const newest = v.rows.reduce((m, r, i) => (r.locked ? m : i), -1);
+    // The first row per plan 72, D5 (trialsFirstRow). Opening marks the open trials seen.
     this.boardGen = 0;
-    this.select(v.fresh && newest >= 0 ? newest : Number.isInteger(remembered) && v.rows[remembered] ? remembered : Math.max(0, firstOpen));
+    this.select(trialsFirstRow(v.rows, { fresh: v.fresh, remembered: this.registry.get('trialsSel') }));
     play?.markTrialsSeen?.();
     this.focus.show(); // only under a controller (registry padMode)
   }

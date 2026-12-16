@@ -192,6 +192,18 @@ export function trialRows({ progress = null, cleared = {}, best = () => 0, place
 }
 
 /**
+ * The row the Trials overlay opens on (plan 72, D5): the newest open trial when the 💪 was glowing (`fresh`), else the
+ * row chosen earlier this page load (`remembered`, while it exists), else the first open one without a ✓, else trial 1
+ * (whose hint then names the level to clear).
+ */
+export function trialsFirstRow(rows, { fresh = false, remembered = null } = {}) {
+  const newest = rows.reduce((m, r, i) => (r.locked ? m : i), -1);
+  if (fresh && newest >= 0) return newest;
+  if (Number.isInteger(remembered) && rows[remembered]) return remembered;
+  return Math.max(0, rows.findIndex((r) => !r.locked && !r.cleared));
+}
+
+/**
  * The profile's 💪 section (plan 33, 2.3d): { cleared, total, rows } from the own sheet's trialRows view (as it is), or
  * from another player's player_stats.trial ([{ id, best, place, maxPipes }], from 3.5): ✓ where maxPipes (across revs)
  * reached the goal, best and place on the current rev, locked by that player's own 🏆 `progress` (their profile's

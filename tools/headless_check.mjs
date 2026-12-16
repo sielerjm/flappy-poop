@@ -9282,7 +9282,7 @@ export async function run(url = DEFAULT_URL, { only = null, date = null } = {}) 
       await evaluate(`(localStorage.setItem('flappyPoop.trialsSeen', JSON.stringify({ [${play}.save.id]: 4 })), ${play}.refreshTrialsButton('2027-01-01'), true)`);
       const calm = await evaluate(`${play}.trialsHalo.visible`);
       ok(glow.on === true && glow.open === 4 && calm === false, `level 5 reached: trials 1 to 4 open; the 💪 glows with 3 seen and not with 4 (${JSON.stringify(glow)}, ${calm}; plan 72)`);
-      await evaluate(`(globalThis.__trRows = ${JSON.stringify(boardRows(10, 12))}, globalThis.__trStats = { trial: [{ id: 'fast_food', best: 9, place: 3, maxPipes: 9 }] }, ${play}.handleChrome('trials'), true)`);
+      await evaluate(`(__tr.boards = [], globalThis.__trRows = ${JSON.stringify(boardRows(10, 12))}, globalThis.__trStats = { trial: [{ id: 'fast_food', best: 9, place: 3, maxPipes: 9 }] }, ${play}.handleChrome('trials'), true)`);
       await until(`__flappy.scene.isActive('Trials')`, 40);
       await until(`__flappy.scene.getScene('Trials').boardRows?.[0]?.name?.text === 'Rival1'`, 40);
       const ov = await evaluate(`(() => { const s = __flappy.scene.getScene('Trials'); return JSON.stringify({ sel: s.sel, rows: s.view.rows.map((r) => [r.id, r.locked]), tails: s.rowObjs.map((o) => o.tailText.text), mine: s.dMine.text, board: s.boardRows.map((r) => r.name.text).filter(Boolean), asked: __tr.boards }); })()`).then(JSON.parse);

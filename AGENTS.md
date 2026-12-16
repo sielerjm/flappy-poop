@@ -418,7 +418,7 @@ trial's `rev`, so its board starts again); the rules are `src/trials.js` (pure):
 `flapMul` at pair k and pipes passed p), `trialRunStart`, `gapFloor` and `reachableDy` / `stepReach` (closed forms: the smallest gap a perfect
 flap arc clears, how far the poop can move between two pairs; a gap is drawn inside the band that reach allows, so a harder trial varies its
 gaps less; `tests/trials.test.js` walks 500 pairs of each for gap >= floor + `slackPx` and a change <= reach - `marginPx`; never a solver),
-`levelsCleared`, `trialUnlocked`, `trialsUnlockedCount`, `trialRows`, `trialProfileRows`, `trialPlacesFrom`, `trialsOpen(day)` and `trialsDevSwitch`. The date gate is
+`levelsCleared`, `trialUnlocked`, `trialsUnlockedCount`, `trialRows`, `trialsFirstRow`, `trialProfileRows`, `trialPlacesFrom`, `trialsOpen(day)` and `trialsDevSwitch`. The date gate is
 `trialsOpen` on the game's day (`dailyDay`, so test mode's Pretend date can show it early) and the server's `trials_from()`; the dev-host-only
 `?trials=open` switch (`trialsDevSwitch`, honored on `localHost` only) lets one real run happen before the date. `Play.trialsOpenNow()` is what the home 💪 and `startTrial` both ask, so the switch opens both.
 Push 2 (tier 3, the 💪 medal table, 🏋️ Heavyweight Champion) is not built.
@@ -459,7 +459,7 @@ best and place, the top 10 and your own place, no pages yet; `showBoard(board, f
 in test mode). The HUD line "💪 3 · Squeeze · Best 41" takes the level bar's place. Over shows the trial's name as its headline, pipes, best,
 ✓ and the place cell, with Retry | 💪 Trials | Home (`Play.startAgain('trial:<id>')`) and no Share. The profile has a 💪 section between
 Tournament and Career ("Completed x/7", one row per trial from `trialProfileRows`; another player's from `player_stats.trial`, locked by their own `single`: none known locks all).
-The overlay marks the trials seen on open (`Play.markTrialsSeen`, never in test mode) and, while the 💪 was glowing, opens on the newest open trial.
+The overlay marks the trials seen on open (`Play.markTrialsSeen`, never in test mode) and, while the 💪 was glowing, opens on the newest open trial (`trialsFirstRow`, D5).
 **The server** (`db/schema.sql`): `trial_scores (player_id, trial, rev, name, pipes, posted_at, updated_at)` (primary key `(player_id, trial,
 rev)`, owner-only like the other score tables); `trial_catalog()` (the `(id, rev)` list, pinned to `TRIALS` by a test);
 `submit_trial_score` (the run's row must exist first and its hold must pass; keeps the larger: 'ok' or 'kept', both drop the queued entry;
@@ -2104,7 +2104,7 @@ src/
                             speed, gravity and flap per pair), gapFloor / reachableDy / stepReach (the
                             closed-form reach every gap stays inside), trialsOpen (the date gate),
                             trialsDevSwitch (?trials=open, a dev host only), levelsCleared,
-                            trialUnlocked, trialsUnlockedCount, clearedCount, trialRows, trialProfileRows,
+                            trialUnlocked, trialsUnlockedCount, clearedCount, trialRows, trialsFirstRow, trialProfileRows,
                             trialPlacesFrom, placeGlyph. Unit-tested (trials, levelDiff,
                             trialProfile).
   share.js                  Sharing a file, NO Phaser; navigator / document / URL
