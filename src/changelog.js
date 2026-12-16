@@ -8,6 +8,18 @@ import { LOCALES } from './i18n.js';
 
 export const CHANGELOG = [
   {
+    version: '0.41.0',
+    date: '17 Dec 2026',
+    notes: {
+      en: [
+        '🧩 The Advent board now ranks by points: rarer pieces score more. Your profile shows your pieces by rarity all December.',
+      ],
+      'zh-Hans': [
+        '🧩 圣诞拼图榜现在按积分排名：越稀有的拼图分越高。整个12月，你的个人资料都会按稀有度显示你的拼图。',
+      ],
+    },
+  },
+  {
     version: '0.40.2',
     date: '15 Dec 2026',
     notes: {

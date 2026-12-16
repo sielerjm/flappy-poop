@@ -528,7 +528,7 @@ day through the game registry.
   guaranteed. **Run gate** (plan 57, D4, Michael 29 Nov: about 5 Daily runs a piece): a run holds a gift at all with chance `adventRunChance(misses, t)`, `runChance` 0.25 plus `runMissChance` 0.05 for each of the day's misses (capped at 1, so certain from the 15th miss). The gate is folded into `adventSpawnRoll`'s one draw (a run past it gets pair `Infinity`: no gift) and into `adventHidden`, which stops where the odds reach 1, so the Quality clock stays pure. A miss counts only once the run passed `missMinPipes` 5 pipes (a shorter run adds none; no player text says so). **The sure 1 Dec gift** (D5): on 1 Dec of every year `adventSureRoll(day, t)` makes every run that rolls a piece show it from pair `firstDayPair` 9 (keep 1, `sure: true` on the roll), past the gate and the pipe odds, until piece 1 is caught; `adventClockHidden(…, { sure })` leaves s alone on such a run. 1 Dec is also Daily level 4 (see the Daily rule above). Tests: `tests/adventGate.test.js`. The piece is caught even mid-fart (`takeAdvent`) and never sits in a
   storm's band slots (`stormCovers`). No piece when nothing is left to find. **Found-day store** `flappyPoop.advent.<season>`
   (`createAdventStore`, `{ found: { piece: day }, miss, seen, quality }`, `miss` holding the day's misses and its Quality clock; the device's own record, so a test run or a Pretend date uses a
-  session sandbox, and Sign out clears it, `clearAdventStores`). **Piece Quality clock** (1c.Q): drawn in the book since plan 54 Stage 2 (0.39.0, see **The Advent book**), saved with the player since plan 54 Stage 3 (see **Queue** and **Server**), on no board: `adventClock*` and `adventHidden` in `src/logic.js` keep the day's chance of still being hidden, `Play.adventPairHere` records a showing and `adventQualityScore` stores the score (an integer 0 to 10000) of a day's own piece (`tests/adventQuality.test.js`). **Queue** `flappyPoop.adventQueue` (`createAdventQueue`, max 48): one
+  session sandbox, and Sign out clears it, `clearAdventStores`). **Piece Quality clock** (1c.Q): drawn in the book since plan 54 Stage 2 (0.39.0, see **The Advent book**), saved with the player since plan 54 Stage 3 (see **Queue** and **Server**); the score itself is on no board (its tier is, since plan 73: see **The 🧩 board**): `adventClock*` and `adventHidden` in `src/logic.js` keep the day's chance of still being hidden, `Play.adventPairHere` records a showing and `adventQualityScore` stores the score (an integer 0 to 10000) of a day's own piece (`tests/adventQuality.test.js`). **Queue** `flappyPoop.adventQueue` (`createAdventQueue`, max 48): one
   batch a player a sync, drained after `drainDaily` and before `drainCareer`, each piece waiting for its run's post (`waitsForDailyRun`);
   `submit_advent_piece` answers `{ stored, kept, refused }` (`kept` stays in the queue while its day is today or yesterday, `refused`
   leaves it and stays in the book, `too soon` keeps the batch). An on-day piece's entry (`normalizeAdventEntry`) also carries `q`, `run`, `pipes`
@@ -573,14 +573,16 @@ day through the game registry.
   none flies; a tap inside the book skips the flight. A book closed mid-flight leaves nothing for its next open (the flight and its timer
   reset in `create` and on shutdown). **Sounds** `Advent_PieceAdd.mp3` and `Advent_PieceLock.mp3` (`TUNING.advent.sound`: `addVolume`,
   `lockVolume`), lazy-loaded in December like the other two. **The 🧩 board** is the Leaderboard's fifth tab (after 📚), shown while the
-  book has a season: `fetchAdventBoard` (RPC `advent_board`; rows `{ rank, name, pieces, onDay, award, me, total }`, null on junk) and
-  `Leaderboard.showAdvent` (rank, name with the server's tree, pieces found; the footer is your place, or how to join).
+  book has a season: `fetchAdventBoard` (RPC `advent_board`; rows `{ rank, name, pieces, points, onDay, award, me, total }`, null on junk; `points` is null from a server before plan 73, and that row still shows, by pieces) and
+  `Leaderboard.showAdvent` (plan 73, D3: rank, name with the server's tree, pieces found small and muted ("17 🧩", column `advPiecesRight`), then points as the rank key; the footer is your rank, points and pieces, or how to join).
+  **Points** (plan 73, D1; `TUNING.advent.quality.points`, `adventPiecePoints(look, t)` in `src/logic.js`): Poor (found after its day) 1, then Common 2, Uncommon 3, Rare 4, Epic 5, Legendary 6; an on-day piece with no score (gold) counts as Common, so a found piece always outscores a missing one. The board ranks by points, then pieces, then pieces on their own day, then the earlier last find (D2).
+  **Privacy** (plan 73, D4, Michael 16 Dec): a piece's tier is public through the board's points and the profile's counts; the Quality score stays private to its owner. D4 replaces plan 54's line that no board, profile or badge reads the score (plan 54 itself is archived and stays as it was).
   **The tap-a-piece card** (plan 54, Stage 4, 0.39.0): a tap on a drawn piece (`Advent.bookTap`, or A on its focus-ring item `piece-<cell>`, after ✕, (?) and the toggle) opens a card through `helpCard`
   (`{ title, titleColor, icon }`: the tier's name in its star's color beside the star). `adventPieceCard(piece, look, entry, found, share, tune, locale)` in `src/logic.js` gives `{ title` (the WoW tier name, Poor or Gold)`, color, lines }`:
   the day found, the run and pipes, and the share line only at `TUNING.advent.quality.shareMin` 5 or more scored finds, never below 1 %. `fetchAdventShare(playerId, season, piece)` in `src/leaderboard.js`
   (RPC `advent_quality_share`, `{ atOrRarer, of }` or null) runs once a piece per book open, only for a scored piece, signed in, never in practice; the card opens at once and is redrawn with the share.
   A tap during a flight only skips it; the tap that closes a card opens no other (only a tap whose topmost object is the book's dimmer counts).
-  Tests: `tests/adventBook.test.js`, `tests/adventQuality.test.js`, `tests/adventPieces.test.js`, plus the smoke's `advent` section (a real tap on the caught piece opens its card with a stubbed `advent_quality_share`; a tap on the dim closes it).
+  Tests: `tests/adventBook.test.js`, `tests/adventQuality.test.js`, `tests/adventPieces.test.js`, `tests/adventRarity.test.js`, plus the smoke's `advent` section (a real tap on the caught piece opens its card with a stubbed `advent_quality_share`; a tap on the dim closes it).
 - **Fairy lights** (Stage 1c, 1c.9, T14; the HUD shadow T14b). `assets/advent/fairy-lights.png` (`ADVENT_ART.lights`, `TUNING.advent.lights`) tiles along the ceiling villi all
   December: `Play.refreshLights` makes a tile sprite (`fairyLightsLayout`) and a glow per bulb (`lightsBulbs`, `twinkleAlpha`), `syncLights` scrolls them with the ceiling each frame.
   Decoration only, no body; under reduced motion the strip stays and the bulbs neither glow nor twinkle; every mode with a ceiling has them (runs, the Daily, both
@@ -628,8 +630,8 @@ day through the game registry.
   scores at or under the caller's own stored one, of all of them; hidden players out except the caller's own row; null without a stored score or for junk; it takes no score
   to compare, so nobody can probe another's (Michael's Q17 (b), step 3.7); Stage 4's card reads it); internal `advent_quality_parts(jsonb)`. `fold_player` takes the earlier day's row with its score; on the same day the
   kept player's score, else the merged one's. The score stays private to its owner: `advent_progress` returns it to that player only, `advent_quality_share` returns two counts
-  and nothing per player, and no board, profile or badge reads it.
-  `tests/adventSchema.test.js` (PGlite).
+  and nothing per player. Since plan 73 (D4) its tier is public: internal `advent_tier(date, int, int)` (the server's copy of `adventQualityLook`: -1 Poor for a piece found after its day, 0 Common for an on-day piece with no score, else 0 Common to 4 Legendary by the cuts 7000, 4500, 2500, 1000) and `advent_points(int)` (Poor 1, Common 2 to Legendary 6) feed `advent_board` and `player_stats`; neither returns a score. `advent_board` is dropped and made again, now `(rank, name, pieces, points, on_day, award, me, total)` ranked by points first (D2). `player_stats` gains `advent`: `{ season, pieces, points, tiers { poor, common, uncommon, rare, epic, legendary } }` for the season of `utc_today()`, zeros with none (D7). `advent_quality_share` is unchanged. The undo for plan 73 is in the schema header.
+  `tests/adventSchema.test.js` (PGlite; also keeps `advent_tier` and `advent_points` equal to `TUNING.advent.quality` in `src/config.js`).
 
 **Player profiles and achievements** (👤, 2026-11-11, v0.14.0, plan `.claude/plans/Archive/08-user-stats.plan.md`):
 every player has a **public** profile (`scenes/Stats.js`, chromeIntent `'stats'`), opened by the save
@@ -1415,7 +1417,7 @@ src/
                             countdownPx, snow, snowCap, santas; LEADERBOARD.santaKey
                             ('flappyPoop.santa', the last 🎅 shown).
                             Pure data, Node-safe.
-  logic.js                  Pure functions, NO Phaser/DOM (plan 54, Stage 4: adventPieceCard; the stars' pill in adventBookLayout.toggle): createResync (plan 35, 1.4: send(),
+  logic.js                  Pure functions, NO Phaser/DOM (plan 73: ADVENT_TIERS, adventPiecePoints, adventTierCounts, leaderboardLayout's advPiecesRight, statsLayout.advent; plan 54, Stage 4: adventPieceCard; the stars' pill in adventBookLayout.toggle): createResync (plan 35, 1.4: send(),
                             one at a time; online() sends, hidden() / shown() send after a hide
                             of LEADERBOARD.resyncHiddenMs; never rejects; tests/resync.test.js),
                             eachChild (plan 35, 1.3: walk a
@@ -2035,7 +2037,8 @@ src/
                             flappyPoop.adventQueue; the store's `seen` list with unseen() /
                             markSeen(), S14), submitAdventPiece, fetchAdventProgress,
                             adventQualityToFill, fillAdventQuality (RPC fill_advent_quality, plan 54),
-                            fetchAdventBoard (RPC advent_board, the 🧩 tab),
+                            fetchAdventBoard (RPC advent_board, the 🧩 tab; plan 73: rows carry points),
+                            cleanAdventStats (the profile's player_stats.advent),
                             clearAdventStores (plan 17, Stage 2),
                             submitDailyScore ('ok' / 'keep' / 'rejected' /
                             'nameTaken'), fetchDailyBoard (rows with me and total).
@@ -3296,7 +3299,14 @@ src/
                             streaks and the highest level unlocked: plan 26 A2), Career (a
                             glyph grid of the 13 counters, CAREER, five to a row), Achievements
                             (earned, then the rest dimmed with lifetime progress; for
-                            others only open quests). Every cell is a zone (sv.link)
+                            others only open quests). Plan 73 (D6, D7) adds a 🧩 Advent
+                            section after the Daily Dump's, in December only (adventSeason on
+                            the game's clock): "Pieces found n/24 · p pts", then six
+                            tier cells (★ in its star's color, count, name; rarest
+                            first, statsLayout.advent, three to a row), each tapping
+                            open a card with the tier's points. Your own counts come
+                            from the Advent book (adventView, adventTierCounts), another
+                            player's from player_stats.advent (cleanAdventStats). Every cell is a zone (sv.link)
                             whose tap opens the explanation card (toggleCard /
                             explain): on a camera of its own added after the band's,
                             so it draws on top and takes taps first; a release
@@ -3974,11 +3984,12 @@ tests/                      node --test (schema.test.js, schemaOnline.test.js, s
                             calm's, a recycled flake's fresh x and phase.
   adventQuality.test.js     The piece Quality clock (1c.Q): adventSpawnRoll's keep, the clock's hidden / shown / caught steps,
                             the stored score; plan 54: adventQualityLook and the cuts; Stage 4: adventPieceCard (tier name, lines, the share's shareMin).
+  adventRarity.test.js      Plan 73: adventPiecePoints (Poor 1, gold as Common, tiers 2 to 6, junk 0) and adventTierCounts over a book's pieces (gold as Common, junk skipped).
   fairyLights.test.js       The fairy lights (1c.9): layout, bulbs, twinkleAlpha, the strip's seamless ends (tests/support/png.js).
   groundSnow.test.js        The floor snow (plan 59): the ornaments twin, the two tiles' files and sizes, groundSnowLayout, the scene stubs.
   adventTrees.test.js       The 🎄 / 🌲 entries on found-day stores (adventAward).
   adventSchema.test.js      The 2a + 2b SQL in PGlite: utc_today, advent_season, pieces, progress, board, award, the
-                            December branch of submit_daily_score, daily_board's gift, fold_player, the tree claims; plan 54, Stage 3: the quality columns and their check, submit / progress / fill, advent_quality_share, fold_player's score.
+                            December branch of submit_daily_score, daily_board's gift, fold_player, the tree claims; plan 54, Stage 3: the quality columns and their check, submit / progress / fill, advent_quality_share, fold_player's score; plan 73: advent_tier and advent_points against the TUNING cuts and points, advent_board's points and ranks, player_stats.advent, and no score in either answer.
   adventBook.test.js        The Advent book (plan 17, 2.15 to 2.16): adventBookLayout / Pieces / Season, chromeIntent's advent
                             input, the overlay on the stack, the sheet in its own preload, the found-day store's seen flag,
                             fetchAdventBoard, the 🧩 tab, adventTreeGlyph, the save panel's button; plan 56: the padded
