@@ -1204,14 +1204,18 @@ export async function fetchDailyBoard(playerId, day = null, opts = {}) {
   return boardRows(out, normalizeDailyRow);
 }
 
-/** A 🧩 board row { rank, name, pieces, onDay, award ('decorated' | 'plain' | null), me, total } from advent_board, or null (plan 17, 2.16). */
+/**
+ * A 🧩 board row { rank, name, pieces, points, onDay, award ('decorated' | 'plain' | null), me, total } from advent_board,
+ * or null (plan 17, 2.16). points (plan 73): whole and at least the pieces (each found piece scores 1 or more), else null:
+ * a server from before plan 73 sends none, and its row is still shown (by pieces).
+ */
 function normalizeAdventRow(raw) {
   if (!raw || typeof raw !== 'object') return null;
-  const { rank, name, pieces, on_day: onDay, award, total } = raw;
+  const { rank, name, pieces, points, on_day: onDay, award, total } = raw;
   if (!Number.isInteger(rank) || rank < 1 || typeof name !== 'string' || !validateName(name).ok) return null;
   if (!PIECE_OK(pieces) || !Number.isInteger(onDay) || onDay < 0 || onDay > pieces || !COUNT(total)) return null;
   if (award !== null && award !== undefined && award !== 'decorated' && award !== 'plain') return null;
-  return { rank, name, pieces, onDay, award: award ?? null, me: raw.me === true, total };
+  return { rank, name, pieces, points: Number.isInteger(points) && points >= pieces ? points : null, onDay, award: award ?? null, me: raw.me === true, total };
 }
 
 /**
@@ -1813,7 +1817,25 @@ function normalizeProfile(raw) {
     education: cleanEducation(raw.education),
     streaks: cleanStreaks(raw.streaks),
     trial: cleanTrialStats(raw.trial),
+    advent: cleanAdventStats(raw.advent),
   };
+}
+
+/**
+ * A profile's 🧩 Advent counts (player_stats.advent; plan 73, D7): { season, pieces, points, tiers { poor, common,
+ * uncommon, rare, epic, legendary } }, every count whole and the tiers adding up to the pieces; else null (a server from
+ * before plan 73, or junk).
+ */
+const ADVENT_TIER_KEYS = ['poor', 'common', 'uncommon', 'rare', 'epic', 'legendary']; // logic.js ADVENT_TIERS (this module keeps clear of logic.js)
+
+function cleanAdventStats(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const n = (v) => Number.isInteger(v) && v >= 0;
+  const t = raw.tiers;
+  if (!Number.isInteger(raw.season) || !n(raw.pieces) || !n(raw.points) || !t || typeof t !== 'object') return null;
+  const tiers = Object.fromEntries(ADVENT_TIER_KEYS.map((k) => [k, t[k]]));
+  if (!Object.values(tiers).every(n) || Object.values(tiers).reduce((a, b) => a + b, 0) !== raw.pieces) return null;
+  return { season: raw.season, pieces: raw.pieces, points: raw.points, tiers };
 }
 
 /**

@@ -725,6 +725,7 @@ test('fetchPlayerStats asks by id or by name, and cleans the answer', async () =
     education: { grade: 92.5, runs: 4, badges: { edu_grade_a: '2026-11-12' } },
     streaks: null,
     trial: null,
+    advent: null,
   });
   // streaks (plan 34, 34.14): whole days, now never above best; null from a server before 34.14.
   const streaksOf = async (streaks) => (await fetchPlayerStats({ name: 'Alice' }, { fetch: fakeFetch({ status: 200, body: { ...body, streaks } }), config })).streaks;
@@ -1304,4 +1305,30 @@ test("the trial store merges the board's bests (trial_bests): larger only, per p
   assert.equal(s.mergeBests(null, list, '2027-01-03'), false);
   assert.equal(s.mergeBests(ID, 'x', '2027-01-03'), false);
   assert.equal(s.mergeBests(ID, list, 'soon'), false, 'a junk day records nothing');
+});
+
+// Plan 73 (D3, D7): the 🧩 board's points and the profile's Advent counts, cleaned.
+test('fetchAdventBoard keeps points (plan 73) when whole and at least the pieces; an older server\'s row without points reads null and stays', async () => {
+  const { fetchAdventBoard } = await import('../src/leaderboard.js');
+  const row = (rank, over = {}) => ({ rank, name: `N${rank}`, pieces: 10 - rank, points: 30 - rank, on_day: 5, award: null, me: false, total: 3, ...over });
+  const rows = await fetchAdventBoard(DPID, 2026, { fetch: fakeFetch({ body: [row(1), row(2, { points: undefined }), row(3, { points: 7 })] }), config });
+  assert.deepEqual(rows.map((r) => [r.rank, r.pieces, r.points]), [[1, 9, 29], [2, 8, null], [3, 7, 7]], 'points equal to the pieces (all Poor) are kept');
+  for (const junk of [6, -1, 2.5, '20', null, true]) {
+    const page = await fetchAdventBoard(DPID, 2026, { fetch: fakeFetch({ body: [row(3, { points: junk })] }), config });
+    assert.deepEqual(page?.map((r) => [r.rank, r.points]), [[3, null]], `points ${JSON.stringify(junk)}: null, the row still shown`);
+  }
+});
+
+test('fetchPlayerStats passes player_stats.advent (plan 73, D7): a whole block kept, else null (an older server, or junk)', async () => {
+  const base = { found: true, name: 'Alice', single: {}, daily: {}, tournament: {}, counters: {}, achievements: [], tags: [] };
+  const tiers = { poor: 1, common: 2, uncommon: 1, rare: 1, epic: 1, legendary: 1 };
+  const good = { season: 2026, pieces: 7, points: 23, tiers };
+  const adventOf = async (advent) => (await fetchPlayerStats({ name: 'Alice' }, { fetch: fakeFetch({ status: 200, body: { ...base, ...(advent === undefined ? {} : { advent }) } }), config })).advent;
+  assert.deepEqual(await adventOf(good), good);
+  assert.deepEqual(await adventOf({ ...good, extra: 1, tiers: { ...tiers, mythic: 9 } }), good, 'only the known keys');
+  assert.deepEqual(await adventOf({ season: 2026, pieces: 0, points: 0, tiers: { poor: 0, common: 0, uncommon: 0, rare: 0, epic: 0, legendary: 0 } }), { season: 2026, pieces: 0, points: 0, tiers: { poor: 0, common: 0, uncommon: 0, rare: 0, epic: 0, legendary: 0 } }, 'zeros');
+  for (const [junk, why] of [[undefined, 'an older server'], [null, 'null'], ['x', 'text'], [{ ...good, season: '2026' }, 'season'], [{ ...good, pieces: -1 }, 'pieces'], [{ ...good, points: 2.5 }, 'points'],
+    [{ ...good, tiers: { ...tiers, rare: 'x' } }, 'a tier'], [{ ...good, tiers: null }, 'no tiers'], [{ ...good, pieces: 8 }, 'tiers that do not add up to the pieces']]) {
+    assert.equal(await adventOf(junk), null, why);
+  }
 });

@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { freshDb, asAnon, id } from './support/postgrest.js';
 import { TUNING as T } from '../src/config.js';
-import { adventSeason, adventQualityLook } from '../src/logic.js';
+import { adventSeason, adventQualityLook, adventPiecePoints } from '../src/logic.js';
 
 const DEC = '2026-12-05';
 
@@ -556,4 +556,14 @@ test('player_stats.advent (plan 73, D7): the season of utc_today, its pieces, po
   assert.deepEqual((await profileOf(db, Pr, null)).advent, want, 'their own device still sees theirs');
   await setDay(db, '2027-01-02');
   assert.deepEqual((await profileOf(db, Pr, null)).advent, { season: 2027, pieces: 1, points: 6, tiers: { ...zeroTiers, legendary: 1 } }, 'a new year: that season\'s pieces only');
+});
+
+test('points parity (plan 73, D1): advent_points(advent_tier(...)) is adventPiecePoints for all seven looks (poor, gold, tiers 0 to 4)', async () => {
+  const db = await dbOn('2026-12-15');
+  const cases = [['poor', '2026-12-05', null], ['gold', '2026-12-04', null], [0, '2026-12-04', 9000], [1, '2026-12-04', 6000], [2, '2026-12-04', 3000], [3, '2026-12-04', 2000], [4, '2026-12-04', 500]];
+  for (const [look, day, q] of cases) {
+    assert.equal(adventQualityLook(q === null ? undefined : { q }, day === '2026-12-04', T), look, `the case is ${look}`);
+    const sql = (await db.query('select public.advent_points(public.advent_tier($1::date, 4, $2::int)) as p', [day, q])).rows[0].p;
+    assert.equal(sql, adventPiecePoints(look, T), `${look}`);
+  }
 });

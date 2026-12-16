@@ -2680,6 +2680,40 @@ export function adventQualityLook(entry, onDay, t) {
   return t.advent.quality.cuts.filter((c) => q <= c).length;
 }
 
+/** The Advent tiers as player_stats.advent names them (plan 73): Poor, then Common (tier 0) to Legendary (tier 4). */
+export const ADVENT_TIERS = ['poor', 'common', 'uncommon', 'rare', 'epic', 'legendary'];
+
+/**
+ * A piece's points on the 🧩 board (plan 73, D1) from its look (adventQualityLook): TUNING.advent.quality.points, Poor's
+ * for 'poor', Common's for 'gold' (an on-day piece with no score), else its tier's; 0 for anything else. The server's
+ * mirror is advent_points(advent_tier(...)) in db/schema.sql.
+ */
+export function adventPiecePoints(look, t) {
+  const p = t.advent.quality.points;
+  if (look === 'poor') return p.poor;
+  if (look === 'gold') return p.tiers[0];
+  return Number.isInteger(look) && look >= 0 && look < p.tiers.length ? p.tiers[look] : 0;
+}
+
+/**
+ * A book's pieces (adventBookPieces) counted by tier (plan 73, D7): { pieces, points, tiers: { poor, common, uncommon,
+ * rare, epic, legendary } }, gold as Common, as player_stats.advent counts them. Junk looks are skipped.
+ */
+export function adventTierCounts(pieces, t) {
+  const tiers = Object.fromEntries(ADVENT_TIERS.map((k) => [k, 0]));
+  let n = 0;
+  let points = 0;
+  for (const p of Array.isArray(pieces) ? pieces : []) {
+    const look = p?.look;
+    const key = look === 'poor' ? 'poor' : look === 'gold' ? 'common' : Number.isInteger(look) && look >= 0 ? ADVENT_TIERS[look + 1] : undefined;
+    if (!key) continue;
+    tiers[key] += 1;
+    n += 1;
+    points += adventPiecePoints(look, t);
+  }
+  return { pieces: n, points, tiers };
+}
+
 /**
  * How a look draws (plan 54, 2.2): { color, discR, rings } with rings the radii of its rings in its color (ring k at the
  * disc's rim, less half the ring's width, plus (k - 1) x ring.step) and discR grown to hold the outermost.
