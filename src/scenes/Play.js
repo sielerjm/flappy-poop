@@ -2303,7 +2303,7 @@ export class Play extends Phaser.Scene {
 
   /**
    * The Trials overlay opened (plan 72): remember how many are open, so the 💪 stops glowing; a practice visit (test mode)
-   * marks nothing. The mark never goes down: a win from another device that has not synced yet would otherwise glow again.
+   * marks nothing. The mark never goes down: a ✓ from another device that has not synced yet would otherwise glow again.
    */
   markTrialsSeen() {
     if (this.isTestMode()) return;

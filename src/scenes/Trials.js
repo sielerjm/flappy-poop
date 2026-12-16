@@ -88,7 +88,7 @@ export class Trials extends Phaser.Scene {
 
     // The first row per plan 72, D5 (trialsFirstRow; a first visit opens on trial 1, the unlock chain's D5). Opening marks the open trials seen.
     this.boardGen = 0;
-    this.select(trialsFirstRow(v.rows, { fresh: v.fresh, firstVisit: v.firstVisit, remembered: this.registry.get('trialsSel') }));
+    this.select(this.firstRow(v));
     play?.markTrialsSeen?.();
     this.focus.show(); // only under a controller (registry padMode)
   }
@@ -123,6 +123,11 @@ export class Trials extends Phaser.Scene {
     this.button.setText(t(loc, this.view.test ? 'trialsPractice' : 'trialsPlay')).setVisible(!r.locked);
     this.buttonZone.setVisible(!r.locked);
     this.lockText.setText(r.locked ? this.unlockHint(r) : '').setVisible(r.locked);
+  }
+
+  /** The row the overlay opens on (plan 72, D5; the unlock chain: a first visit opens on trial 1): trialsFirstRow over the view. */
+  firstRow(v) {
+    return trialsFirstRow(v.rows, { fresh: v.fresh, firstVisit: v.firstVisit, remembered: this.registry.get('trialsSel') });
   }
 
   /** A locked row's hint where Play would be (plan 72, D4; the unlock chain, D1): 🏆 level 1 until it is cleared, then how many more ✓ it needs. */

@@ -463,7 +463,7 @@ best and place, the top 10 and your own place, no pages yet; `showBoard(board, f
 in test mode). The HUD line "💪 3 · Squeeze · Best 41" takes the level bar's place. Over shows the trial's name as its headline, pipes, best,
 ✓ and the place cell, with Retry | 💪 Trials | Home (`Play.startAgain('trial:<id>')`) and no Share. The profile has a 💪 section between
 Tournament and Career ("Completed x/7", one row per trial from `trialProfileRows`; another player's from `player_stats.trial`, locked by their own `single` and their ✓ from `maxPipes`: none known locks all).
-The overlay marks the trials seen on open (`Play.markTrialsSeen`, never in test mode; the mark never goes down, so a win not yet synced from another device does not glow again) and, while the 💪 was glowing and this is not the first visit (`firstVisit`: nothing seen yet opens on trial 1), opens on the newest open trial (`trialsFirstRow`, D5).
+The overlay marks the trials seen on open (`Play.markTrialsSeen`, never in test mode; the mark never goes down, so a ✓ not yet synced from another device does not glow again) and, while the 💪 was glowing and this is not the first visit (`firstVisit`: nothing seen yet opens on trial 1), opens on the newest open trial (`trialsFirstRow`, D5).
 **The server** (`db/schema.sql`): `trial_scores (player_id, trial, rev, name, pipes, posted_at, updated_at)` (primary key `(player_id, trial,
 rev)`, owner-only like the other score tables); `trial_catalog()` (the `(id, rev)` list, pinned to `TRIALS` by a test);
 `submit_trial_score` (the run's row must exist first and its hold must pass; keeps the larger: 'ok' or 'kept', both drop the queued entry;

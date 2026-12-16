@@ -196,13 +196,14 @@ export function trialRows({ progress = null, cleared = {}, best = () => 0, place
 /**
  * The row the Trials overlay opens on (plan 72, D5): the newest open trial when the 💪 was glowing (`fresh`) and this is
  * not the player's first visit (`firstVisit`: nothing seen yet, so trial 1 rather than the third; the unlock chain), else the
- * row chosen earlier this page load (`remembered`, while it exists), else the first open one without a ✓, else trial 1
+ * row chosen earlier this page load (`remembered`, while it exists; never on a first visit's glow, which may follow a locked row
+ * tapped before level 1 was cleared), else the first open one without a ✓, else trial 1
  * (whose hint then names the level to clear).
  */
 export function trialsFirstRow(rows, { fresh = false, firstVisit = false, remembered = null } = {}) {
   const newest = rows.reduce((m, r, i) => (r.locked ? m : i), -1);
   if (fresh && !firstVisit && newest >= 0) return newest;
-  if (Number.isInteger(remembered) && rows[remembered]) return remembered;
+  if (Number.isInteger(remembered) && rows[remembered] && !(fresh && firstVisit)) return remembered;
   return Math.max(0, rows.findIndex((r) => !r.locked && !r.cleared));
 }
 

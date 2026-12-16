@@ -673,7 +673,7 @@ test('plan 72: the 💪 glows while more trials are open than this player last s
   const back = mk({ trialsDevOpen: true });
   back.s.trialsSeenStore.set(P, 7);
   back.s.markTrialsSeen();
-  assert.equal(back.s.trialsSeenStore.get(P), 7, 'the seen mark never goes down (a win from another device not synced yet; end review)');
+  assert.equal(back.s.trialsSeenStore.get(P), 7, 'the seen mark never goes down (a ✓ from another device not synced yet; end review)');
   const none = mk({ trialsDevOpen: true }, { careerStore: career({}) });
   none.s.refreshTrialsButton('2026-12-16');
   assert.equal(halo.on, false, 'no level cleared: nothing to glow for');
@@ -750,6 +750,13 @@ test('the unlock chain (D1): a locked row shows its own hint where Play would be
   assert.ok(zh.shown.lock.includes('2') && !zh.shown.lock.includes('{k}'));
   zh.o.select(4);
   assert.equal(zh.shown.lock, t('zh-Hans', 'trialsUnlockNext'));
+  // The overlay's own first row (create() calls firstRow): a first visit opens on trial 1, a later glow on the newest (D5).
+  const glowing = { ...trialRows({ progress: { maxLevel: 2, wins: 0 } }), fresh: true };
+  const first = await trialsOverlay({ ...glowing, firstVisit: true });
+  first.reg.set('trialsSel', 4);
+  assert.equal(first.o.firstRow(first.o.view), 0, 'first visit: trial 1, even with a locked row remembered');
+  const later = await trialsOverlay({ ...glowing, firstVisit: false });
+  assert.equal(later.o.firstRow(later.o.view), 2, 'a later glow: the newest open trial');
   const none = await trialsOverlay(trialRows({ progress: { maxLevel: 1, wins: 0 }, cleared: { high_low: '2027-01-02' } }));
   none.o.select(0);
   assert.deepEqual(none.shown, { lock: 'Clear level 1 to unlock this trial', lockOn: true, button: false }, 'level 1 not cleared: row 1 names level 1');
@@ -760,6 +767,7 @@ test('the unlock chain (D1): a locked row shows its own hint where Play would be
 test('plan 72 (72.4, D5) with the unlock chain: the first visit opens on the first open trial without a ✓; a later glow on the newest open one; else the last chosen this page load', () => {
   const rows = (done = [], maxLevel = 2) => trialRows({ progress: { maxLevel, wins: 0 }, cleared: Object.fromEntries(done.map((id) => [id, '2027-01-01'])) }).rows;
   assert.equal(trialsFirstRow(rows(), { fresh: true, firstVisit: true }), 0, 'first visit (1 Jan, three open, none seen): trial 1, not Squeeze');
+  assert.equal(trialsFirstRow(rows(), { fresh: true, firstVisit: true, remembered: 4 }), 0, 'a locked row tapped earlier this page load (before level 1) does not win over the first visit (end audit)');
   assert.equal(trialsFirstRow(rows(), { fresh: true }), 2, 'a later glow: the newest of three open');
   assert.equal(trialsFirstRow(rows(['fast_food']), { fresh: true, firstVisit: false }), 3, 'a ✓ opened trial 4: it opens there');
   assert.equal(trialsFirstRow(rows(), { fresh: true, remembered: 0 }), 2, 'the glow wins over the remembered row');
