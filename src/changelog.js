@@ -9,7 +9,7 @@ import { LOCALES } from './i18n.js';
 export const CHANGELOG = [
   {
     version: '0.41.1',
-    date: '17 Dec 2026',
+    date: '16 Dec 2026',
     notes: {
       en: [
         '🔧 Small improvements behind the scenes.',
