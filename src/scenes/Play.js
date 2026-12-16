@@ -1027,14 +1027,14 @@ export class Play extends Phaser.Scene {
    * A 💪 trial (plan 33), from the Trials overlay's Play (Stage 2; the smoke drives it before) or Over's Retry
    * (`again`: the quicker slide): the launch slide, then start() builds the trial's shared course on level 3
    * (trialRunStart). The 👥 and 📚 switches are ignored. Refused in a match, mid-slide or off the ready screen, for an
-   * unknown or locked trial (trial n opens with 🏆 level n cleared, plan 72: trialProgress; test mode opens all seven), and before Trials open on
+   * unknown or locked trial (🏆 level 1 cleared opens three, each ✓ one more: trialLocks, the unlock chain; test mode opens all seven), and before Trials open on
    * the decorations' day (trialsOpen(dailyDay): the real UTC day, or test mode's Pretend date). False when no run starts.
    */
   startTrial({ id, again = false } = {}) {
     if (this.match || this.launching || this.state !== 'ready') return false;
     const trial = trialById(id);
     if (!trial || !this.trialsOpenNow()) return false;
-    if (!trialUnlocked(trial.id, this.trialProgress(), { test: this.isTestMode() })) return false;
+    if (!trialUnlocked(trial.id, this.trialLocks(), { test: this.isTestMode() })) return false;
     this.trialNext = { id: trial.id };
     this.launch({ trial: true, solo: again });
     return this.launching;
@@ -2269,7 +2269,7 @@ export class Play extends Phaser.Scene {
     const pid = this.save?.id ?? null;
     const test = this.isTestMode();
     const view = trialRows({ progress: this.trialProgress(), cleared: this.trialCleared(), best: (id, rev) => this.trialStore?.best(pid, id, rev) ?? 0, places: this.trialPlaces ?? {}, test });
-    return { ...view, test, named: Boolean(this.save?.name), fresh: this.trialsGlowing() };
+    return { ...view, test, named: Boolean(this.save?.name), fresh: this.trialsGlowing(), firstVisit: (this.trialsSeenStore?.get(pid) ?? 0) === 0 };
   }
 
   /**
@@ -2290,10 +2290,15 @@ export class Play extends Phaser.Scene {
     };
   }
 
-  /** Does the 💪 glow (plan 72, D3)? More trials are open than this player saw when they last opened the overlay; never in test mode (all open). */
+  /** What the trial locks read (the unlock chain, 0.41.2): this player's 🏆 record (trialProgress) and their ✓ (trialCleared). */
+  trialLocks() {
+    return { ...this.trialProgress(), cleared: this.trialCleared() };
+  }
+
+  /** Does the 💪 glow (plan 72, D3)? More trials are open than this player saw when they last opened the overlay (a ✓ opens one); never in test mode (all open). */
   trialsGlowing() {
     if (this.isTestMode()) return false;
-    return trialsUnlockedCount(this.trialProgress()) > (this.trialsSeenStore?.get(this.save?.id ?? null) ?? 0);
+    return trialsUnlockedCount(this.trialLocks()) > (this.trialsSeenStore?.get(this.save?.id ?? null) ?? 0);
   }
 
   /**
@@ -2304,7 +2309,7 @@ export class Play extends Phaser.Scene {
     if (this.isTestMode()) return;
     const pid = this.save?.id ?? null;
     const seen = this.trialsSeenStore?.get(pid) ?? 0;
-    this.trialsSeenStore?.set(pid, Math.max(seen, trialsUnlockedCount(this.trialProgress())));
+    this.trialsSeenStore?.set(pid, Math.max(seen, trialsUnlockedCount(this.trialLocks())));
     this.refreshTrialsButton(this.match ? null : dailyDay(this.registry));
   }
 

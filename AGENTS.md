@@ -418,7 +418,7 @@ trial's `rev`, so its board starts again); the rules are `src/trials.js` (pure):
 `flapMul` at pair k and pipes passed p), `trialRunStart`, `gapFloor` and `reachableDy` / `stepReach` (closed forms: the smallest gap a perfect
 flap arc clears, how far the poop can move between two pairs; a gap is drawn inside the band that reach allows, so a harder trial varies its
 gaps less; `tests/trials.test.js` walks 500 pairs of each for gap >= floor + `slackPx` and a change <= reach - `marginPx`; never a solver),
-`levelsCleared`, `trialUnlocked`, `trialsUnlockedCount`, `trialRows`, `trialsFirstRow`, `trialProfileRows`, `trialPlacesFrom`, `trialsOpen(day)` and `trialsDevSwitch`. The date gate is
+`levelsCleared`, `trialsOpenCount`, `trialUnlocked`, `trialsUnlockedCount`, `trialRows`, `trialsFirstRow`, `trialProfileRows`, `trialPlacesFrom`, `trialsOpen(day)` and `trialsDevSwitch`. The date gate is
 `trialsOpen` on the game's day (`dailyDay`, so test mode's Pretend date can show it early) and the server's `trials_from()`; the dev-host-only
 `?trials=open` switch (`trialsDevSwitch`, honored on `localHost` only) lets one real run happen before the date. `Play.trialsOpenNow()` is what the home 💪 and `startTrial` both ask, so the switch opens both.
 Push 2 (tier 3, the 💪 medal table, 🏋️ Heavyweight Champion) is not built.
@@ -429,12 +429,16 @@ spacing, every other run's `pipeSpacing` live). Score = pipes flown (`runPipes`,
 (the zero-run rule, plan 48: `runNotCounted` comes first in `endRun`). Off in a trial: items, beans, boxes, coins and kernels, the shop, the
 toilet, 📚, storms, Advent piece rolls, the Share button. The background color steps every 25 pipes (a cue; the HUD carries the count). At
 the goal (25) the trial gets its **✓** (a "✓ Cleared!" popup and `NewLevel.mp3`; the run keeps going). A ✓ is kept per trial id, never per
-`rev`, and is permanent; it is stored with the run's best at the crash (a tab killed first loses it). **The unlock rule** (plan 72): one trial per
-🏆 level cleared, not per ✓ (a ✓ opens nothing). `levelsCleared(progress)` is every level once the player has made it out (a win or the win badge),
-else the best level reached minus one, never past level 6; trial n opens with level n cleared, trial 7 and any later one only by making it out
-(`trialUnlocked`; `trialsUnlockedCount` counts the open ones). Test mode opens all seven as practice and stores and posts nothing.
+`rev`, and is permanent; it is stored with the run's best at the crash (a tab killed first loses it, and another device learns it at its next
+page load: accepted, the unlock chain's D6). **The unlock rule** (the unlock chain, 0.41.2, replacing plan 72's one trial per 🏆 level): nothing
+opens until 🏆 level 1 is cleared; then `TUNING.trials.firstOpen` (3) trials, plus one for each ✓ on any current trial, in order, never past the
+seven (`trialsOpenCount(progress)`, with `progress.cleared` the ✓; making it out opens nothing more). `levelsCleared(progress)` (plan 72) is every
+level once the player has made it out (a win or the win badge), else the best level reached minus one, never past level 6; only `≥ 1` matters
+now. `trialUnlocked` opens trial n when n ≤ that count; `trialsUnlockedCount` counts the open ones. Test mode opens all seven as practice and
+stores and posts nothing.
 `Play.trialProgress()` is the 🏆 record, the largest of three sources: the career totals, the `player_stats` single kept by `pullTrialPlaces`
-(`trialSingle`, this id only, so another device's runs count) and the top list's best level, plus the win badge; `startTrial` refuses a locked trial.
+(`trialSingle`, this id only, so another device's runs count) and the top list's best level, plus the win badge; `Play.trialLocks()` adds the
+✓ (`trialCleared`) and is what `startTrial` (it refuses a locked trial), `trialsGlowing` and `markTrialsSeen` read.
 **The device** (`createTrialStore`, `flappyPoop.trial`, keyed by player id as the daily store is: ✓ per trial, a best per `id:rev`; a second
 player on the device starts clean, a sign-in with another player's code leaves this device's unposted records under the earlier id) and the
 post queue (`createTrialQueue`, `flappyPoop.trialQueue`, `trialQueueMax` 20, entry `player:trial:rev`, a better score replacing a queued one).
@@ -455,11 +459,11 @@ no streak day; the 🎮 Games 1000 badge still counts `games` + `dailyGames` onl
 **The 💪 halo** pulses (the Advent button's glow) while more trials are open than the player last saw (`Play.trialsGlowing`; never in test mode).
 `createTrialsSeenStore` (`flappyPoop.trialsSeen`, `LEADERBOARD.trialsSeenKey`) keeps that count per player id ('' with none); `signOut` clears it.
 `src/scenes/Trials.js` (overlay `'trials'`): seven numbered rows over the chosen trial's detail (rule, "Off: items, farts, shop", the goal, your
-best and place, the top 10 and your own place, no pages yet; `showBoard(board, failed)`: a failed board read shows the `leaderboardOffline` line in the empty line's place, nothing while loading), a locked row shown 🔒 "Locked" with a hint where Play would be (`trialsUnlockLevel` "Clear level n to unlock this trial", `trialsUnlockOut` "Make it out ..." for trial 7), a footer "Completed x/7", Play (Practice
+best and place, the top 10 and your own place, no pages yet; `showBoard(board, failed)`: a failed board read shows the `leaderboardOffline` line in the empty line's place, nothing while loading), a locked row shown 🔒 "Locked" with a hint where Play would be (each row's `needs`: `{ level: 1 }` → `trialsUnlockLevel` "Clear level 1 to unlock this trial" before 🏆 level 1 is cleared, then `{ more: k }` → `trialsUnlockNext` "Clear 1 more trial ..." or `trialsUnlockMore` "Clear {k} more trials ..."), a footer "Completed x/7", Play (Practice
 in test mode). The HUD line "💪 3 · Squeeze · Best 41" takes the level bar's place. Over shows the trial's name as its headline, pipes, best,
 ✓ and the place cell, with Retry | 💪 Trials | Home (`Play.startAgain('trial:<id>')`) and no Share. The profile has a 💪 section between
-Tournament and Career ("Completed x/7", one row per trial from `trialProfileRows`; another player's from `player_stats.trial`, locked by their own `single`: none known locks all).
-The overlay marks the trials seen on open (`Play.markTrialsSeen`, never in test mode; the mark never goes down, so a win not yet synced from another device does not glow again) and, while the 💪 was glowing, opens on the newest open trial (`trialsFirstRow`, D5).
+Tournament and Career ("Completed x/7", one row per trial from `trialProfileRows`; another player's from `player_stats.trial`, locked by their own `single` and their ✓ from `maxPipes`: none known locks all).
+The overlay marks the trials seen on open (`Play.markTrialsSeen`, never in test mode; the mark never goes down, so a win not yet synced from another device does not glow again) and, while the 💪 was glowing and this is not the first visit (`firstVisit`: nothing seen yet opens on trial 1), opens on the newest open trial (`trialsFirstRow`, D5).
 **The server** (`db/schema.sql`): `trial_scores (player_id, trial, rev, name, pipes, posted_at, updated_at)` (primary key `(player_id, trial,
 rev)`, owner-only like the other score tables); `trial_catalog()` (the `(id, rev)` list, pinned to `TRIALS` by a test);
 `submit_trial_score` (the run's row must exist first and its hold must pass; keeps the larger: 'ok' or 'kept', both drop the queued entry;
@@ -2104,7 +2108,7 @@ src/
                             speed, gravity and flap per pair), gapFloor / reachableDy / stepReach (the
                             closed-form reach every gap stays inside), trialsOpen (the date gate),
                             trialsDevSwitch (?trials=open, a dev host only), levelsCleared,
-                            trialUnlocked, trialsUnlockedCount, clearedCount, trialRows, trialsFirstRow, trialProfileRows,
+                            trialsOpenCount, trialUnlocked, trialsUnlockedCount, clearedCount, trialRows, trialsFirstRow, trialProfileRows,
                             trialPlacesFrom, placeGlyph. Unit-tested (trials, levelDiff,
                             trialProfile).
   share.js                  Sharing a file, NO Phaser; navigator / document / URL

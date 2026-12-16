@@ -49,15 +49,16 @@ test('startTrial refuses in a match, mid-slide, off the ready screen, for an unk
   }
   assert.equal(ready({}, OPEN).s.startTrial({ id: 'colonoscopy' }), false, 'tier 3 is push 2');
   assert.equal(ready({}, OPEN).s.startTrial({}), false);
-  // Outside test mode (the dev switch opens Trials before the date): trial n waits for 🏆 level n (plan 72); ✓ opens nothing.
+  // Outside test mode (the dev switch opens Trials before the date): nothing before 🏆 level 1 is cleared, then trials 1
+  // to 3 and one more a ✓ (the unlock chain, 0.41.2).
   const store = createTrialStore(fakeStorage());
   const locked = ready({ trialStore: store }, { trialsDevOpen: true });
   assert.equal(locked.s.startTrial({ id: 'high_low' }), false, 'no level cleared: trial 1 locked');
   for (const id of ['high_low', 'fast_food', 'squeeze']) store.record(P, { id, rev: 1, pipes: 25, goal: 25, day: '2027-01-02' });
-  assert.equal(locked.s.startTrial({ id: 'high_low' }), false, 'three ✓ open nothing');
-  const two = ready({ save: { id: P, name: 'Tester', top: [{ score: 40, toilet: false, level: 3 }] } }, { trialsDevOpen: true });
-  assert.equal(two.s.startTrial({ id: 'squeeze' }), false, 'a run that ended in level 3 cleared 2');
-  assert.equal(two.s.startTrial({ id: 'fast_food' }), true);
+  assert.equal(locked.s.startTrial({ id: 'high_low' }), false, 'three ✓ open nothing before level 1 is cleared');
+  const one = ready({ save: { id: P, name: 'Tester', top: [{ score: 9, toilet: false, level: 2 }] } }, { trialsDevOpen: true });
+  assert.equal(one.s.startTrial({ id: 'rush_hour' }), false, 'level 1 cleared, no ✓: trial 4 locked');
+  assert.equal(one.s.startTrial({ id: 'squeeze' }), true, 'a run that ended in level 2 cleared 1: trials 1 to 3');
   assert.equal(ready({}, OPEN).s.startTrial({ id: 'tailgate' }), true, 'test mode opens all seven');
 });
 
@@ -532,9 +533,9 @@ test('2.3b: Play.trialsView is trialRows over this player\'s store and 🏆 prog
   s.trialStore.record(P, { id: 'squeeze', rev: 1, pipes: 31, goal: 25, day: '2027-01-02' });
   const v = s.trialsView();
   assert.deepEqual([v.test, v.named, v.cleared, v.total, v.open, v.fresh], [false, true, 1, 7, 0, false], 'no level cleared: none open, no glow');
-  assert.deepEqual(v.rows.find((r) => r.id === 'squeeze'), { id: 'squeeze', n: 3, tier: 1, goal: 25, locked: true, needs: 3, cleared: true, best: 31, place: null });
-  s.save.top = [{ score: 50, toilet: false, level: 4 }];
-  assert.deepEqual([s.trialsView().open, s.trialsView().rows[2].locked], [3, false], 'level 4 reached: trials 1 to 3 open (plan 72)');
+  assert.deepEqual(v.rows.find((r) => r.id === 'squeeze'), { id: 'squeeze', n: 3, tier: 1, goal: 25, locked: true, needs: { level: 1 }, cleared: true, best: 31, place: null });
+  s.save.top = [{ score: 50, toilet: false, level: 2 }];
+  assert.deepEqual([s.trialsView().open, s.trialsView().rows[3].locked, s.trialsView().rows[4].locked], [4, false, true], 'level 1 cleared: trials 1 to 3, and the Squeeze ✓ opens trial 4 (the unlock chain)');
   const t = homeScene({ testMode: true }).s.trialsView();
   assert.equal(t.test, true);
   assert.ok(t.rows.every((r) => !r.locked));
@@ -605,7 +606,7 @@ test('2.3c: Over is handed the trial: its id, number and rev, the store\'s best 
   assert.equal(launched[0][1].trial, null, 'any other run: no trial');
 });
 
-// ---- plan 72: trials open one per 🏆 level cleared; the 💪 glows for a new one; the overlay marks it seen
+// ---- plan 72 and the unlock chain (0.41.2): 🏆 level 1 cleared opens three trials, each ✓ one more; the 💪 glows for a new one; the overlay marks it seen
 
 /** A career store stand-in: totals for one player, the badges unlocked. */
 const career = (totals = {}, unlocked = {}) => ({ totals: (pid) => (pid === P ? totals : {}), unlocked: () => unlocked });
@@ -646,12 +647,20 @@ test('plan 72: the 💪 glows while more trials are open than this player last s
   assert.equal(s.trialsShown, true);
   assert.equal(halo.on, true, 'three open, none seen');
   assert.equal(s.trialsView().fresh, true);
+  assert.equal(s.trialsView().firstVisit, true, 'nothing seen yet: the first visit (D5)');
   s.markTrialsSeen();
   assert.equal(s.trialsSeenStore.get(P), 3);
   assert.equal(halo.on, false, 'marking seen refreshes the button');
-  s.careerStore = career({ maxLevel: 5 });
+  s.careerStore = career({ maxLevel: 7, wins: 1 });
   s.refreshTrialsButton('2026-12-16');
-  assert.equal(halo.on, true, 'level 4 cleared: a fourth trial glows');
+  assert.equal(halo.on, false, 'a higher 🏆 level or a win opens nothing more: no glow (the unlock chain)');
+  s.trialStore.record(P, { id: 'fast_food', rev: 1, pipes: 25, goal: 25, day: '2027-01-02' });
+  s.refreshTrialsButton('2026-12-16');
+  assert.equal(halo.on, true, 'a ✓ opens trial 4: the 💪 glows');
+  assert.equal(s.trialsView().firstVisit, false, 'seen before: not a first visit');
+  s.markTrialsSeen();
+  assert.equal(s.trialsSeenStore.get(P), 4);
+  assert.equal(halo.on, false);
   s.refreshTrialsButton('2026-12-16');
   s.readyUiShown = false;
   s.refreshTrialsButton('2026-12-16');
@@ -670,6 +679,17 @@ test('plan 72: the 💪 glows while more trials are open than this player last s
   assert.equal(halo.on, false, 'no level cleared: nothing to glow for');
 });
 
+test('the unlock chain: startTrial refuses trial 4 until a ✓, whatever the 🏆 level; then it starts', () => {
+  const { s } = homeScene({ trialsDevOpen: true }, { careerStore: career({ maxLevel: 7, wins: 1 }) });
+  assert.equal(s.startTrial({ id: 'rush_hour' }), false, 'a win and level 7: trial 4 still locked');
+  assert.equal(s.launching, false);
+  s.trialStore.record(P, { id: 'high_low', rev: 1, pipes: 26, goal: 25, day: '2027-01-02' });
+  assert.equal(s.startTrial({ id: 'rush_hour' }), true, 'one ✓: trial 4 opens');
+  const fresh = homeScene({ trialsDevOpen: true }, { careerStore: career({ maxLevel: 1 }) });
+  fresh.s.trialStore.record(P, { id: 'high_low', rev: 1, pipes: 30, goal: 25, day: '2027-01-02' });
+  assert.equal(fresh.s.startTrial({ id: 'high_low' }), false, 'level 1 not cleared: even a ✓ opens nothing');
+});
+
 test('plan 72: pullTrialPlaces keeps player_stats single for its id and refreshes the 💪; signing out drops it with the places', async () => {
   let refreshed = 0;
   const { s } = homeScene({ trialsDevOpen: true }, { fetchTrialStats: async () => ({ trial: [], single: { maxLevel: 3, wins: 0 } }), refreshTrialsButton() { refreshed += 1; } });
@@ -680,12 +700,15 @@ test('plan 72: pullTrialPlaces keeps player_stats single for its id and refreshe
   assert.match(src, /this\.trialPlaces = null;\s*\n\s*this\.trialSingle = null;/, 'dropped beside trialPlaces');
 });
 
-test('plan 72: the Trials overlay marks the trials seen when it opens, opens on the newest when the 💪 was glowing, and shows a locked row\'s own level', () => {
+test('plan 72: the Trials overlay marks the trials seen when it opens, opens on the newest when the 💪 was glowing (not on a first visit), and shows a locked row\'s own hint', () => {
   const src = readFileSync(new URL('../src/scenes/Trials.js', import.meta.url), 'utf8');
   assert.match(src, /markTrialsSeen\?\.\(\)/);
   assert.match(src, /v\.fresh/);
-  assert.match(src, /trialsUnlockOut/);
+  assert.match(src, /v\.firstVisit/);
+  assert.doesNotMatch(src, /trialsUnlockOut/);
   assert.match(src, /trialsUnlockLevel/);
+  assert.match(src, /trialsUnlockNext/);
+  assert.match(src, /trialsUnlockMore/);
   assert.doesNotMatch(src, /trialsLockedHint/);
 });
 
@@ -709,34 +732,40 @@ async function trialsOverlay(view, locale = 'en') {
   return { o, shown, reg };
 }
 
-test('plan 72 (72.4): a locked row shows its own hint where Play would be: "Clear level n" (the level it waits for), trial 7 "Make it out"; an open row shows Play and no hint; zh too', async () => {
-  const view = trialRows({ progress: { maxLevel: 4, wins: 0 } }); // levels 1 to 3 cleared: trials 1 to 3 open
+test('the unlock chain (D1): a locked row shows its own hint where Play would be: "Clear level 1" before level 1 is cleared (every row), then how many more ✓ it needs; an open row shows Play and no hint; zh too', async () => {
+  const view = trialRows({ progress: { maxLevel: 2, wins: 0 }, cleared: { squeeze: '2027-01-02' } }); // level 1 cleared, one ✓: trials 1 to 4 open
   const { o, shown } = await trialsOverlay(view);
   o.select(0);
   assert.deepEqual(shown, { lock: '', lockOn: false, button: true }, 'trial 1: open');
   o.select(3);
-  assert.deepEqual(shown, { lock: t('en', 'trialsUnlockLevel').replace('{n}', '4'), lockOn: true, button: false }, 'trial 4 waits for level 4');
-  assert.equal(shown.lock, 'Clear level 4 to unlock this trial');
+  assert.deepEqual(shown, { lock: '', lockOn: false, button: true }, 'trial 4: opened by the ✓');
+  o.select(4);
+  assert.deepEqual(shown, { lock: t('en', 'trialsUnlockNext'), lockOn: true, button: false }, 'trial 5: one more ✓');
+  assert.equal(shown.lock, 'Clear 1 more trial to unlock this trial');
   o.select(6);
-  assert.deepEqual(shown, { lock: 'Make it out to unlock this trial', lockOn: true, button: false }, 'trial 7 waits for a win');
+  assert.deepEqual(shown, { lock: 'Clear 3 more trials to unlock this trial', lockOn: true, button: false }, 'trial 7: three more');
   const zh = await trialsOverlay(view, 'zh-Hans');
+  zh.o.select(5);
+  assert.equal(zh.shown.lock, t('zh-Hans', 'trialsUnlockMore').replace('{k}', '2'));
+  assert.ok(zh.shown.lock.includes('2') && !zh.shown.lock.includes('{k}'));
   zh.o.select(4);
-  assert.equal(zh.shown.lock, t('zh-Hans', 'trialsUnlockLevel').replace('{n}', '5'));
-  assert.ok(zh.shown.lock.includes('5') && !zh.shown.lock.includes('{n}'));
-  zh.o.select(6);
-  assert.equal(zh.shown.lock, t('zh-Hans', 'trialsUnlockOut'));
-  const none = await trialsOverlay(trialRows({ progress: { maxLevel: 0, wins: 0 } }));
+  assert.equal(zh.shown.lock, t('zh-Hans', 'trialsUnlockNext'));
+  const none = await trialsOverlay(trialRows({ progress: { maxLevel: 1, wins: 0 }, cleared: { high_low: '2027-01-02' } }));
   none.o.select(0);
-  assert.deepEqual(none.shown, { lock: 'Clear level 1 to unlock this trial', lockOn: true, button: false }, 'no level cleared: row 1 names level 1');
+  assert.deepEqual(none.shown, { lock: 'Clear level 1 to unlock this trial', lockOn: true, button: false }, 'level 1 not cleared: row 1 names level 1');
+  none.o.select(4);
+  assert.equal(none.shown.lock, 'Clear level 1 to unlock this trial', 'trial 5 too, never "more trials" with none open');
 });
 
-test('plan 72 (72.4, D5): the overlay opens on the newest open trial when the 💪 glowed, else the last chosen this page load, else the first open one without a ✓, else trial 1', () => {
-  const rows = (open, done = []) => trialRows({ progress: { maxLevel: open + 1, wins: 0 }, cleared: Object.fromEntries(done.map((id) => [id, '2027-01-01'])) }).rows;
-  assert.equal(trialsFirstRow(rows(3), { fresh: true }), 2, 'glowing: the newest of three open');
-  assert.equal(trialsFirstRow(rows(3), { fresh: true, remembered: 0 }), 2, 'the glow wins over the remembered row');
-  assert.equal(trialsFirstRow(rows(3), { fresh: false, remembered: 1 }), 1, 'no glow: the row chosen this page load');
-  assert.equal(trialsFirstRow(rows(3), { fresh: false, remembered: 9 }), 0, 'a remembered row that is gone falls back');
-  assert.equal(trialsFirstRow(rows(3, ['high_low']), { fresh: false }), 1, 'the first open one without a ✓');
-  assert.equal(trialsFirstRow(rows(0), { fresh: true }), 0, 'nothing open: trial 1 (its hint names level 1)');
-  assert.equal(trialsFirstRow(rows(1, ['high_low']), {}), 0, 'every open one cleared: trial 1');
+test('plan 72 (72.4, D5) with the unlock chain: the first visit opens on the first open trial without a ✓; a later glow on the newest open one; else the last chosen this page load', () => {
+  const rows = (done = [], maxLevel = 2) => trialRows({ progress: { maxLevel, wins: 0 }, cleared: Object.fromEntries(done.map((id) => [id, '2027-01-01'])) }).rows;
+  assert.equal(trialsFirstRow(rows(), { fresh: true, firstVisit: true }), 0, 'first visit (1 Jan, three open, none seen): trial 1, not Squeeze');
+  assert.equal(trialsFirstRow(rows(), { fresh: true }), 2, 'a later glow: the newest of three open');
+  assert.equal(trialsFirstRow(rows(['fast_food']), { fresh: true, firstVisit: false }), 3, 'a ✓ opened trial 4: it opens there');
+  assert.equal(trialsFirstRow(rows(), { fresh: true, remembered: 0 }), 2, 'the glow wins over the remembered row');
+  assert.equal(trialsFirstRow(rows(), { fresh: false, remembered: 1 }), 1, 'no glow: the row chosen this page load');
+  assert.equal(trialsFirstRow(rows(), { fresh: false, remembered: 9 }), 0, 'a remembered row that is gone falls back');
+  assert.equal(trialsFirstRow(rows(['high_low']), { fresh: false }), 1, 'the first open one without a ✓');
+  assert.equal(trialsFirstRow(rows([], 1), { fresh: true }), 0, 'nothing open: trial 1 (its hint names level 1)');
+  assert.equal(trialsFirstRow(rows(['high_low', 'fast_food', 'squeeze', 'rush_hour'], 2), {}), 4, 'trials 1 to 4 cleared: the first open one without a ✓ is trial 5');
 });

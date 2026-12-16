@@ -8,6 +8,18 @@ import { LOCALES } from './i18n.js';
 
 export const CHANGELOG = [
   {
+    version: '0.41.2',
+    date: '17 Dec 2026',
+    notes: {
+      en: [
+        '🔧 Small improvements behind the scenes.',
+      ],
+      'zh-Hans': [
+        '🔧 一些幕后的小改进。',
+      ],
+    },
+  },
+  {
     version: '0.41.1',
     date: '16 Dec 2026',
     notes: {
@@ -61,12 +73,12 @@ export const CHANGELOG = [
     notes: {
       en: [
         '💪 From 1 January: Trials. Tap the 💪 on the home screen for seven hand-built courses, the same for every player and every try. No items, farts, coins or shop: just flying. Each one gets harder as you go and has its own board, with 🥇 🥈 🥉 for the top three.',
-        '✓ Fly past 25 pipes to clear a trial. Each 🏆 level you clear opens the next trial; make it out to open them all. Your best on each trial shows in your profile.',
+        '✓ Fly past 25 pipes to clear a trial. Clear 🏆 level 1 to open the first three trials; each trial you clear opens the next one. Your best on each trial shows in your profile.',
         '🧩 The 💪 takes the Advent button\'s place on the home screen. Your Advent book is still in your profile panel (🧩 Advent).',
       ],
       'zh-Hans': [
         '💪 1月1日起：试炼。点主页上的💪，挑战七条精心设计的赛道，每位玩家、每次尝试都一样。没有道具、屁、金币或商店，只有飞行。每条赛道越飞越难，各有自己的排行榜，前三名显示🥇🥈🥉。',
-        '✓ 飞过25根管道即通过一项试炼。每通过一关 🏆 就解锁下一项试炼；成功脱出即可全部解锁。你在每项试炼的最好成绩会显示在个人资料里。',
+        '✓ 飞过25根管道即通过一项试炼。通过第 1 关 🏆 即可解锁前三项试炼；每通过一项试炼就解锁下一项。你在每项试炼的最好成绩会显示在个人资料里。',
         '🧩 💪占据了主页上圣诞拼图按钮的位置。你的圣诞拼图仍在个人面板里（🧩 圣诞拼图）。',
       ],
     },

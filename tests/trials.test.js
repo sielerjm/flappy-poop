@@ -189,19 +189,30 @@ test('levelsCleared: a 🏆 run that ended in level n cleared n − 1 (at most 6
   assert.equal(levelsCleared({ maxLevel: 3.9 }), 2, 'a fraction rounds down');
 });
 
-test('trialUnlocked: trial n opens once level n is cleared, trial 7 (and any later one) only by making it out; test mode opens all; unknown ids never (plan 72)', () => {
-  const at = (maxLevel, wins = 0) => ({ maxLevel, wins });
-  assert.equal(trialUnlocked('high_low', at(1)), false, 'no level cleared: even trial 1 is locked');
+test('trialUnlocked: nothing opens before 🏆 level 1 is cleared; then trials 1 to 3, and each ✓ opens one more in order; a win opens nothing extra; test mode opens all; unknown ids never (the unlock chain, 0.41.2)', () => {
+  const at = (maxLevel, done = [], wins = 0) => ({ maxLevel, wins, cleared: Object.fromEntries(done.map((id) => [id, '2027-01-01'])) });
+  assert.equal(T.trials.firstOpen, 3, 'three open at the start');
+  assert.equal(trialUnlocked('high_low', at(1)), false, 'level 1 not cleared: even trial 1 is locked');
+  assert.equal(trialUnlocked('high_low', at(1, ['high_low', 'fast_food'])), false, 'a ✓ before level 1 is cleared opens nothing');
   assert.equal(trialUnlocked('high_low', at(2)), true);
-  assert.equal(trialUnlocked('fast_food', at(2)), false);
-  assert.equal(trialUnlocked('fast_food', at(3)), true);
-  assert.equal(trialUnlocked('peristalsis', at(7)), true, 'level 6 cleared opens trial 6');
-  assert.equal(trialUnlocked('heavy_load', at(7)), false, 'trial 7 waits for the finish');
-  assert.equal(trialUnlocked('heavy_load', at(2, 1)), true, 'making it out opens the rest');
+  assert.equal(trialUnlocked('squeeze', at(2)), true, 'level 1 cleared: trials 1 to 3 together');
+  assert.equal(trialUnlocked('rush_hour', at(2)), false, 'trial 4 waits for a ✓');
+  assert.equal(trialUnlocked('rush_hour', at(7)), false, 'a higher 🏆 level opens nothing more');
+  assert.equal(trialUnlocked('rush_hour', at(3, [], 1)), false, 'making it out opens nothing more');
+  assert.equal(trialUnlocked('heavy_load', { winBadge: true }), false, 'the win badge opens nothing more');
+  assert.equal(trialUnlocked('rush_hour', at(2, ['fast_food'])), true, 'any trial\'s ✓ opens the next one');
+  assert.equal(trialUnlocked('tailgate', at(2, ['fast_food'])), false);
+  assert.equal(trialUnlocked('tailgate', at(2, ['high_low', 'squeeze'])), true, 'two ✓: trials 4 and 5');
+  assert.equal(trialUnlocked('heavy_load', at(2, ['high_low', 'fast_food', 'squeeze', 'rush_hour'])), true, 'four ✓: all seven');
+  assert.equal(trialUnlocked('rush_hour', at(2, ['colonoscopy', 'bogus'])), false, 'an id this build does not know never counts');
   assert.equal(trialUnlocked('tailgate', {}, { test: true }), true);
-  assert.equal(trialUnlocked('nope', at(7, 1), { test: true }), false);
-  assert.deepEqual([0, 1, 2, 3, 4, 5, 6, 7].map((n) => trialsUnlockedCount(n === 7 ? { wins: 1 } : { maxLevel: n + 1 })), [0, 1, 2, 3, 4, 5, 6, 7]);
+  assert.equal(trialUnlocked('nope', at(7, [], 1), { test: true }), false);
+  const ids = TRIALS.map((tr) => tr.id);
+  assert.deepEqual([0, 1, 2, 3, 4, 5].map((k) => trialsUnlockedCount(at(2, ids.slice(0, k)))), [3, 4, 5, 6, 7, 7], 'three, then one more a ✓, capped at seven');
+  assert.equal(trialsUnlockedCount(at(1, ids)), 0, 'level 1 not cleared: none, whatever the ✓');
+  assert.equal(trialsUnlockedCount({ wins: 1 }), 3, 'a win alone: three');
   assert.equal(trialsUnlockedCount(null), 0);
+  assert.equal(trialsUnlockedCount({ maxLevel: 2, cleared: 'junk' }), 3, 'junk ✓ reads as none');
   assert.equal(trialsUnlockedCount({}, { test: true }), TRIALS.length, 'test mode: all open');
   assert.equal(clearedCount({ high_low: 'd', bogus: 'd' }), 1);
   assert.equal(clearedCount(null), 0);
@@ -251,22 +262,26 @@ test('placeGlyph: 🥇 🥈 🥉 for the top three, "#n" after, nothing for no p
   for (const v of [null, undefined, 0, -1, 1.5, '2']) assert.equal(placeGlyph(v), null, String(v));
 });
 
-test('trialRows: the seven in order with their lock (one per 🏆 level cleared, plan 72), the level each locked one needs, ✓, best on the current rev and place; ✓ opens nothing; test mode opens all and shows nothing stored', () => {
+test('trialRows: the seven in order with their lock (level 1 cleared opens three, each ✓ one more), what each locked one needs, ✓, best on the current rev and place; test mode opens all and shows nothing stored', () => {
   const none = trialRows({ progress: {}, cleared: {}, best: () => 0, places: {} });
   assert.deepEqual(none.rows.map((r) => r.id), TRIALS.map((tr) => tr.id));
   assert.deepEqual(none.rows.map((r) => r.locked), [true, true, true, true, true, true, true], 'no level cleared: all locked');
-  assert.deepEqual(none.rows.map((r) => r.needs), [1, 2, 3, 4, 5, 6, 'out']);
+  assert.deepEqual(none.rows.map((r) => r.needs), Array(7).fill({ level: 1 }), 'every row waits for level 1, trials 4 to 7 too');
   assert.deepEqual([none.cleared, none.total, none.open], [0, 7, 0]);
   const cleared = { high_low: '2027-01-01', fast_food: '2027-01-02', rush_hour: '2027-01-02' };
   const best = (id, rev) => ({ 'high_low:1': 41, 'fast_food:1': 27, 'squeeze:1': 18, 'rush_hour:1': 30 })[`${id}:${rev}`] ?? 0;
   const three = trialRows({ progress: { maxLevel: 4 }, cleared, best, places: { high_low: 2, squeeze: 31 } });
   assert.equal(three.cleared, 3);
-  assert.equal(three.open, 3);
-  assert.deepEqual(three.rows.map((r) => r.locked), [false, false, false, true, true, true, true], 'three levels cleared: trials 1 to 3; three ✓ open nothing more');
+  assert.equal(three.open, 6, 'level 1 cleared and three ✓: six open');
+  assert.deepEqual(three.rows.map((r) => r.locked), [false, false, false, false, false, false, true], 'trials 1 to 6');
   assert.deepEqual(three.rows.slice(0, 4).map((r) => [r.id, r.cleared, r.best, r.place]), [['high_low', true, 41, 2], ['fast_food', true, 27, null], ['squeeze', false, 18, 31], ['rush_hour', true, 30, null]]);
   assert.equal(three.rows[0].needs, null, 'an open row needs nothing');
+  assert.deepEqual(three.rows[6].needs, { more: 1 }, 'trial 7: one more ✓');
   assert.deepEqual(three.rows[0].goal, T.trials.goal);
-  assert.ok(trialRows({ progress: { wins: 1 } }).rows.every((r) => !r.locked), 'made it out: all seven');
+  const start = trialRows({ progress: { maxLevel: 2 } });
+  assert.deepEqual(start.rows.map((r) => r.needs), [null, null, null, { more: 1 }, { more: 2 }, { more: 3 }, { more: 4 }], 'level 1 cleared, no ✓: how many more each needs');
+  assert.deepEqual(trialRows({ progress: { maxLevel: 2, cleared: { tailgate: 'x' } }, cleared: {} }).open, 3, 'the ✓ come from `cleared`, never from progress');
+  assert.equal(trialRows({ progress: { wins: 1 } }).open, 3, 'made it out: three, as anyone with level 1 cleared');
   assert.deepEqual(trialRows().rows.map((r) => r.locked), [true, true, true, true, true, true, true], 'no arguments: all locked');
   const test = trialRows({ progress: {}, cleared, best, places: { high_low: 2 }, test: true });
   assert.ok(test.rows.every((r) => !r.locked && !r.cleared && r.best === 0 && r.place === null), 'practice: all open, nothing stored shown');

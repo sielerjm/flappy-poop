@@ -16,7 +16,7 @@ const CLEARED = '#9be89b';
 /**
  * The 💪 Trials overlay (plan 33, 2.3b; Preview A: list over detail, the board inside it, Q2 / Q3), from the home
  * screen's 💪 or Over's 💪 Trials. "Completed x/7" under the title; seven numbered rows (name; ✓ and your place, or
- * 🔒 Locked until its 🏆 level is cleared, plan 72; its hint names the level); the chosen trial's rule, what is off, the goal, your best and place, its top 10
+ * 🔒 Locked until 🏆 level 1 is cleared, then until enough ✓: the unlock chain, 0.41.2; its hint says which); the chosen trial's rule, what is off, the goal, your best and place, its top 10
  * (Play.trialBoard, which also refreshes the place: plan 33, 4.3), and Play (Practice in test mode). The note under Play: test mode's, or that a
  * best stays on the device until a username is saved. ✕ / Esc / a tap outside / B: the home screen. No text input.
  */
@@ -86,9 +86,9 @@ export class Trials extends Phaser.Scene {
     const items = [pressable('close', close), ...this.rowObjs.map((o, i) => pressable(`row:${i}`, o.zone)), pressable('play', this.buttonZone)];
     this.focus = createFocus(this, T, { items });
 
-    // The first row per plan 72, D5 (trialsFirstRow). Opening marks the open trials seen.
+    // The first row per plan 72, D5 (trialsFirstRow; a first visit opens on trial 1, the unlock chain's D5). Opening marks the open trials seen.
     this.boardGen = 0;
-    this.select(trialsFirstRow(v.rows, { fresh: v.fresh, remembered: this.registry.get('trialsSel') }));
+    this.select(trialsFirstRow(v.rows, { fresh: v.fresh, firstVisit: v.firstVisit, remembered: this.registry.get('trialsSel') }));
     play?.markTrialsSeen?.();
     this.focus.show(); // only under a controller (registry padMode)
   }
@@ -125,9 +125,10 @@ export class Trials extends Phaser.Scene {
     this.lockText.setText(r.locked ? this.unlockHint(r) : '').setVisible(r.locked);
   }
 
-  /** A locked row's hint where Play would be (plan 72, D4): the 🏆 level it waits for, or making it out for the last. */
+  /** A locked row's hint where Play would be (plan 72, D4; the unlock chain, D1): 🏆 level 1 until it is cleared, then how many more ✓ it needs. */
   unlockHint(r) {
-    return r.needs === 'out' ? t(this.locale, 'trialsUnlockOut') : t(this.locale, 'trialsUnlockLevel').replace('{n}', String(r.needs));
+    if (r.needs?.level) return t(this.locale, 'trialsUnlockLevel').replace('{n}', String(r.needs.level));
+    return r.needs?.more === 1 ? t(this.locale, 'trialsUnlockNext') : t(this.locale, 'trialsUnlockMore').replace('{k}', String(r.needs?.more));
   }
 
   /** A row's right-hand text: ✓ and the place, or 🔒 Locked. */

@@ -463,7 +463,8 @@ export const TUNING = {
   trials: {
     from: '2027-01-01', // UTC day Trials open (trialsOpen): the 💪 button shows from it; the server refuses earlier posts
     level: 3, // a trial run sits on this level for good (trialRunStart: its pairs counted, a score of 0)
-    goal: 25, // pipes for a trial's ✓ (Cleared): counts toward "Completed x/7"; it opens nothing (plan 72: a 🏆 level cleared opens a trial, trialUnlocked)
+    goal: 25, // pipes for a trial's ✓ (Cleared): counts toward "Completed x/7" and opens the next locked trial (the unlock chain, 0.41.2: trialUnlocked)
+    firstOpen: 3, // trials open once 🏆 level 1 is cleared (trials 1 to 3); each ✓ opens one more, in order (trialsOpenCount)
     slackPx: 20, // px every gap keeps above gapFloor at its speed and physics (tests/trials.test.js walk)
     clearedY: 0.36, // the "✓ Cleared!" popup's height on the field, a share of its height (2.3c)
     clearedHoldMs: 1200, // ms the popup holds at full alpha between its 200 ms fade in and out

@@ -1108,8 +1108,9 @@ Chinese: translated by Claude, checked by DeepL
 | trialsBest | Your best: {n} (plan 33: the player's best on this trial; {n} is pipes, or – with none) | 你的最佳：{n} |
 | trialsPlace | Your place: {place} (plan 33: beside the best; {place} is 🥇 🥈 🥉 or #n) | 你的名次：{place} |
 | trialsLocked | Locked (plan 33: beside 🔒 on a trial's row until its 🏆 level is cleared, plan 72) | 未解锁 |
-| trialsUnlockLevel | Clear level {n} to unlock this trial (plan 72: in Play's place when a locked trial is chosen; {n} is the 🏆 level, 1 to 6) | 通过第 {n} 关即可解锁此试炼 |
-| trialsUnlockOut | Make it out to unlock this trial (plan 72: the same place, for trial 7, which opens by winning a 🏆 run; "Make it out" as achWin, 成功脱出) | 成功脱出即可解锁此试炼 |
+| trialsUnlockLevel | Clear level {n} to unlock this trial (plan 72; the unlock chain, 0.41.2: in Play's place when a locked trial is chosen before 🏆 level 1 is cleared, so {n} is 1 on every row) | 通过第 {n} 关即可解锁此试炼 |
+| trialsUnlockNext | Clear 1 more trial to unlock this trial (the unlock chain, 0.41.2: the same place, once 🏆 level 1 is cleared, for the next locked trial; any trial's ✓ (25 pipes) counts; 试炼 as the other trial keys) | 再通过 1 个试炼即可解锁此试炼 |
+| trialsUnlockMore | Clear {k} more trials to unlock this trial (the same, for a trial further down the list; {k} is 2 to 4) | 再通过 {k} 个试炼即可解锁此试炼 |
 | trialsCompleted | Completed {n}/{total} (plan 33: under the overlay's title; {n} ✓ of {total} trials) | 已完成 {n}/{total} |
 | trialsPlay | Play (plan 33: the overlay's button: start the chosen trial) | 开始 |
 | trialsPractice | Practice (plan 33: the same button in test mode (nothing is saved)) | 练习 |
