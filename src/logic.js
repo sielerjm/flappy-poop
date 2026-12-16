@@ -3263,7 +3263,9 @@ export function leaderboardLayout(cx, cy, { tabs = 3 } = {}) {
     pager: { y: cy + 398, gap: 116, width: 104, height: 56 },
     footerTop: cy + 434,
     versionY: cy + 522,
-    cols: { rank: cx - 264, name: cx - 196, toilet: cx + 64, level: cx + 152, right: cx + 264, medalsRight: cx + 192, gradeRight: cx + 184 }, // gradeRight: the 📚 board's "92.5 %", left of its run count at `right`
+    // gradeRight: the 📚 board's "92.5 %", left of its run count at `right`; advPiecesRight (plan 73): the 🧩 board's
+    // small "17 🧩", left of its points at `right`.
+    cols: { rank: cx - 264, name: cx - 196, toilet: cx + 64, level: cx + 152, right: cx + 264, medalsRight: cx + 192, gradeRight: cx + 184, advPiecesRight: cx + 184 },
     titleMaxW: 480, // a longer title (MEDAL BOARD) shrinks to stay clear of the ✕
   };
 }
@@ -3330,6 +3332,9 @@ export function statsLayout(cx, cy) {
     },
     careerCols: 5,
     badgeCols: 4,
+    // The 🧩 section (plan 73, D6): its found line's height, then the six tier cells, `cols` to a row, rowH apart; each
+    // cell's tap zone cellH tall (a ★ and its count, the tier's name under them).
+    advent: { foundGap: 50, cols: 3, rowH: 92, cellH: 86 }, // the career grid's cell size
   };
 }
 
