@@ -222,6 +222,14 @@ export class Stats extends Phaser.Scene {
     return adventTierCounts(book ? adventBookPieces(book.found, book.season, T, book.quality) : [], T);
   }
 
+  /**
+   * The 🧩 counts the profile draws (plan 73, D6, D10): view.advent in December by the game's clock (dailyDay: the real
+   * UTC day; a Pretend date in test mode only), else null (no section).
+   */
+  adventSection(view, now = new Date()) {
+    return adventSeason(dailyDay(this.registry, now), T) ? (view?.advent ?? null) : null;
+  }
+
   /** This device's day streaks for the profile (plan 34): { single, daily }, each { now, best }; null without a store. */
   streakView(store, { local = localDayKey(), utc = utcDayKey() } = {}) {
     if (!store) return null;
@@ -343,7 +351,7 @@ export class Stats extends Phaser.Scene {
     // 🧩 Advent pieces (plan 73, D6), in December only by the game's clock: "Pieces found n/24 · p pts", then the six
     // tiers rarest first, L.advent.cols to a row, each a ★ in its star's color over its count and name; a tap opens the
     // tier's card (its points). Your own from this device's book (adventView); another player's from player_stats.advent.
-    const advent = adventSeason(dailyDay(this.registry), T) ? view.advent : null;
+    const advent = this.adventSection(view);
     if (advent) {
       header('statsAdvent');
       const found = sv.add(this.add.text(L.left, y, t(locale, 'statsAdventFound').replace('{n}', String(advent.pieces)).replace('{total}', String(T.advent.piece.count)).replace('{points}', String(advent.points)), { ...STYLE, fontSize: '28px', color: MUTED, fontStyle: 'normal', align: 'left' }).setOrigin(0, 0.5));

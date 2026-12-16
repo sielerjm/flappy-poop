@@ -149,7 +149,7 @@ export const SECTIONS = [
   { name: 'online-join-link', needs: [], about: "a race's share link (plan 39, 4.3): the page opened at ?join=482913 takes the code out of the address bar, opens the 🌐 window by itself, keeps the code through a sign-in that fails (no network here), and joins it on Retry once a stand-in transport links; a code that no longer opens a room says the link has expired" },
   { name: 'skip-splash', needs: [], about: "Skip to home when loaded (plan 35, 4.2): the Settings row (off by default) flips and stores the setting; the page reloaded with it on goes from the splash to Play's ready screen with no Continue press; reloaded with it off, Continue lit still waits for a press" },
   { name: 'christmas', needs: [], about: "🎅 December (plan 17, 1.16), each half on a fresh page: on a 5 Dec pin the home screen's 🎅, Happy Bowelidays! over the title, the countdown line under it and the snowfall, every December file in the one lazy flight, the ready poop's hatted bubble frame with the stock key as the state, a run's hatted frames (the fart's two twins alternating) under the same snowfall, the snow on each bottom pipe's cap, the twinned pickups, the hatted dead frame, Over's cells, a cell's card and the share card wearing the twins (1c.8), the hatted home again, How to play's twins, a reload that never repeats the 🎅 (the plain 🎅 🤶 🧑‍🎄 only), the holly bean (bean-holly on the stock hitbox, the HUD bean stock), the 🎅 picker (both red dots until it is first opened, kept over a reload; the (?) card; a real tap and the pad, Save, B keeps the saved one; the title, body and home show it; both keys removed at the end), and the floor snow (plan 59: the blanket under the ground strip, the puffs over it, scrolled with the ground, in both race halves) and the postbiotic's ornaments in the HUD, a ?perf read of a December run and of a two-player race (snow and fairy lights in both halves); on the 15 Nov pin (the default) none of it: no December file, no lights, no floor snow, the stock frames, the 🌞, no line, no snow, How to play's stock icons, and the same two ?perf reads" },
-  { name: 'advent', needs: [], about: "🧩 December's Advent pieces and storms (plan 17, 2.10), each part on a fresh page: on a 5 Dec pin a real Daily (the Advent button's count, the Daily popup's two lines, the day's piece shown, caught, stored with its Quality score (1c.Q) and queued with the 🌞 post, Over's \"Found today's gift!\" and new best, then a lower second run whose page draw is past the run gate (no gift this run, plan 57 D4), one pipe so no miss, its piece unseen (the Quality clock runs on), queuing nothing better; the book (2.18): the glowing button opens it, the piece flies into its cell (plan 56: drawn at its jigsaw frame, the locks fill-tinted silhouettes, the flight's glow texture dropped), the glow is off after it closes, the Daily window's 🧩 line opens it and closes back, the 🧩 board tab on a stubbed advent_board); on a 7 Dec pin a Daily's storm (the banner one pair ahead, the pull on the flap and the scroll, the storm's flakes, calm after) and a two-player race's (T16: one schedule for both halves from level 3, each storm inside one level, both halves meet it under one blizzard loop, a level break calms the air); test mode on a Pretend 5 Dec (the piece and its score in the sandbox only, none in the real record); plan 54: the caught gift as the HUD's next row (none before the catch or in the no-gift run), the caught piece's Quality star, the stars' toggle by a real tap and the pad (held across a reopen, gone after a reload), an on-day piece with no score in gold, the (?) card inside y 40 to 1240 in en and zh-Hans; plan 54 Stage 3: the caught piece's queue entry carries its score, and the page load's pull on a stubbed advent_progress restores a score this device lacks (gold to its look) and back-fills its own with one fill_advent_quality; plan 54 Stage 4: a real tap on the caught piece opens its card (its tier, day, run and pipes, the share from a stubbed advent_quality_share), a tap on the dim closes it" },
+  { name: 'advent', needs: [], about: "🧩 December's Advent pieces and storms (plan 17, 2.10), each part on a fresh page: on a 5 Dec pin a real Daily (the Advent button's count, the Daily popup's two lines, the day's piece shown, caught, stored with its Quality score (1c.Q) and queued with the 🌞 post, Over's \"Found today's gift!\" and new best, then a lower second run whose page draw is past the run gate (no gift this run, plan 57 D4), one pipe so no miss, its piece unseen (the Quality clock runs on), queuing nothing better; the book (2.18): the glowing button opens it, the piece flies into its cell (plan 56: drawn at its jigsaw frame, the locks fill-tinted silhouettes, the flight's glow texture dropped), the glow is off after it closes, the Daily window's 🧩 line opens it and closes back, the 🧩 board tab on a stubbed advent_board); on a 7 Dec pin a Daily's storm (the banner one pair ahead, the pull on the flap and the scroll, the storm's flakes, calm after) and a two-player race's (T16: one schedule for both halves from level 3, each storm inside one level, both halves meet it under one blizzard loop, a level break calms the air); test mode on a Pretend 5 Dec (the piece and its score in the sandbox only, none in the real record); plan 54: the caught gift as the HUD's next row (none before the catch or in the no-gift run), the caught piece's Quality star, the stars' toggle by a real tap and the pad (held across a reopen, gone after a reload), an on-day piece with no score in gold, the (?) card inside y 40 to 1240 in en and zh-Hans; plan 54 Stage 3: the caught piece's queue entry carries its score, and the page load's pull on a stubbed advent_progress restores a score this device lacks (gold to its look) and back-fills its own with one fill_advent_quality; plan 54 Stage 4: a real tap on the caught piece opens its card (its tier, day, run and pipes, the share from a stubbed advent_quality_share), a tap on the dim closes it; plan 73: the 🧩 board ranked by points (a rare collector above a bigger one, each row's pieces small beside its points, the footer's points and pieces), and on a pinned 15 Dec the profile's 🧩 section (the own book's six tiers, another player's from a stubbed player_stats.advent, a cell's card by a real tap, none from an older server), none on a pinned 1 Jan" },
   { name: 'trials', needs: [], about: "💪 Trials (plan 33, 4.4), each date on a fresh page with the board's calls stubbed: on 31 Dec no 💪 and no trial starts; on 1 Jan the 💪 with its x/7 and no Advent button, the overlay's tier-2 locks and its top 10 with the player's own place, a normal Squeeze run (its HUD line, Over's headline, the best stored, its run row and post, Over's place once the post lands, trialGames), Over's Retry and 💪 Trials, the profile's 💪 section, then all seven in test mode with Invincible (each pair's gap and spacing, the speed, gravity, the moving pairs, High Road's alternation, the ✓ popup at the goal) storing nothing; on 15 Jan still open" },
 ];
 
@@ -8903,15 +8903,15 @@ export async function run(url = DEFAULT_URL, { only = null, date = null } = {}) 
       ok(b2.active && under && b2.arrivals.length === 0 && !b2.flight && b2.locks === 23 && JSON.stringify(b2.art) === JSON.stringify([cell5]) && back.daily, `the Daily window's 🧩 line opens the book over it (the piece in place at once, nothing flies) and closing goes back to the Daily window (${JSON.stringify(back)})`);
       await evaluate(`(__flappy.scene.getScene('Daily').close(), true)`);
       await until(`!__flappy.scene.isActive('Daily')`, 40);
-      await evaluate(`(() => { globalThis.__fetchAd = globalThis.fetch; globalThis.__adAsks = []; const rows = [{ rank: 1, name: 'ElfOne', pieces: 24, on_day: 20, award: 'decorated', me: false, total: 3 }, { rank: 2, name: 'RudiTwo', pieces: 12, on_day: 9, award: 'plain', me: false, total: 3 }, { rank: 3, name: 'AdventTester', pieces: 1, on_day: 1, award: null, me: true, total: 3 }]; globalThis.fetch = async (url, init) => { const u = String(url); if (u.endsWith('/rpc/advent_board')) { globalThis.__adAsks.push(JSON.parse(init.body)); return new Response(JSON.stringify(rows), { status: 200 }); } return new Response('{"message":"stub"}', { status: 503 }); }; return import('./src/config.js').then((m) => { globalThis.__apiAd = m.LEADERBOARD.dataApi; m.LEADERBOARD.dataApi = 'https://stub.invalid/rest/v1'; __flappy.registry.set('leaderboardTab', 'advent'); ${play}.handleChrome('leaderboard'); return true; }); })()`);
+      await evaluate(`(() => { globalThis.__fetchAd = globalThis.fetch; globalThis.__adAsks = []; const rows = [{ rank: 1, name: 'ElfOne', pieces: 12, points: 60, on_day: 12, award: 'decorated', me: false, total: 3 }, { rank: 2, name: 'RudiTwo', pieces: 24, points: 48, on_day: 20, award: 'plain', me: false, total: 3 }, { rank: 3, name: 'AdventTester', pieces: 1, points: 2, on_day: 1, award: null, me: true, total: 3 }]; globalThis.fetch = async (url, init) => { const u = String(url); if (u.endsWith('/rpc/advent_board')) { globalThis.__adAsks.push(JSON.parse(init.body)); return new Response(JSON.stringify(rows), { status: 200 }); } return new Response('{"message":"stub"}', { status: 503 }); }; return import('./src/config.js').then((m) => { globalThis.__apiAd = m.LEADERBOARD.dataApi; m.LEADERBOARD.dataApi = 'https://stub.invalid/rest/v1'; __flappy.registry.set('leaderboardTab', 'advent'); ${play}.handleChrome('leaderboard'); return true; }); })()`);
       const LBA = `__flappy.scene.getScene('Leaderboard')`;
       await until(`__flappy.scene.isActive('Leaderboard') && ${LBA}.children.list.some((c) => c.type === 'Text' && c.text === 'ElfOne')`, 80);
-      const board = await evaluate(`JSON.stringify((() => { const lb = ${LBA}; const texts = lb.children.list.filter((c) => c.type === 'Text' && c.visible && c.text).map((c) => c.text); return { tab: lb.tab, tabs: lb.tabList, title: lb.title?.text ?? null, footer: lb.footer?.text ?? null, texts, asks: globalThis.__adAsks }; })())`).then(JSON.parse);
+      const board = await evaluate(`JSON.stringify((() => { const lb = ${LBA}; const vis = lb.children.list.filter((c) => c.type === 'Text' && c.visible && c.text); const texts = vis.map((c) => c.text); const yOf = (s) => vis.find((c) => c.text === s)?.y ?? null; return { tab: lb.tab, tabs: lb.tabList, title: lb.title?.text ?? null, footer: lb.footer?.text ?? null, texts, asks: globalThis.__adAsks, rare: yOf('ElfOne'), big: yOf('RudiTwo'), rareRight: yOf('60'), bigSmall: yOf('24 \u{1F9E9}') }; })())`).then(JSON.parse);
       await evaluate(`(${LBA}.close(), true)`);
       await until(`!__flappy.scene.isActive('Leaderboard')`, 40);
       await evaluate(`(globalThis.fetch = globalThis.__fetchAd, __flappy.registry.set('leaderboardTab', 'scores'), import('./src/config.js').then((m) => { m.LEADERBOARD.dataApi = globalThis.__apiAd; return true; }))`);
       const tx = (s) => board.texts.includes(s);
-      ok(board.tab === 'advent' && board.tabs?.at(-1) === 'advent' && board.title === (await evaluate(`import('./src/i18n.js').then((m) => m.t('en', 'adventBoardTitle'))`)) && tx('ElfOne') && tx('RudiTwo') && tx('\u{1F384}') && tx('\u{1F332}') && tx('24') && board.footer === 'You: #3 of 3 · 1' && board.asks.some((b) => b.p_season === 2026), `the 🧩 board tab (last of ${board.tabs?.length}): "${board.title}", 🎄 and 🌲 by the names, footer "${board.footer}", asked advent_board for ${board.asks[0]?.p_season}`);
+      ok(board.tab === 'advent' && board.tabs?.at(-1) === 'advent' && board.title === (await evaluate(`import('./src/i18n.js').then((m) => m.t('en', 'adventBoardTitle'))`)) && tx('ElfOne') && tx('RudiTwo') && tx('\u{1F384}') && tx('\u{1F332}') && tx('60') && tx('48') && tx('12 \u{1F9E9}') && tx('24 \u{1F9E9}') && !tx('24') && board.rare !== null && board.rare < board.big && board.rareRight === board.rare && board.bigSmall === board.big && board.footer === 'You: #3 of 3 · 2 pts · 1 \u{1F9E9}' && board.asks.some((b) => b.p_season === 2026), `the 🧩 board tab (last of ${board.tabs?.length}): "${board.title}", 🎄 and 🌲 by the names; ranked by points (plan 73): the rare collector (12 🧩, 60) above the bigger one (24 🧩, 48), each row's points on the right and its pieces small beside them; footer "${board.footer}", asked advent_board for ${board.asks[0]?.p_season}`);
       // A book closed mid-flight leaves nothing behind (the 2.19 review): a second unseen piece (3, found 3 Dec) flies,
       // the book closes during it, and on the next open the piece is in place and a tap inside the panel lands nothing twice.
       await evaluate(`(() => { const k = 'flappyPoop.advent.2026'; const s = JSON.parse(localStorage.getItem(k)); s.found[3] = '2026-12-03'; localStorage.setItem(k, JSON.stringify(s)); return true; })()`);
@@ -9101,6 +9101,67 @@ export async function run(url = DEFAULT_URL, { only = null, date = null } = {}) 
       await evaluate(`(() => { const p = ${play}; p.graceLeftMs = 0; p.setTestMode(false); __flappy.scene.stop('Over'); p.scene.restart(); return true; })()`);
       await until(`${play}.state === 'ready' && !${play}.launching`, 60);
       await evaluate(`(${JSON.stringify(KEYS)}.forEach((k) => localStorage.removeItem(k)), true)`);
+      // --- (4) the profile's 🧩 section (plan 73, D6 and D7), on a pinned 15 Dec (the real clock, not Pretend): the own
+      // section from this device's book (a Legendary, a Rare, a late find as Poor, a Common and a gold piece as Common:
+      // 5/24, 15 pts), another player's from a stubbed player_stats.advent, a cell's card by a real tap; on a pinned 1 Jan
+      // no section for either ---
+      {
+        const ST = `__flappy.scene.getScene('Stats')`;
+        const book = { found: { 1: '2026-12-01', 2: '2026-12-02', 3: '2026-12-09', 4: '2026-12-04', 5: '2026-12-05' }, quality: { 1: { q: 500, run: 1, pipes: 9 }, 2: { q: 3000, run: 1, pipes: 9 }, 4: { q: 8000, run: 1, pipes: 9 } }, seen: [1, 2, 3, 4, 5] };
+        const rival = { found: true, name: 'Rival', single: { games: 3 }, daily: { dumps: 4, gold: 0, silver: 0, bronze: 0 }, tournament: { events: 0, gold: 0, silver: 0, bronze: 0, rival: null }, counters: {}, achievements: [], advent: { season: 2026, pieces: 11, points: 37, tiers: { poor: 1, common: 2, uncommon: 2, rare: 3, epic: 2, legendary: 1 } } };
+        const page = async (day) => {
+          await evaluate(`(localStorage.setItem('flappyPoop.advent.2026', ${JSON.stringify(JSON.stringify(book))}), true)`);
+          await pinClock(day);
+          await load();
+          // A named player (the profile's sign-in gate), and player_stats stubbed in the page (a reload drops the boot's stub).
+          await evaluate(`import('./src/save.js').then((m) => { const p = ${play}; p.setSaveState(m.ensureId(m.saveLocal({ ...p.getSaveState(), name: 'AdventTester' }))); globalThis.__adProfile = null; p.fetchProfile = () => Promise.resolve(globalThis.__adProfile); return true; })`);
+        };
+        const profile = async (who, stub) => {
+          await evaluate(`(globalThis.__adProfile = ${JSON.stringify(stub)}, ${play}.openStats(${who ? JSON.stringify({ name: who }) : ''}), true)`);
+          await until(`__flappy.scene.isActive('Stats') && ${ST}.view?.state === 'ok'`, 60);
+          await sleep(300);
+          return evaluate(`JSON.stringify((() => { const s = ${ST}; return { own: s.view.own, texts: s.children.list.filter((c) => c.type === 'Text' && c.text).map((c) => c.text), cells: s.adventItems.map((c) => [c.key, c.count]) }; })())`).then(JSON.parse);
+        };
+        const shut = async () => {
+          await evaluate(`(${ST}.close(), true)`);
+          await until(`!__flappy.scene.isActive('Stats')`, 40);
+        };
+        const words = await evaluate(`import('./src/i18n.js').then((m) => JSON.stringify({ head: m.t('en', 'statsAdvent'), found: m.t('en', 'statsAdventFound'), card: m.t('en', 'statsAdventTierCard'), legendary: m.t('en', 'adventTier4'), poor: m.t('en', 'adventTierPoor') }))`).then(JSON.parse);
+        const foundLine = (n, pts) => words.found.replace('{n}', String(n)).replace('{total}', '24').replace('{points}', String(pts));
+        const order = 'legendary,epic,rare,uncommon,common,poor';
+
+        await page('2026-12-15');
+        const own = await profile(null, null);
+        ok(own.own && own.texts.includes(words.head) && own.texts.includes(foundLine(5, 15)) && own.cells.map(([k]) => k).join() === order && JSON.stringify(Object.fromEntries(own.cells)) === JSON.stringify({ legendary: 1, epic: 0, rare: 1, uncommon: 0, common: 2, poor: 1 }), `15 Dec, the own profile: "${words.head}", "${foundLine(5, 15)}" and six tier cells rarest first from this device's book (${JSON.stringify(own.cells)}; plan 73, D6, D7)`);
+        // A real tap on the Legendary cell, scrolled into the band.
+        const cell = async (i) => {
+          await evaluate(`(() => { const s = ${ST}; const c = s.adventItems[${i}].zone.getCenter(); s.scroll.setScroll(-(c.y - 640)); return true; })()`);
+          await sleep(200);
+          return evaluate(`(() => { const s = ${ST}; const c = s.adventItems[${i}].zone.getCenter(); return JSON.stringify({ x: c.x, y: c.y + s.scroll.offset }); })()`).then(JSON.parse);
+        };
+        const at0 = await cell(0);
+        await tapAt(at0.x, at0.y);
+        const card = await evaluate(`JSON.stringify({ open: ${ST}.cardOpen, title: ${ST}.card?.title.text ?? null, body: ${ST}.card?.body.text ?? null })`).then(JSON.parse);
+        ok(card.open && card.title === words.legendary && card.body === words.card.replace('{n}', '6'), `a real tap on the Legendary cell opens its card ("${card.title}" · "${card.body}")`);
+        await evaluate(`(${ST}.hideCard(), true)`);
+        await shut();
+        const other = await profile('Rival', rival);
+        ok(!other.own && other.texts.includes(words.head) && other.texts.includes(foundLine(11, 37)) && JSON.stringify(Object.fromEntries(other.cells)) === JSON.stringify({ legendary: 1, epic: 2, rare: 3, uncommon: 2, common: 2, poor: 1 }), `another player's profile: their counts from player_stats.advent ("${foundLine(11, 37)}", ${JSON.stringify(other.cells)})`);
+        await shut();
+        const older = await profile('Rival', { ...rival, advent: undefined });
+        ok(!older.texts.includes(words.head) && older.cells.length === 0, 'a server from before plan 73 (no advent key): no section on their profile');
+        await shut();
+
+        await page('2027-01-01');
+        const janOwn = await profile(null, null);
+        await shut();
+        const janOther = await profile('Rival', rival);
+        await shut();
+        ok(!janOwn.texts.includes(words.head) && janOwn.cells.length === 0 && !janOther.texts.includes(words.head) && janOther.cells.length === 0, '1 Jan: no 🧩 section on the own profile or another player\'s (D10)');
+
+        await pinClock(SMOKE_PIN_DAY);
+        await load({ clear: true });
+      }
       ok(exceptions.length === ex0, exceptions.length > ex0 ? `page exceptions: ${exceptions.slice(ex0).join(' | ')}` : 'no page exceptions');
     });
 

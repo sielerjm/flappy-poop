@@ -582,7 +582,7 @@ day through the game registry.
   the day found, the run and pipes, and the share line only at `TUNING.advent.quality.shareMin` 5 or more scored finds, never below 1 %. `fetchAdventShare(playerId, season, piece)` in `src/leaderboard.js`
   (RPC `advent_quality_share`, `{ atOrRarer, of }` or null) runs once a piece per book open, only for a scored piece, signed in, never in practice; the card opens at once and is redrawn with the share.
   A tap during a flight only skips it; the tap that closes a card opens no other (only a tap whose topmost object is the book's dimmer counts).
-  Tests: `tests/adventBook.test.js`, `tests/adventQuality.test.js`, `tests/adventPieces.test.js`, `tests/adventRarity.test.js`, plus the smoke's `advent` section (a real tap on the caught piece opens its card with a stubbed `advent_quality_share`; a tap on the dim closes it).
+  Tests: `tests/adventBook.test.js`, `tests/adventQuality.test.js`, `tests/adventPieces.test.js`, `tests/adventRarity.test.js`, `tests/adventProfile.test.js` (plan 73: the board's two row layouts, the profile section's December gate, the own counts), plus the smoke's `advent` section (a real tap on the caught piece opens its card with a stubbed `advent_quality_share`; a tap on the dim closes it; plan 73: the 🧩 board ranked by points, and on a pinned 15 Dec the profile's 🧩 section, own and another player's, a cell's card by a real tap, none on a pinned 1 Jan).
 - **Fairy lights** (Stage 1c, 1c.9, T14; the HUD shadow T14b). `assets/advent/fairy-lights.png` (`ADVENT_ART.lights`, `TUNING.advent.lights`) tiles along the ceiling villi all
   December: `Play.refreshLights` makes a tile sprite (`fairyLightsLayout`) and a glow per bulb (`lightsBulbs`, `twinkleAlpha`), `syncLights` scrolls them with the ceiling each frame.
   Decoration only, no body; under reduced motion the strip stays and the bulbs neither glow nor twinkle; every mode with a ceiling has them (runs, the Daily, both
@@ -3985,6 +3985,7 @@ tests/                      node --test (schema.test.js, schemaOnline.test.js, s
   adventQuality.test.js     The piece Quality clock (1c.Q): adventSpawnRoll's keep, the clock's hidden / shown / caught steps,
                             the stored score; plan 54: adventQualityLook and the cuts; Stage 4: adventPieceCard (tier name, lines, the share's shareMin).
   adventRarity.test.js      Plan 73: adventPiecePoints (Poor 1, gold as Common, tiers 2 to 6, junk 0) and adventTierCounts over a book's pieces (gold as Common, junk skipped).
+  adventProfile.test.js     Plan 73: Leaderboard.showAdvent on a stub scene (points right, pieces small beside them; an older server's rows by pieces), Stats.adventSection's December gate (days pinned), Stats.adventView over a book.
   fairyLights.test.js       The fairy lights (1c.9): layout, bulbs, twinkleAlpha, the strip's seamless ends (tests/support/png.js).
   groundSnow.test.js        The floor snow (plan 59): the ornaments twin, the two tiles' files and sizes, groundSnowLayout, the scene stubs.
   adventTrees.test.js       The 🎄 / 🌲 entries on found-day stores (adventAward).
