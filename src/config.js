@@ -659,6 +659,10 @@ export const TUNING = {
       outline: 0x1a0b14, // px 2: the star's own outline, as before
       popMs: 300,
       shareMin: 5, // the tap card's share line needs at least this many scored on-day finds of the piece (Stage 4), so a lone early finder never reads 100 %
+      // A piece's points on the 🧩 board and the profile (plan 73, D1): Poor (found after its day) 1, then Common 2 to
+      // Legendary 6 by tier (an on-day piece with no score, gold, counts as Common). A found piece always outscores a
+      // missing one. Mirrored in db/schema.sql (advent_points over advent_tier); tests/adventSchema.test.js keeps them equal.
+      points: { poor: 1, tiers: [2, 3, 4, 5, 6] },
     },
     // The add-piece animation (2.15a; S14): a piece the book has not shown yet appears at the grid's centre at 1:1 (its
     // 516 px frame) over a white glow with the book dimmed by `dim` (appearMs, the chimes building), flies to its slot

@@ -321,18 +321,29 @@ test('run: a second identical run makes zero translate calls (all cached)', asyn
   assert.ok(s.lines.join('\n').includes('all cached'));
 });
 
-test('run: two strings with the same masked text each get their own placeholder names back (stage review)', async () => {
-  // adventBoardYou ends {pieces}, dailyBoardYou ends {score}: both mask to the same text, so they share one DeepL answer.
+test('two strings with the same masked text share one cache entry and each get their own placeholder names back (stage review)', () => {
+  // Plan 73 reworded adventBoardYou, so no two catalog strings mask alike now; the rule is checked on two such texts.
+  const a = mask('你：第{rank}名 / 共{total}人 · {pieces}');
+  const b = mask('你：第{rank}名 / 共{total}人 · {score}');
+  assert.equal(a.masked, b.masked, 'the same masked text');
+  assert.equal(cacheKey('back', a.masked, ''), cacheKey('back', b.masked, ''), 'so one cache entry, one DeepL answer');
+  const answer = a.masked.replace('你：第', 'You: #').replace('名 / 共', ' of ').replace('人 · ', ' · ');
+  assert.match(unmask(answer, a.slots), /\{pieces\}$/);
+  assert.match(unmask(answer, b.slots), /\{score\}$/);
+});
+
+test('run: a cached masked answer is unmasked per string, with that string\'s own placeholder names (stage review)', async () => {
   const s = setup();
-  const keys = '--keys=i18n:adventBoardYou,i18n:dailyBoardYou';
+  mkdirSync(s.outDir, { recursive: true });
+  const slotted = mask(ZH.dailyBoardYou);
+  const answer = slotted.masked.replace(/[^<]*(<ph[^>]*\/?>)/, 'You: #$1');
+  writeFileSync(join(s.outDir, 'cache.json'), JSON.stringify({ [cacheKey('back', slotted.masked, '')]: { m: answer } }));
   const api = stubApi();
-  assert.equal(await run(['--back', keys], opts(s, api)), 0);
-  assert.equal(api.translates().reduce((n, c) => n + c.body.text.length, 0), 1, 'one shared text sent');
-  const dir = readdirSync(s.outDir).find((d) => d.endsWith('-back'));
+  assert.equal(await run(['--back', '--keys=i18n:dailyBoardYou'], opts(s, api)), 0);
+  assert.equal(api.translates().length, 0, 'nothing sent: the shared answer is cached');
+  const dir = readdirSync(s.outDir).find((n) => n.endsWith('-back'));
   const rows = JSON.parse(readFileSync(join(s.outDir, dir, 'results.json'), 'utf8')).rows;
-  const deepl = (id) => rows.find((r) => r.id === id).deepl;
-  assert.match(deepl('i18n:dailyBoardYou'), /\{score\}$/);
-  assert.match(deepl('i18n:adventBoardYou'), /\{pieces\}$/);
+  assert.match(rows.find((r) => r.id === 'i18n:dailyBoardYou').deepl, /\{score\}$/);
 });
 
 test('run: an old-format cache entry (unmasked text) is reused only for a string without placeholders', async () => {

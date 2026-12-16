@@ -6,14 +6,14 @@ import { isLocale, DEFAULT_LOCALE, t } from './i18n.js';
 import { createJsonStore } from './store.js';
 import { TUNING, LEADERBOARD } from './config.js';
 
-export const VERSION = '0.40.3'; // bumped when art under an existing name changes (Boot's ?v= cache-bust)
+export const VERSION = '0.41.1'; // bumped when art under an existing name changes (Boot's ?v= cache-bust)
 /** The version line (About, How to play and Settings only: VERSION_LINE_OVERLAYS): `v{VERSION} beta` in the locale's words (i18n versionLine); What's new passes older versions. */
 export function versionText(locale, version = VERSION) {
   return t(locale, 'versionLine').replace('{version}', version);
 }
 
 /** Player-facing stamp on the About overlay: the time of the last push (written by `npm run push`). */
-export const LAST_UPDATED = '15 Dec 2026, 09:46';
+export const LAST_UPDATED = '16 Dec 2026, 10:08';
 
 const ISSUE_BASE = 'https://github.com/sielerjm/flappy-poop/issues/new';
 
@@ -2680,6 +2680,40 @@ export function adventQualityLook(entry, onDay, t) {
   return t.advent.quality.cuts.filter((c) => q <= c).length;
 }
 
+/** The Advent tiers as player_stats.advent names them (plan 73): Poor, then Common (tier 0) to Legendary (tier 4). */
+export const ADVENT_TIERS = ['poor', 'common', 'uncommon', 'rare', 'epic', 'legendary'];
+
+/**
+ * A piece's points on the 🧩 board (plan 73, D1) from its look (adventQualityLook): TUNING.advent.quality.points, Poor's
+ * for 'poor', Common's for 'gold' (an on-day piece with no score), else its tier's; 0 for anything else. The server's
+ * mirror is advent_points(advent_tier(...)) in db/schema.sql.
+ */
+export function adventPiecePoints(look, t) {
+  const p = t.advent.quality.points;
+  if (look === 'poor') return p.poor;
+  if (look === 'gold') return p.tiers[0];
+  return Number.isInteger(look) && look >= 0 && look < p.tiers.length ? p.tiers[look] : 0;
+}
+
+/**
+ * A book's pieces (adventBookPieces) counted by tier (plan 73, D7): { pieces, points, tiers: { poor, common, uncommon,
+ * rare, epic, legendary } }, gold as Common, as player_stats.advent counts them. Junk looks are skipped.
+ */
+export function adventTierCounts(pieces, t) {
+  const tiers = Object.fromEntries(ADVENT_TIERS.map((k) => [k, 0]));
+  let n = 0;
+  let points = 0;
+  for (const p of Array.isArray(pieces) ? pieces : []) {
+    const look = p?.look;
+    const key = look === 'poor' ? 'poor' : look === 'gold' ? 'common' : Number.isInteger(look) && look >= 0 ? ADVENT_TIERS[look + 1] : undefined;
+    if (!key) continue;
+    tiers[key] += 1;
+    n += 1;
+    points += adventPiecePoints(look, t);
+  }
+  return { pieces: n, points, tiers };
+}
+
 /**
  * How a look draws (plan 54, 2.2): { color, discR, rings } with rings the radii of its rings in its color (ring k at the
  * disc's rim, less half the ring's width, plus (k - 1) x ring.step) and discR grown to hold the outermost.
@@ -3229,7 +3263,9 @@ export function leaderboardLayout(cx, cy, { tabs = 3 } = {}) {
     pager: { y: cy + 398, gap: 116, width: 104, height: 56 },
     footerTop: cy + 434,
     versionY: cy + 522,
-    cols: { rank: cx - 264, name: cx - 196, toilet: cx + 64, level: cx + 152, right: cx + 264, medalsRight: cx + 192, gradeRight: cx + 184 }, // gradeRight: the 📚 board's "92.5 %", left of its run count at `right`
+    // gradeRight: the 📚 board's "92.5 %", left of its run count at `right`; advPiecesRight (plan 73): the 🧩 board's
+    // small "17 🧩", left of its points at `right`.
+    cols: { rank: cx - 264, name: cx - 196, toilet: cx + 64, level: cx + 152, right: cx + 264, medalsRight: cx + 192, gradeRight: cx + 184, advPiecesRight: cx + 184 },
     titleMaxW: 480, // a longer title (MEDAL BOARD) shrinks to stay clear of the ✕
   };
 }
@@ -3296,6 +3332,9 @@ export function statsLayout(cx, cy) {
     },
     careerCols: 5,
     badgeCols: 4,
+    // The 🧩 section (plan 73, D6): its found line's height, then the six tier cells, `cols` to a row, rowH apart; each
+    // cell's tap zone cellH tall (a ★ and its count, the tier's name under them).
+    advent: { foundGap: 50, cols: 3, rowH: 92, cellH: 86 }, // the career grid's cell size
   };
 }
 

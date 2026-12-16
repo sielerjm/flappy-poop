@@ -648,8 +648,8 @@ Tournaments: with 🌐 off (wide screens), 2 to 8 players race two at a time on 
 | itemDailyDetailDec | Tap the {daily} at the top of the home screen: a course everyone shares, endless at the day's level, with no kernels. All December, play it as often as you like: your best score of the day goes on the {daily} board. A new course every day at 00:00 UTC. (itemDailyDetail's December version, plan 17) | 点首页顶部的{daily}：所有人飞同一条赛道，按当天的关卡一直飞下去，没有玉米粒。整个十二月不限次数，当天的最好成绩记到{daily}榜上；每天UTC 00:00换新赛道。 |
 | dailyBoardTitle | DAILY DUMP | 每日一拉 |
 | adventBoardTitle | ADVENT (2.16: the 🧩 board's title, the fifth tab of the board while the Advent book has a season; Michael's pick at Gate A) | 圣诞拼图 |
-| adventBoardHeader | Dec {year} · pieces found (2.16: under the 🧩 board's tabs; {year} is the season, e.g. 2026) | {year}年12月 · 已找到的拼图 |
-| adventBoardYou | You: #{rank} of {total} · {pieces} (2.16: the 🧩 board's footer; {pieces} is how many of the 24 the player found) | 你：第{rank}名 / 共{total}人 · {pieces} |
+| adventBoardHeader | Dec {year} · points, rarer pieces score more (2.16, plan 73: under the 🧩 board's tabs; {year} is the season, e.g. 2026; the board ranks by points, each piece scoring by its rarity tier) | {year}年12月 · 积分，越稀有的拼图分越高 |
+| adventBoardYou | You: #{rank} of {total} · {points} pts · {pieces} 🧩 (2.16, plan 73: the 🧩 board's footer; {points} the player's points, {pieces} how many of the 24 they found; "pts" short for points) | 你：第{rank}名 / 共{total}人 · {points}分 · {pieces} 🧩 |
 | adventBoardEmpty | No one has found a piece yet (2.16: the 🧩 board with no rows) | 还没有人找到拼图 |
 | adventBoardJoin | Find the 🎁 in a December {daily} Daily Dump to join (2.16: the 🧩 board's footer for a player not on it; {daily} is the Daily Dump's glyph, 🎅 in December) | 在12月的{daily}每日一拉里找到🎁即可上榜 |
 | dailyBoardEmpty | No one has played today's Daily Dump yet | 今天还没有人玩每日一拉 |
@@ -954,6 +954,9 @@ Chinese: translated by Claude, checked by DeepL
 | statsAvgScore | Average score | 平均得分 |
 | statsDaily | Daily Dump {daily} | 每日一拉 {daily} |
 | statsDumps | Daily Dumps played | 参加次数 |
+| statsAdvent | 🧩 Advent pieces (plan 73: a profile section, December only, after the Daily Dump's) | 🧩 圣诞拼图 |
+| statsAdventFound | Pieces found {n}/{total} · {points} pts (plan 73: the section's first line; {n} pieces found of {total} (24), {points} the 🧩 board's points) | 已找到 {n}/{total} · {points}分 |
+| statsAdventTierCard | Each scores {n} on the 🧩 board (plan 73: the card a rarity cell opens, under the tier's name; {n} the points one piece of that tier is worth, 1 to 6) | 每块在🧩榜上得{n}分 |
 | statsPodiums | Podiums | 领奖台 |
 | statsTournament | Tournaments 🏅 | 锦标赛 🏅 |
 | statsEvents | Tournaments played | 参赛次数 |

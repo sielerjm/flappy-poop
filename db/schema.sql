@@ -26,6 +26,7 @@
 --   * call submit_counters(...)    add a batch of runs to the player's lifetime counters (2026-11-11)
 --   * call claim_achievements(...) record achievements the game says the player earned (2026-11-11)
 --   * call player_stats(...)       any player's public profile, by id or board name (never ids); day streaks too (plan 34);
+--                                  this season's 🧩 pieces by tier (plan 73);
 --                                  💪 trial bests and places (plan 33)
 --   * call board_tags(...)         the 🔧 / 🎖️ / 🆕 tags of the names a board shows (2026-11-12)
 --   * call share_education(...)    put the player on the 📚 education board, by their own choice (2026-11-13); by invitation (plan 28)
@@ -48,7 +49,8 @@
 --                                  has none for, filled once; never moves a day or a time
 --   * call advent_quality_share(...) how many on-day scores of a piece are as rare as the player's own, of how many
 --                                  (plan 54, Q14 b, Q17 b): two counts, nothing per player
---   * call advent_board(...)       the 🧩 board for a season: names and piece counts, never ids; a page from p_offset
+--   * call advent_board(...)       the 🧩 board for a season: names, points (a piece's tier, plan 73) and piece counts,
+--                                  never ids or Quality scores; a page from p_offset
 --   * call own_retractions(...)    the race bests the board took off the player's 🏆 rows (plan 61), so their device
 --                                  drops them from its save: their own id only, scores and levels only
 --   * call submit_trial_score(...) a 💪 trial best (plan 33, from 1 Jan 2027: 'not_open' before): kept per player,
@@ -322,6 +324,9 @@
 --     plan 17) with daily_board's grant, run this file, delete from public.achievement_defs where id in
 --     ('advent_tree_2026', 'advent_pine_2026'), and drop function public.advent_season(date),
 --     public.utc_today(); drop table public.advent_pieces.
+--   undo plan 73 (the 🧩 board by points, the profile's Advent counts; before the Advent undo): drop function
+--     public.advent_board(text, int, int, int); restore advent_board and player_stats from git (before plan 73),
+--     run this file; then drop function public.advent_tier(date, int, int), public.advent_points(int).
 --   undo the pieces' Quality copy (plan 54, Stage 3; before the Advent undo): restore submit_advent_piece,
 --     advent_progress and fold_player from git (before plan 54) and run this file; then drop function
 --     public.fill_advent_quality(text, int, jsonb), public.advent_quality_share(text, int, int),
@@ -1006,7 +1011,7 @@ revoke execute on function public.advent_season(date) from public, anon, authent
 -- Advent (plan 17, Stage 2): the pieces of December's puzzle a player found. Piece k releases on k Dec;
 -- `day` is the Daily's day the run that found it started on (today or yesterday when it was posted), so
 -- day = k Dec means found on its own day (the board's 🎁 and the 🧩 board's tiebreak). One row per
--- piece and season; readable by no role (advent_progress, advent_board and daily_board answer).
+-- piece and season; readable by no role (advent_progress, advent_board, daily_board and player_stats answer).
 create table if not exists public.advent_pieces (
   player_id    text not null check (player_id ~ '^[A-Za-z0-9_-]{22}$'),
   season       smallint not null check (season between 2026 and 9999),
@@ -1021,8 +1026,10 @@ revoke all on public.advent_pieces from public, anon, authenticated;
 -- Plan 54, Stage 3 (Q9, Q16): a piece found on its own day keeps its Quality score, made on the player's device
 -- (logic.js adventQualityScore: 0 to 10000, lower is rarer), the run of that day it showed on and the pipes flown
 -- before it, so a sign-out or a new phone gets its star back. All three or none, and none on a late find. Filled once
--- (submit_advent_piece or fill_advent_quality), never "rarer wins". Private to its owner: advent_progress returns
--- it to that player only, and advent_quality_share counts scores without naming anyone; no board or profile reads it.
+-- (submit_advent_piece or fill_advent_quality), never "rarer wins". The score is private to its owner: advent_progress
+-- returns it to that player only, and advent_quality_share counts scores without naming anyone. Its tier is public
+-- since plan 73 (Michael, 16 Dec, D4): advent_tier reads it for the 🧩 board's points (advent_board) and the
+-- profile's counts (player_stats.advent); neither returns the score.
 alter table public.advent_pieces add column if not exists quality smallint check (quality between 0 and 10000);
 alter table public.advent_pieces add column if not exists quality_run smallint check (quality_run >= 1);
 alter table public.advent_pieces add column if not exists quality_pipes int check (quality_pipes >= 0);
@@ -2458,7 +2465,8 @@ $$;
 -- score to compare, only the caller's own (Michael's Q17 (b), 30 Nov: a form taking any score let a 🎁 finder's exact
 -- score be probed), so a new finder moves the counts by at most one, telling only whether they matched or beat you.
 -- Two counts and nothing per player. The scores are device-made (unchecked), so a forged one moves its piece's counts
--- by one; the card (Stage 4) leaves the line out below a minimum count.
+-- by one; the card (Stage 4) leaves the line out below a minimum count. Since plan 73 a piece's tier (never its score)
+-- is public through advent_board's points and player_stats.advent; this answer is unchanged.
 create or replace function public.advent_quality_share(p_player_id text, p_season int, p_piece int)
 returns jsonb
 language sql
@@ -2495,13 +2503,43 @@ as $$
 $$;
 revoke execute on function public.advent_award(text, int) from public, anon, authenticated;
 
--- The 🧩 board for p_season (default: this year): players by pieces found (most first), then pieces found
--- on their own day (most first), then the time the last of them came in (earlier first) (S13), each with
--- their tree (advent_award). Names as daily_board picks them; no ids. Hidden players (plan 30) are left out
--- except the caller's own row, which comes with every page (me). A page from p_offset, as daily_board's.
--- A player whose shown name fails name_ok is left out before ranks, for everyone (plan 71).
+-- A piece's Quality tier (plan 73, D1, D4): the server's copy of adventQualityLook (src/logic.js, with
+-- TUNING.advent.quality.cuts 7000, 4500, 2500, 1000 in src/config.js; tests/adventSchema.test.js keeps them equal).
+-- -1 Poor for a piece found after its own day (whatever it holds); 0 Common for an on-day piece with no score (the
+-- book's gold); else 0 Common to 4 Legendary, how many cuts the score is at or under (lower is rarer). Internal.
+create or replace function public.advent_tier(p_day date, p_piece int, p_quality int)
+returns int
+language sql
+immutable
+as $$
+  select case when p_day is null or p_piece is null or extract(month from p_day) <> 12 or extract(day from p_day) <> p_piece then -1
+              when p_quality is null or p_quality < 0 or p_quality > 10000 then 0
+              else (p_quality <= 7000)::int + (p_quality <= 4500)::int + (p_quality <= 2500)::int + (p_quality <= 1000)::int end;
+$$;
+revoke execute on function public.advent_tier(date, int, int) from public, anon, authenticated;
+
+-- A tier's points on the 🧩 board (plan 73, D1): Poor 1, Common 2, Uncommon 3, Rare 4, Epic 5, Legendary 6, so a found
+-- piece always outscores a missing one. The mirror of adventPiecePoints and TUNING.advent.quality.points
+-- (tests/adventSchema.test.js keeps them equal). Internal.
+create or replace function public.advent_points(p_tier int)
+returns int
+language sql
+immutable
+as $$
+  select case when p_tier is null then 0 when p_tier < 0 then 1 else least(p_tier, 4) + 2 end;
+$$;
+revoke execute on function public.advent_points(int) from public, anon, authenticated;
+
+-- The 🧩 board for p_season (default: this year): players by points (plan 73, D2: each piece's advent_points, so rarer
+-- pieces count more), then pieces found (most first), then pieces found on their own day (most first), then the time
+-- the last of them came in (earlier first) (S13), each with their tree (advent_award). Points come from the stored
+-- rows at read time; a piece's tier is public, its score is not (D4). Names as daily_board picks them; no ids. Hidden
+-- players (plan 30) are left out except the caller's own row, which comes with every page (me). A page from p_offset,
+-- as daily_board's. A player whose shown name fails name_ok is left out before ranks, for everyone (plan 71).
+-- The answer gained `points` (plan 73), so the signature is dropped and made again (its grant below).
+drop function if exists public.advent_board(text, int, int, int);
 create or replace function public.advent_board(p_player_id text default null, p_season int default null, p_limit int default 25, p_offset int default 0)
-returns table (rank int, name text, pieces int, on_day int, award text, me boolean, total int)
+returns table (rank int, name text, pieces int, points int, on_day int, award text, me boolean, total int)
 language sql
 stable
 security definer
@@ -2515,6 +2553,7 @@ as $$
     select coalesce(p_season, extract(year from public.utc_today())::int) as y
   ), agg as (
     select a.player_id as pid, count(*)::int as n,
+           sum(public.advent_points(public.advent_tier(a.day, a.piece, a.quality)))::int as pts,
            (count(*) filter (where a.day = make_date(a.season, 12, a.piece)))::int as onday,
            max(a.submitted_at) as last_at
     from public.advent_pieces a
@@ -2526,10 +2565,10 @@ as $$
                          (select d.name from public.daily_scores d where d.player_id = g.pid order by d.submitted_at desc limit 1)) as pname
     from agg g
   ), ranked as (
-    select n.*, row_number() over (order by n.n desc, n.onday desc, n.last_at asc)::int as prank, (count(*) over ())::int as ptotal
+    select n.*, row_number() over (order by n.pts desc, n.n desc, n.onday desc, n.last_at asc)::int as prank, (count(*) over ())::int as ptotal
     from named n where public.name_ok(n.pname) -- a name the board can show (plan 71); null is none
   )
-  select r.prank, r.pname, r.n, r.onday, public.advent_award(r.pid, (select y from season)),
+  select r.prank, r.pname, r.n, r.pts, r.onday, public.advent_award(r.pid, (select y from season)),
          coalesce(r.pid = (select cid from caller), false), r.ptotal
   from ranked r
   where (r.prank > (select lo from page) and r.prank <= (select hi from page)) or r.pid = (select cid from caller)
@@ -3378,6 +3417,9 @@ revoke all on public.research_summary, public.research_by_card, public.research_
 --                fly it), ranked as trial_board; maxPipes, their most on any rev (another player's ✓
 --                count). By name, as anyone sees the board; by id, as the player does (their held
 --                best too, trial_rows).
+--   advent       plan 73 (D4, D7): { season, pieces, points, tiers { poor, common, uncommon, rare, epic, legendary } }
+--                for the season of utc_today(): the player's 🧩 pieces by advent_tier (an on-day piece with no score
+--                counts as Common), points as advent_board ranks them; zeros with none. Tiers only, never a score.
 create or replace function public.player_stats(p_player_id text default null, p_name text default null)
 returns jsonb
 language plpgsql
@@ -3398,6 +3440,7 @@ declare
   v_single jsonb;
   v_streak_daily jsonb;
   v_trial jsonb;
+  v_advent jsonb;
   v_own boolean := p_player_id ~ '^[A-Za-z0-9_-]{22}$';
 begin
   if p_player_id ~ '^[A-Za-z0-9_-]{22}$' then
@@ -3495,6 +3538,26 @@ begin
   ) b on true
   where m.most is not null;
 
+  -- 🧩 Advent pieces (plan 73, D7): this season's count per tier and the board's points.
+  select jsonb_build_object(
+           'season', s.y,
+           'pieces', count(x.tier),
+           'points', coalesce(sum(public.advent_points(x.tier)), 0),
+           'tiers', jsonb_build_object(
+             'poor', count(*) filter (where x.tier = -1),
+             'common', count(*) filter (where x.tier = 0),
+             'uncommon', count(*) filter (where x.tier = 1),
+             'rare', count(*) filter (where x.tier = 2),
+             'epic', count(*) filter (where x.tier = 3),
+             'legendary', count(*) filter (where x.tier = 4)))
+  into v_advent
+  from (select extract(year from public.utc_today())::int as y) s
+  left join lateral (
+    select public.advent_tier(a.day, a.piece, a.quality) as tier
+    from public.advent_pieces a where a.player_id = v_id and a.season = s.y
+  ) x on true
+  group by s.y;
+
   return jsonb_build_object(
     'found', true,
     'name', v_name,
@@ -3522,7 +3585,8 @@ begin
                     'badges', e.badges)
                   from public.education_public e where e.player_id = v_id),
     'streaks', jsonb_build_object('single', v_single, 'daily', v_streak_daily),
-    'trial', v_trial);
+    'trial', v_trial,
+    'advent', v_advent);
 end;
 $$;
 
@@ -7099,7 +7163,7 @@ returns text
 language sql
 immutable
 as $$
-  select '2b9d84e93a36d5a9'::text; -- schema stamp
+  select 'f0a43edba4307d5b'::text; -- schema stamp
 $$;
 revoke execute on function public.schema_version() from public, authenticated;
 grant  execute on function public.schema_version() to anon;

@@ -386,8 +386,10 @@ export class Leaderboard extends Phaser.Scene {
 
   /**
    * The 🧩 board (plan 17, 2.16; Gate A sheet 5): the season's Advent pieces, rank · name (its tree after it, 🎄 / 🌲,
-   * the server's own advent_award) · pieces found, by S13's order; the player's own row in pink (appended below the top
-   * when it is lower). The footer gives their rank and pieces, or how to get on the board.
+   * the server's own advent_award) · pieces found, small and muted ("17 🧩") · points, the rank key (plan 73, D3: rarer
+   * pieces score more); the player's own row in pink (appended below the top when it is lower). A server from before
+   * plan 73 sends no points: its rows show the pieces in the right column, as before. The footer gives their rank,
+   * points and pieces, or how to get on the board.
    */
   showAdvent(raw) {
     const { locale, L, offset } = this;
@@ -398,7 +400,7 @@ export class Leaderboard extends Phaser.Scene {
       this.status.setText(t(locale, 'leaderboardOffline'));
       return;
     }
-    this.setFooter(mine ? t(locale, 'adventBoardYou').replace('{rank}', String(mine.rank)).replace('{total}', String(mine.total)).replace('{pieces}', String(mine.pieces)) : fillDaily(t(locale, 'adventBoardJoin'), dailyGlyphNow(this.registry, T)));
+    this.setFooter(mine ? t(locale, 'adventBoardYou').replace('{rank}', String(mine.rank)).replace('{total}', String(mine.total)).replace('{points}', mine.points === null ? '–' : String(mine.points)).replace('{pieces}', String(mine.pieces)) : fillDaily(t(locale, 'adventBoardJoin'), dailyGlyphNow(this.registry, T)));
     if (rows.length === 0 && offset === 0) {
       this.status.setText(t(locale, 'adventBoardEmpty'));
       return;
@@ -412,11 +414,14 @@ export class Leaderboard extends Phaser.Scene {
       const row = rows[i];
       const color = row?.me ? PINK : row ? '#ffffff' : DIM;
       sv.add(this.add.text(L.cols.rank, y, `${row ? row.rank : offset + i + 1}.`, { ...STYLE, fontSize: '34px', color: row ? PINK : DIM }).setOrigin(0, 0.5));
-      sv.add(this.add.text(L.cols.right, y, row ? String(row.pieces) : '–', { ...STYLE, fontSize: '34px', color }).setOrigin(1, 0.5));
+      const points = row && row.points !== null; // plan 73: points on the right, the pieces small beside them
+      sv.add(this.add.text(L.cols.right, y, row ? String(points ? row.points : row.pieces) : '–', { ...STYLE, fontSize: '34px', color }).setOrigin(1, 0.5));
+      const pieces = points ? sv.add(this.add.text(L.cols.advPiecesRight, y, `${row.pieces} \u{1F9E9}`, { ...STYLE, fontSize: '20px', color: row.me ? PINK : MUTED }).setOrigin(1, 0.5)) : null;
       const name = sv.add(this.add.text(L.cols.name, y, row ? row.name : '–', { ...STYLE, fontSize: '34px', color, align: 'left' }).setOrigin(0, 0.5));
       const glyph = row ? adventTreeGlyph(row.award) : '';
       const tree = glyph ? sv.add(this.add.text(0, y, glyph, { fontFamily: 'sans-serif', fontSize: '28px' }).setOrigin(0, 0.5)) : null;
-      name.setScale(fitScale(name.width, L.cols.level - name.x - (tree ? tree.width + 8 : 0), 8)); // as the 🌞 board: the name gets the room up to the count
+      const room = (pieces ? pieces.x - pieces.width - 12 : L.cols.level) - name.x - (tree ? tree.width + 8 : 0);
+      name.setScale(fitScale(name.width, room, 8)); // as the 🌞 board: the name gets the room up to the count (plan 73: up to the pieces)
       tree?.setX(name.x + name.displayWidth + 8);
       if (row) this.linkName(sv, name, row.name);
     }

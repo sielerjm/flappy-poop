@@ -197,3 +197,18 @@ test('trialsLayout: the panel sits inside the field at 720 and wide; the seven r
     assert.equal(overlayOutsideHit(p.x, p.y, p), false);
   }
 });
+
+test('the 🧩 profile section and board column (plan 73, D3, D6): six tier cells, three to a row, a fingertip tall, inside the rows\' edges; the board\'s pieces sit between the name and the points', () => {
+  for (const W of [GAME_WIDTH, 1440]) {
+    const L = statsLayout(W / 2, GAME_HEIGHT / 2);
+    const A = L.advent;
+    assert.equal(A.cols, 3, 'two rows of three');
+    const aw = (L.right - L.left) / A.cols;
+    assert.ok(aw - 4 >= 2 * A.cellH, `${W}: a wide cell, its name fits under its ★ and count`);
+    assert.ok(A.cellH >= 80 && A.cellH <= A.rowH, `${W}: a fingertip tall; neighbouring rows' zones never overlap`);
+    assert.ok(A.foundGap >= 46, `${W}: the found line clears the cells as a stat row does`);
+  }
+  const B = leaderboardLayout(GAME_WIDTH / 2, GAME_HEIGHT / 2).cols;
+  assert.ok(B.advPiecesRight <= B.right - 80, 'room for three-digit points (34 px) right of the pieces');
+  assert.ok(B.advPiecesRight - 90 >= B.name + 120, 'a "24 🧩" (20 px) leaves the name its room');
+});

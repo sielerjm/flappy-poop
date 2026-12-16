@@ -702,6 +702,9 @@ test('player_stats: single-player averages and the board level, daily podiums ra
     education: null,
     streaks: { single: { now: 0, best: 0 }, daily: { now: 0, best: 0 } },
     trial: [], // plan 33: no 💪 trial flown
+    // plan 73: this season's 🧩 counts, all zero (the season of the server's UTC day)
+    advent: { season: Number((await db.query('select extract(year from public.utc_today())::int as y')).rows[0].y), pieces: 0, points: 0,
+      tiers: { poor: 0, common: 0, uncommon: 0, rare: 0, epic: 0, legendary: 0 } },
   });
 });
 
@@ -1837,6 +1840,7 @@ async function liveView(db) {
     delete p.education;
     delete p.streaks; // plan 34, 34.14's new answer (tests/playDays.test.js); everything else answers as before
     delete p.trial; // plan 33's new answer (tests/trialSchema.test.js)
+    delete p.advent; // plan 73's new answer (tests/adventSchema.test.js)
     return p;
   };
   return {
@@ -1875,6 +1879,8 @@ test('the upgrade: the live schema (tests/fixtures/schema-applied.sql) holding r
   await db.exec(SQL);
   assert.deepEqual(await liveView(db), before, 'after the first apply');
   assert.deepEqual((await asAnon(db, 'select gift from public.daily_board($1, null, 25)', [id('UpAlice')])).rows.map((r) => r.gift).filter(Boolean), [], 'no 🎁 on an upgraded board (no pieces yet; plan 17)');
+  assert.deepEqual((await asAnon(db, 'select * from public.advent_board($1, null, 25)', [id('UpAlice')])).fields.map((f) => f.name),
+    ['rank', 'name', 'pieces', 'points', 'on_day', 'award', 'me', 'total'], 'anon calls the 🧩 board, with points, after the upgrade (plan 73)');
   await db.exec(SQL);
   assert.deepEqual(await liveView(db), before, 'after a second apply');
   assert.equal((await asAnon(db, 'select public.schema_version() as v')).rows[0].v, stampOf(SQL), 'the upgraded database answers the new stamp');

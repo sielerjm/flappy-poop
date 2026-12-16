@@ -1,6 +1,6 @@
 import '../phaserReady.js'; // first: Phaser exists before this module runs (plan 35, 1.2)
 import { GAME_HEIGHT, TUNING as T } from '../config.js';
-import { chromeIntent, overlayOutsideHit, fitScale, statsLayout, utcDayKey, focusNearest, focusStep, dailyGlyphNow } from '../logic.js';
+import { chromeIntent, overlayOutsideHit, fitScale, statsLayout, utcDayKey, focusNearest, focusStep, dailyGlyphNow, dailyDay, adventSeason, adventBookPieces, adventTierCounts, adventPiecePoints, adventStarLook } from '../logic.js';
 import { createFocus, pressable } from '../ui/focus.js';
 import { isTopOverlay, hasOverlayUnder } from '../ui/overlayStack.js';
 import { createScrollView } from '../ui/scrollView.js';
@@ -43,6 +43,17 @@ const TAGS = {
   og: { glyph: TAG_GLYPHS.og, title: 'tagOg', desc: 'tagOgDesc' },
   new: { glyph: TAG_GLYPHS.new, title: 'tagNew', desc: 'tagNewDesc' },
 };
+
+/** The profile's 🧩 cells (plan 73, D6): rarest first, with the look each tier is (adventQualityLook) and its name key. */
+const ADVENT_CELLS = [
+  ['legendary', 4, 'adventTier4'],
+  ['epic', 3, 'adventTier3'],
+  ['rare', 2, 'adventTier2'],
+  ['uncommon', 1, 'adventTier1'],
+  ['common', 0, 'adventTier0'],
+  ['poor', 'poor', 'adventTierPoor'],
+];
+const hexColor = (n) => `#${n.toString(16).padStart(6, '0')}`;
 
 const round1 = (v) => Math.round(v * 10) / 10;
 const sameName = (a, b) => typeof a === 'string' && typeof b === 'string' && a.trim().toLowerCase() === b.trim().toLowerCase();
@@ -121,6 +132,7 @@ export class Stats extends Phaser.Scene {
     this.eduBadgeItems = []; // the 📚 Education section's cells (your own profile, education unlocked)
     this.tagItems = [];
     this.careerItems = [];
+    this.adventItems = []; // the 🧩 section's tier cells (plan 73; December only)
     this.input.keyboard?.on('keydown-ESC', () => this.close());
     // Controller: ✕ until the profile is in; then the badges join (scrolled).
     this.focus = createFocus(this, T, { items: [pressable('close', close)] });
@@ -197,7 +209,25 @@ export class Stats extends Phaser.Scene {
       locked,
       tags: online ? (server.tags ?? []) : [],
       education: play.educationAvailable?.() ? { ...this.eduView(play.eduStore.load()), shared: Boolean(play.eduShareOn?.()), pilot: Boolean(play.researchJoined?.()) } : null,
+      advent: this.adventView(play),
     };
+  }
+
+  /**
+   * This device's 🧩 counts for the profile (plan 73, D7): adventTierCounts over the pieces the Advent book draws
+   * (Play.adventBook: a queued piece counts; gold as Common); zeros with no book. The section shows in December only.
+   */
+  adventView(play) {
+    const book = play?.adventBook?.();
+    return adventTierCounts(book ? adventBookPieces(book.found, book.season, T, book.quality) : [], T);
+  }
+
+  /**
+   * The 🧩 counts the profile draws (plan 73, D6, D10): view.advent in December by the game's clock (dailyDay: the real
+   * UTC day; a Pretend date in test mode only), else null (no section).
+   */
+  adventSection(view, now = new Date()) {
+    return adventSeason(dailyDay(this.registry, now), T) ? (view?.advent ?? null) : null;
   }
 
   /** This device's day streaks for the profile (plan 34): { single, daily }, each { now, best }; null without a store. */
@@ -260,6 +290,8 @@ export class Stats extends Phaser.Scene {
       trial: server.trial ?? null,
       // Their day streaks, as the server counts them (plan 34, 34.14); none from a server before 34.14.
       streaks: server.streaks ?? null,
+      // Their 🧩 counts this season (plan 73, D7); none from a server before plan 73 (no section).
+      advent: server.advent ?? null,
       // Only when they share it, and only on a device with education mode unlocked.
       education: play.educationAvailable?.() && server.education ? this.sharedEduView(server.education) : null,
     };
@@ -301,6 +333,7 @@ export class Stats extends Phaser.Scene {
     const num = (v) => (v === null || v === undefined ? DASH : String(v));
     const medals = (m) => (m && m.gold !== null && m.gold !== undefined ? `🥇${m.gold} 🥈${m.silver} 🥉${m.bronze}` : DASH);
 
+    const items = []; // the focus ring's cells, in list order (🧩, career, tags, badges)
     header('statsSingle');
     const s = view.single;
     row('statsGames', num(s.games));
@@ -316,6 +349,34 @@ export class Stats extends Phaser.Scene {
     row('statsPodiums', medals(view.daily));
     if (view.streaks) for (const [key, value] of streakProfileRows(locale, view.streaks.daily)) row(key, value);
     y += 16;
+
+    // 🧩 Advent pieces (plan 73, D6), in December only by the game's clock: "Pieces found n/24 · p pts", then the six
+    // tiers rarest first, L.advent.cols to a row, each a ★ in its star's color over its count and name; a tap opens the
+    // tier's card (its points). Your own from this device's book (adventView); another player's from player_stats.advent.
+    const advent = this.adventSection(view);
+    if (advent) {
+      header('statsAdvent');
+      const found = sv.add(this.add.text(L.left, y, t(locale, 'statsAdventFound').replace('{n}', String(advent.pieces)).replace('{total}', String(T.advent.piece.count)).replace('{points}', String(advent.points)), { ...STYLE, fontSize: '28px', color: MUTED, fontStyle: 'normal', align: 'left' }).setOrigin(0, 0.5));
+      found.setScale(fitScale(found.width, L.right - L.left, 0));
+      y += L.advent.foundGap;
+      const aw = (L.right - L.left) / L.advent.cols;
+      ADVENT_CELLS.forEach(([key, look, nameKey], i) => {
+        const x = L.left + aw * (i % L.advent.cols) + aw / 2;
+        const ty = y + Math.floor(i / L.advent.cols) * L.advent.rowH;
+        const color = hexColor(adventStarLook(look, T).color);
+        const count = advent.tiers?.[key] ?? 0;
+        sv.add(this.add.text(x - 6, ty, '\u2605', { fontFamily: 'sans-serif', fontSize: '34px', color, stroke: '#1a0b14', strokeThickness: 4 }).setOrigin(1, 0.5));
+        sv.add(this.add.text(x + 2, ty, String(count), { ...STYLE, fontSize: '28px', color: count ? '#ffffff' : MUTED }).setOrigin(0, 0.5));
+        const name = sv.add(this.add.text(x, ty + 32, t(locale, nameKey), { ...STYLE, fontSize: '20px', color: MUTED, fontStyle: 'normal' }).setOrigin(0.5));
+        name.setScale(fitScale(name.width, aw - 8, 0));
+        const zone = sv.add(this.add.zone(x, ty + 14, aw - 4, L.advent.cellH));
+        sv.link(zone, () => this.toggleCard({ glyph: '\u2605', title: t(locale, nameKey), color, lines: [t(locale, 'statsAdventTierCard').replace('{n}', String(adventPiecePoints(look, T)))] }));
+        items.push(pressable(`advent:${key}`, zone, { event: 'pointerup', scrolled: true }));
+        this.adventItems.push({ key, count, zone });
+      });
+      y += Math.ceil(ADVENT_CELLS.length / L.advent.cols) * L.advent.rowH;
+      y += 16;
+    }
     header('statsTournament');
     const tour = view.tournament;
     row('statsEvents', num(tour?.events));
@@ -345,7 +406,6 @@ export class Stats extends Phaser.Scene {
     // Career totals: a glyph over its count, L.careerCols to a row.
     header('statsCareer');
     const colW = (L.right - L.left) / L.careerCols;
-    const items = [];
     CAREER.forEach(([key, glyph, note], i) => {
       const x = L.left + colW * (i % L.careerCols) + colW / 2;
       const gy = y + Math.floor(i / L.careerCols) * 92;
@@ -514,7 +574,7 @@ export class Stats extends Phaser.Scene {
     const f = this.focus;
     if (!f.items.length) return;
     const id = (i) => f.items[i]?.id ?? '';
-    const isCell = (i) => /^(career|tag|badge):/.test(id(i));
+    const isCell = (i) => /^(advent|career|tag|badge):/.test(id(i));
     let next;
     if (dir === 'left' || dir === 'right') {
       next = focusStep(f.index, f.items.length, dir);

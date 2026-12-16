@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { freshDb, asAnon, id } from './support/postgrest.js';
 import { TUNING as T } from '../src/config.js';
-import { adventSeason } from '../src/logic.js';
+import { adventSeason, adventQualityLook, adventPiecePoints } from '../src/logic.js';
 
 const DEC = '2026-12-05';
 
@@ -475,4 +475,117 @@ test('advent_board leaves out a player whose shown name (the 🏆 name, else the
   await daily(Z, ' ');
   await pieces(Z, 2, 5);
   assert.deepEqual((await view()).map((r) => r.slice(0, 2)), [[1, 'Ada'], [2, 'Ben'], [3, 'Zed'], [4, 'Cy']], 'a 🏆 name that can be shown keeps the row');
+});
+
+// ---------------------------------------------------------------------------
+// Plan 73 (D1, D2, D4, D7): a piece's tier and its points on the server. advent_tier is the client's adventQualityLook
+// (poor -1, gold read as Common 0, else the cuts the score is at or under); the 🧩 board ranks by points; each profile
+// carries this season's count per tier. The score itself stays private (advent_progress, advent_quality_share unchanged).
+
+const tierOf = async (db, day, piece, q) => (await db.query('select public.advent_tier($1::date, $2::int, $3::int) as t', [day, piece, q])).rows[0].t;
+/** adventQualityLook's answer as the server's tier: poor -1, gold (an on-day piece with no score) Common 0. */
+const lookTier = (look) => (look === 'poor' ? -1 : look === 'gold' ? 0 : look);
+
+test('advent_tier (plan 73) is adventQualityLook: -1 off its day whatever it holds, 0 on its day with no score (gold as Common), else the cuts the score is at or under', async () => {
+  const db = await dbOn('2026-12-15');
+  const cases = [['2026-12-05', 4, 500, false], ['2026-12-05', 4, null, false], ['2026-12-04', 4, null, true]];
+  for (const q of [0, 1000, 1001, 2500, 2501, 4500, 4501, 7000, 7001, 10000]) cases.push(['2026-12-04', 4, q, true]);
+  for (const [day, piece, q, onDay] of cases) {
+    const look = adventQualityLook(q === null ? undefined : { q }, onDay, T);
+    assert.equal(await tierOf(db, day, piece, q), lookTier(look), `${day} piece ${piece} q ${q}: ${look}`);
+  }
+  assert.deepEqual([await tierOf(db, '2026-12-04', 4, 1000), await tierOf(db, '2026-12-04', 4, 10000)], [4, 0], 'Legendary at the last cut, Common at the plainest');
+  const can = async (role, fn) => (await db.query('select has_function_privilege($1, $2, \'execute\') as x', [role, fn])).rows[0].x;
+  for (const fn of ['public.advent_tier(date, int, int)', 'public.advent_points(int)']) {
+    for (const role of ['anon', 'authenticated']) assert.equal(await can(role, fn), false, `${role}: ${fn} is internal`);
+  }
+});
+
+test('advent_board (plan 73, D1, D2): points first (Poor 1, Common 2 to Legendary 6; gold as Common), then pieces, then on-day pieces; fewer but rarer pieces rank above', async () => {
+  const db = await dbOn('2026-12-15');
+  const lv = await levelOf(db, '2026-12-01');
+  const P = { Ra: id('AdvPtsRa'), Bi: id('AdvPtsBi'), Mx: id('AdvPtsMx'), Fw: id('AdvPtsFw') };
+  for (const [name, pid] of Object.entries(P)) await db.query("insert into public.daily_scores (player_id, day, name, score, level, pipes) values ($1, '2026-12-01', $2, 1, $3, 1)", [pid, name, lv]);
+  const on = (k) => `2026-12-${String(k).padStart(2, '0')}`;
+  // Ra: three Legendary pieces (18 points, 3 pieces).
+  for (const k of [1, 2, 3]) await putPiece(db, P.Ra, k, on(k), 500, 1, 1);
+  // Bi: eight on-day pieces with no score (gold as Common: 16 points, 8 pieces, 8 on their day).
+  for (let k = 1; k <= 8; k += 1) await putPiece(db, P.Bi, k, on(k));
+  // Mx: five gold, a Rare (4) and two late (1 each): 16 points, 8 pieces, 6 on their day.
+  for (let k = 1; k <= 5; k += 1) await putPiece(db, P.Mx, k, on(k));
+  await putPiece(db, P.Mx, 6, on(6), 3000, 1, 1);
+  await putPiece(db, P.Mx, 7, on(9));
+  await putPiece(db, P.Mx, 8, on(9));
+  // Fw: Legendary, Legendary, Rare: 16 points, 3 pieces.
+  await putPiece(db, P.Fw, 1, on(1), 500, 1, 1);
+  await putPiece(db, P.Fw, 2, on(2), 900, 1, 1);
+  await putPiece(db, P.Fw, 3, on(3), 4000, 1, 1);
+  const rows = (await asAnon(db, 'select * from public.advent_board($1, 2026, 25)', [P.Mx])).rows;
+  assert.deepEqual(rows.map((r) => [r.rank, r.name, r.points, r.pieces, r.on_day, r.me, r.total]), [
+    [1, 'Ra', 18, 3, 3, false, 4],
+    [2, 'Bi', 16, 8, 8, false, 4],
+    [3, 'Mx', 16, 8, 6, true, 4],
+    [4, 'Fw', 16, 3, 3, false, 4],
+  ]);
+  const fields = (await asAnon(db, 'select * from public.advent_board(null, 2026, 1)')).fields.map((f) => f.name);
+  assert.deepEqual(fields, ['rank', 'name', 'pieces', 'points', 'on_day', 'award', 'me', 'total'], 'points comes after pieces');
+});
+
+test('advent_board (plan 73, D2, stage review): on equal points more pieces rank above more on-day pieces; on equal points, pieces and on-day the earlier last find ranks above', async () => {
+  const db = await dbOn('2026-12-15');
+  const lv = await levelOf(db, '2026-12-01');
+  const P = { La: id('AdvKeyLa'), Go: id('AdvKeyGo'), Ea: id('AdvKeyEa'), Lt: id('AdvKeyLt') };
+  for (const [name, pid] of Object.entries(P)) await db.query("insert into public.daily_scores (player_id, day, name, score, level, pipes) values ($1, '2026-12-01', $2, 1, $3, 1)", [pid, name, lv]);
+  // Go: two gold pieces (4 points, 2 pieces, 2 on their day). La: four late pieces (4 points, 4 pieces, none on their day).
+  await putPiece(db, P.Go, 1, '2026-12-01');
+  await putPiece(db, P.Go, 2, '2026-12-02');
+  for (const k of [1, 2, 3, 4]) await putPiece(db, P.La, k, '2026-12-10');
+  // Ea and Lt: one Common piece each (2 points, 1 piece, 1 on its day); Ea's came in first.
+  await putPiece(db, P.Ea, 5, '2026-12-05');
+  await putPiece(db, P.Lt, 5, '2026-12-05');
+  await db.query("update public.advent_pieces set submitted_at = case when player_id = $1 then now() - interval '2 hours' else now() - interval '1 hour' end where player_id in ($1, $2)", [P.Ea, P.Lt]);
+  const rows = (await asAnon(db, 'select * from public.advent_board(null, 2026, 25)')).rows;
+  assert.deepEqual(rows.map((r) => [r.rank, r.name, r.points, r.pieces, r.on_day]), [
+    [1, 'La', 4, 4, 0],
+    [2, 'Go', 4, 2, 2],
+    [3, 'Ea', 2, 1, 1],
+    [4, 'Lt', 2, 1, 1],
+  ]);
+});
+
+const profileOf = async (db, pid, name) => (await asAnon(db, 'select public.player_stats($1, $2) as r', [pid, name])).rows[0].r;
+const zeroTiers = { poor: 0, common: 0, uncommon: 0, rare: 0, epic: 0, legendary: 0 };
+
+test('player_stats.advent (plan 73, D7): the season of utc_today, its pieces, points and a count per tier, by id and by name; zeros with none; nothing for a hidden player by name', async () => {
+  const db = await dbOn('2026-12-15');
+  const lv = await levelOf(db, '2026-12-01');
+  const [Pr, Ze] = [id('AdvProf'), id('AdvZero')];
+  for (const [pid, name] of [[Pr, 'Prof'], [Ze, 'Zero']]) await db.query("insert into public.daily_scores (player_id, day, name, score, level, pipes) values ($1, '2026-12-01', $2, 1, $3, 1)", [pid, name, lv]);
+  await putPiece(db, Pr, 1, '2026-12-01', 500, 1, 1); // Legendary 6
+  await putPiece(db, Pr, 2, '2026-12-02', 2000, 1, 1); // Epic 5
+  await putPiece(db, Pr, 3, '2026-12-03', 3000, 1, 1); // Rare 4
+  await putPiece(db, Pr, 4, '2026-12-04', 5000, 1, 1); // Uncommon 3
+  await putPiece(db, Pr, 5, '2026-12-05', 8000, 1, 1); // Common 2
+  await putPiece(db, Pr, 6, '2026-12-06'); // gold: Common 2
+  await putPiece(db, Pr, 7, '2026-12-09'); // late: Poor 1
+  await putPiece(db, Pr, 3, '2027-12-03', 100, 1, 1, 2027); // another season: not counted
+  const want = { season: 2026, pieces: 7, points: 23, tiers: { poor: 1, common: 2, uncommon: 1, rare: 1, epic: 1, legendary: 1 } };
+  assert.deepEqual((await profileOf(db, Pr, null)).advent, want, 'by id');
+  assert.deepEqual((await profileOf(db, null, 'Prof')).advent, want, 'by name');
+  assert.deepEqual((await profileOf(db, null, 'Zero')).advent, { season: 2026, pieces: 0, points: 0, tiers: zeroTiers }, 'zeros with no pieces');
+  await db.query("select public.admin_flag_player('Prof', 'test')");
+  assert.deepEqual(await profileOf(db, null, 'Prof'), { found: false }, 'a hidden player by name: nothing');
+  assert.deepEqual((await profileOf(db, Pr, null)).advent, want, 'their own device still sees theirs');
+  await setDay(db, '2027-01-02');
+  assert.deepEqual((await profileOf(db, Pr, null)).advent, { season: 2027, pieces: 1, points: 6, tiers: { ...zeroTiers, legendary: 1 } }, 'a new year: that season\'s pieces only');
+});
+
+test('points parity (plan 73, D1): advent_points(advent_tier(...)) is adventPiecePoints for all seven looks (poor, gold, tiers 0 to 4)', async () => {
+  const db = await dbOn('2026-12-15');
+  const cases = [['poor', '2026-12-05', null], ['gold', '2026-12-04', null], [0, '2026-12-04', 9000], [1, '2026-12-04', 6000], [2, '2026-12-04', 3000], [3, '2026-12-04', 2000], [4, '2026-12-04', 500]];
+  for (const [look, day, q] of cases) {
+    assert.equal(adventQualityLook(q === null ? undefined : { q }, day === '2026-12-04', T), look, `the case is ${look}`);
+    const sql = (await db.query('select public.advent_points(public.advent_tier($1::date, 4, $2::int)) as p', [day, q])).rows[0].p;
+    assert.equal(sql, adventPiecePoints(look, T), `${look}`);
+  }
 });
