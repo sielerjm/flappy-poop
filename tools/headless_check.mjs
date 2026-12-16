@@ -9228,7 +9228,13 @@ export async function run(url = DEFAULT_URL, { only = null, date = null } = {}) 
       // A trial from the ready screen, flown until `pipes` of its own: held mid-field on grace (through the pipes) in a
       // normal run; in test mode Invincible carries it.
       const flyTrial = async (id, pipes, { maxMs = 25000 } = {}) => {
-        await evaluate(`(__tr.spawns = [], ${play}.startTrial({ id: '${id}' }))`);
+        // Started again until it takes (about 4 s): right after a scene.restart (test mode switched on) the home screen can
+        // still be settling, and a start then is refused as a tap would be. A trial the game keeps refusing still fails
+        // below; the log says why.
+        await evaluate(`(__tr.spawns = [], true)`);
+        if (!(await until(`${play}.startTrial({ id: '${id}' })`, 40))) {
+          console.log(`trials smoke: ${id} would not start: ${await evaluate(`(() => { const p = ${play}; return JSON.stringify({ match: Boolean(p.match), launching: p.launching, state: p.state, open: p.trialsOpenNow(), test: p.isTestMode(), progress: p.trialProgress(), scenes: __flappy.scene.getScenes(true).map((x) => x.sys.settings.key) }); })()`)}`);
+        }
         await until(`${play}.state === 'playing' && ${play}.runIsTrial`, 80);
         await evaluate(`${play}.graceLeftMs = ${maxMs + 5000}, true`);
         const t0 = Date.now();
