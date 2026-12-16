@@ -9282,18 +9282,19 @@ export async function run(url = DEFAULT_URL, { only = null, date = null } = {}) 
       await evaluate(`(__flappy.scene.getScene('Trials').close(), true)`);
       await until(`!__flappy.scene.isActive('Trials') && ${play}.state === 'ready'`, 40);
       const pid = await evaluate(`import('./src/save.js').then((m) => { const p = ${play}; p.setSaveState(m.ensureId(m.saveLocal({ ...p.getSaveState(), name: 'TrialTester', top: [{ score: 60, toilet: false, level: 5 }] }))); return p.save.id; })`);
-      // Plan 72: a 🏆 run that reached level 5 opens trials 1 to 4; the 💪 glows while fewer were seen, and stops once they are.
-      await evaluate(`(localStorage.setItem('flappyPoop.trialsSeen', JSON.stringify({ [${play}.save.id]: 3 })), ${play}.refreshTrialsButton('2027-01-01'), true)`);
+      // The unlock chain (0.41.2): a 🏆 run that cleared level 1 (here it reached level 5, which opens no more) opens trials
+      // 1 to 3; the 💪 glows while fewer were seen, and stops once they are.
+      await evaluate(`(localStorage.setItem('flappyPoop.trialsSeen', JSON.stringify({ [${play}.save.id]: 2 })), ${play}.refreshTrialsButton('2027-01-01'), true)`);
       const glow = await evaluate(`JSON.stringify({ on: ${play}.trialsHalo.visible, open: ${play}.trialsView().open })`).then(JSON.parse);
-      await evaluate(`(localStorage.setItem('flappyPoop.trialsSeen', JSON.stringify({ [${play}.save.id]: 4 })), ${play}.refreshTrialsButton('2027-01-01'), true)`);
+      await evaluate(`(localStorage.setItem('flappyPoop.trialsSeen', JSON.stringify({ [${play}.save.id]: 3 })), ${play}.refreshTrialsButton('2027-01-01'), true)`);
       const calm = await evaluate(`${play}.trialsHalo.visible`);
-      ok(glow.on === true && glow.open === 4 && calm === false, `level 5 reached: trials 1 to 4 open; the 💪 glows with 3 seen and not with 4 (${JSON.stringify(glow)}, ${calm}; plan 72)`);
+      ok(glow.on === true && glow.open === 3 && calm === false, `level 1 cleared (level 5 reached): trials 1 to 3 open; the 💪 glows with 2 seen and not with 3 (${JSON.stringify(glow)}, ${calm}; the unlock chain)`);
       await evaluate(`(__tr.boards = [], globalThis.__trRows = ${JSON.stringify(boardRows(10, 12))}, globalThis.__trStats = { trial: [{ id: 'fast_food', best: 9, place: 3, maxPipes: 9 }] }, ${play}.handleChrome('trials'), true)`);
       await until(`__flappy.scene.isActive('Trials')`, 40);
       await until(`__flappy.scene.getScene('Trials').boardRows?.[0]?.name?.text === 'Rival1'`, 40);
       const ov = await evaluate(`(() => { const s = __flappy.scene.getScene('Trials'); return JSON.stringify({ sel: s.sel, rows: s.view.rows.map((r) => [r.id, r.locked]), tails: s.rowObjs.map((o) => o.tailText.text), mine: s.dMine.text, board: s.boardRows.map((r) => r.name.text).filter(Boolean), asked: __tr.boards }); })()`).then(JSON.parse);
       const lockedIds = ov.rows.filter(([, locked]) => locked).map(([id]) => id);
-      ok(ov.rows.length === TR.list.length && JSON.stringify(lockedIds) === JSON.stringify(['tailgate', 'peristalsis', 'heavy_load']) && ov.tails.slice(4).every((x) => x.includes('Locked')), `the overlay: seven rows, trials 5 to 7 locked (levels 5 and 6 not cleared, not made it out; plan 72) with the word beside 🔒 (${lockedIds.join(', ')})`);
+      ok(ov.rows.length === TR.list.length && JSON.stringify(lockedIds) === JSON.stringify(['rush_hour', 'tailgate', 'peristalsis', 'heavy_load']) && ov.tails.slice(3).every((x) => x.includes('Locked')), `the overlay: seven rows, trials 4 to 7 locked (no ✓ yet; the unlock chain) with the word beside 🔒 (${lockedIds.join(', ')})`);
       ok(ov.sel === 0 && ov.board.length === 10 && ov.board[0] === 'Rival1' && JSON.stringify(ov.asked[0]) === JSON.stringify([pid, 'high_low']), `its board: the top 10 for the chosen trial, asked with the player's id (${ov.board.length} rows, ${JSON.stringify(ov.asked[0])})`);
       ok(ov.mine.includes('#12') && ov.tails[0].includes('#12'), `the player's own row (12th, off the page) shows as their place in the detail and on the row ("${ov.mine}", "${ov.tails[0]}")`);
       await evaluate(`(__flappy.scene.getScene('Trials').close(), true)`);
@@ -9337,6 +9338,24 @@ export async function run(url = DEFAULT_URL, { only = null, date = null } = {}) 
       ok(prof.includes('\u{1F4AA} Trials') && prof.includes(`0/${TR.list.length}`) && prof.some((x) => x.includes('Squeeze')), `the own profile's 💪 section: its heading, Completed 0/${TR.list.length} and the trial rows (${prof.filter((x) => /Trials|Squeeze|\/7/.test(x)).join(' | ')})`);
       await evaluate(`(__flappy.scene.getScene('Stats').close(), true)`);
       await until(`!__flappy.scene.isActive('Stats') && ${play}.state === 'ready'`, 40);
+
+      // The unlock chain (0.41.2): a normal Squeeze run past its goal earns the ✓ at the crash, which opens trial 4; the 💪
+      // glows (3 seen), Over's 💪 Trials opens on trial 4 (the newest; not a first visit), trial 5 names one more ✓, and the
+      // overlay marks four seen.
+      const chain = await flyTrial('squeeze', TR.goal, { maxMs: 70000 });
+      ok(chain.state === 'playing' && chain.own >= TR.goal, `a normal Squeeze run reaches its goal (${chain.own} of ${TR.goal} pipes)`);
+      await crash();
+      const opened = await evaluate(`JSON.stringify({ popups: __tr.cleared, cleared: Boolean(${play}.trialCleared().squeeze), open: ${play}.trialsView().open, glows: ${play}.trialsGlowing(), seen: JSON.parse(localStorage.getItem('flappyPoop.trialsSeen') ?? '{}')[${play}.save.id] ?? 0 })`).then(JSON.parse);
+      ok(opened.popups === 1 && opened.cleared && opened.open === 4 && opened.glows && opened.seen === 3, `"✓ Cleared!" once, and the ✓ opens trial 4 and the 💪 glows (${JSON.stringify(opened)}; the unlock chain)`);
+      await evaluate(`(__tr.cleared = 0, true)`); // test mode's Squeeze below counts its own popup
+      await sleep(TT.retryLockoutMs + 200);
+      await evaluate(`(__flappy.scene.getScene('Over').openTrials(), true)`);
+      await until(`__flappy.scene.isActive('Trials') && ${play}.state === 'ready' && !__flappy.scene.isActive('Over')`, 80);
+      const fourth = await evaluate(`(() => { const s = __flappy.scene.getScene('Trials'); const sel = s.sel; const play4 = s.button.visible; s.select(4); return JSON.stringify({ sel, play4, hint: s.lockText.visible ? s.lockText.text : null, seen: JSON.parse(localStorage.getItem('flappyPoop.trialsSeen') ?? '{}')[${play}.save.id] ?? 0 }); })()`).then(JSON.parse);
+      ok(fourth.sel === 3 && fourth.play4 && fourth.hint === 'Clear 1 more trial to unlock this trial' && fourth.seen === 4, `the overlay opens on trial 4 with Play; trial 5 says "${fourth.hint}"; four marked seen (${JSON.stringify(fourth)})`);
+      await evaluate(`(__flappy.scene.getScene('Trials').close(), true)`);
+      await until(`!__flappy.scene.isActive('Trials') && ${play}.state === 'ready'`, 40);
+      ok((await evaluate(`${play}.trialsHalo.visible`)) === false, 'the 💪 stops glowing once trial 4 is seen');
 
       // --- test mode, still 1 Jan: every trial, Invincible; nothing stored or queued ---
       const before = await stored();
