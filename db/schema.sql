@@ -1011,7 +1011,7 @@ revoke execute on function public.advent_season(date) from public, anon, authent
 -- Advent (plan 17, Stage 2): the pieces of December's puzzle a player found. Piece k releases on k Dec;
 -- `day` is the Daily's day the run that found it started on (today or yesterday when it was posted), so
 -- day = k Dec means found on its own day (the board's 🎁 and the 🧩 board's tiebreak). One row per
--- piece and season; readable by no role (advent_progress, advent_board and daily_board answer).
+-- piece and season; readable by no role (advent_progress, advent_board, daily_board and player_stats answer).
 create table if not exists public.advent_pieces (
   player_id    text not null check (player_id ~ '^[A-Za-z0-9_-]{22}$'),
   season       smallint not null check (season between 2026 and 9999),
@@ -7163,7 +7163,7 @@ returns text
 language sql
 immutable
 as $$
-  select '63abd84e697301cc'::text; -- schema stamp
+  select 'f0a43edba4307d5b'::text; -- schema stamp
 $$;
 revoke execute on function public.schema_version() from public, authenticated;
 grant  execute on function public.schema_version() to anon;
