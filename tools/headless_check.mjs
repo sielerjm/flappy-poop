@@ -3184,7 +3184,7 @@ export async function run(url = DEFAULT_URL, { only = null, date = null } = {}) 
         // Plan 74, 1.1: the count's last step is a lock. P2's tap in "1", before the perfect window, is too
         // early: the count runs on, P2 stays ready, and its boost for this GO is spent. Settings then holds the
         // count at "1", and the hold forgets every call.
-        const tooEarly = await evaluate(`new Promise((done) => { const v = ${VS}; const end = performance.now() + 8000; const step = () => { const c = v.countClock; const left = c?.timer?.getRemaining?.(); if (c && c.next === 3 && left > 400 && left < 800) { ${P2}.flap({ x: 100, y: 600 }); return done(JSON.stringify({ left, stage: v.levelStage, counting: v.countText.visible, text: v.countText.text, b: v.isReady(${P2}), mark: ${P2}.startMark })); } if (performance.now() > end) return done('null'); requestAnimationFrame(step); }; step(); })`).then(JSON.parse);
+        const tooEarly = await evaluate(`new Promise((done) => { const v = ${VS}; const end = performance.now() + 8000; const step = () => { const c = v.countClock; const left = c?.timer?.getRemaining?.(); if (c && c.next === 3 && left > 400 && left < 800) { ${P2}.flap({ x: 100, y: 600 }); return done(JSON.stringify({ left, stage: v.levelStage, counting: v.countText.visible, text: v.countText.text, b: v.isReady(${P2}), mark: ${P2}.startMark, pops: [${P1}.scorePopup.text, ${P2}.scorePopup.text], right: ${P2}.cameras.main.x > 0 && ${P1}.cameras.main.x === 0 })); } if (performance.now() > end) return done('null'); requestAnimationFrame(step); }; step(); })`).then(JSON.parse);
         await evaluate(`${P1}.handleChrome('settings'), true`);
         ok(tooEarly && tooEarly.stage === 'count' && tooEarly.counting && tooEarly.text === '1' && tooEarly.b && tooEarly.mark === 'spent', `a tap from P2 in "1" (${Math.round(tooEarly?.left)} ms before GO) keeps the count and P2 ready; its boost for this GO is spent (${tooEarly?.mark})`);
         await sleep(200);
@@ -3196,9 +3196,12 @@ export async function run(url = DEFAULT_URL, { only = null, date = null } = {}) 
         const closedAt = Date.now();
         // The re-shown "1": both press in the perfect window and each books its boost; GO starts both, level.
         const perfect = await evaluate(`new Promise((done) => { const v = ${VS}; const end = performance.now() + 8000; const step = () => { const c = v.countClock; const left = c?.timer?.getRemaining?.(); if (c && c.next === 3 && left < 100) { ${P1}.flap({ x: 100, y: 600 }); ${P2}.flap({ x: 100, y: 600 }); return done(JSON.stringify({ left, stage: v.levelStage, marks: [${P1}.startMark, ${P2}.startMark] })); } if (performance.now() > end) return done('null'); requestAnimationFrame(step); }; step(); })`).then(JSON.parse);
-        const go = await until(`${P1}.state === 'playing' && ${P2}.state === 'playing' && (globalThis.__go = JSON.stringify({ d: [${P1}.distance, ${P2}.distance], levels: [${P1}.level, ${P2}.level], lb: [${P1}.levelBreak, ${P2}.levelBreak], stage: ${VS}.levelStage, status: ${VS}.match.status, shown: ${VS}.countText.visible, text: ${VS}.countText.text, ready: ${VS}.readyHalves.size, boost: [Boolean(${P1}.boost), Boolean(${P2}.boost)], marks: [${P1}.startMark, ${P2}.startMark] }), [${P1}, ${P2}].forEach((p) => { p.poop.body.setAllowGravity(false); p.poop.setVelocity(0, 0); p.poop.y = 640; p.graceLeftMs = 1e9; }), true)`, (5 * want.countdownMs + 2000) / 100);
+        const go = await until(`${P1}.state === 'playing' && ${P2}.state === 'playing' && (globalThis.__go = JSON.stringify({ d: [${P1}.distance, ${P2}.distance], levels: [${P1}.level, ${P2}.level], lb: [${P1}.levelBreak, ${P2}.levelBreak], stage: ${VS}.levelStage, status: ${VS}.match.status, shown: ${VS}.countText.visible, text: ${VS}.countText.text, ready: ${VS}.readyHalves.size, boost: [Boolean(${P1}.boost), Boolean(${P2}.boost)], marks: [${P1}.startMark, ${P2}.startMark], pops: [${P1}.scorePopup.text, ${P2}.scorePopup.text] }), [${P1}, ${P2}].forEach((p) => { p.poop.body.setAllowGravity(false); p.poop.setVelocity(0, 0); p.poop.y = 640; p.graceLeftMs = 1e9; }), true)`, (5 * want.countdownMs + 2000) / 100);
         const elapsed = Date.now() - closedAt;
         const started = JSON.parse(await evaluate('globalThis.__go'));
+        const earlyText = await evaluate(`import('./src/i18n.js').then((m) => m.t('en', 'versusTooEarly'))`);
+        const perfectText = await evaluate(`import('./src/i18n.js').then((m) => m.t('en', 'versusPerfectStart'))`);
+        ok(tooEarly?.right && tooEarly.pops[1] === earlyText && tooEarly.pops[0] !== earlyText && started.pops?.[1] === perfectText, `the calls show on the right half (P2's): "${tooEarly?.pops?.[1]}" at the early tap, "${started.pops?.[1]}" at GO; P1 never got "${earlyText}"`);
         ok(perfect && perfect.stage === 'count' && perfect.marks.join() === 'booked,booked' && started.boost?.every(Boolean) && started.marks?.every((m) => m === null), `a press from each half ${Math.round(perfect?.left)} ms before GO books its boost (${perfect?.marks?.join(' / ')}); GO starts both (${JSON.stringify(started.boost)})`);
         ok(go && elapsed >= want.countdownMs && started.levels[0] === 2 && started.levels[1] === 2 && !started.lb[0] && !started.lb[1] && started.stage === null && started.ready === 0 && started.shown && started.text === 'GO!' && started.status === 'playing' && Math.abs(started.d[0] - started.d[1]) < 1, `GO starts level 2 on both halves together as it shows, ${elapsed} ms after Settings closed (distances ${started.d.map((d) => d.toFixed(1)).join(' / ')})`);
         ok(await until(`!${VS}.countText.visible`, (want.countdownMs + 800) / 100), 'GO goes after its beat, the level under way');
@@ -3623,6 +3626,9 @@ export async function run(url = DEFAULT_URL, { only = null, date = null } = {}) 
         const pin = () => evaluate(`[${P1}, ${P2}].forEach((p) => { p.poop.body.setAllowGravity(false); p.poop.setVelocity(0, 0); p.poop.y = 640; p.graceLeftMs = 1e9; }), true`);
         const raceOnce = async (scoreA, scoreB, aFirst, { press = true, button = 'next', midRace = null } = {}) => {
           if (press) await click('tour-play');
+          // Plan 74, 1.5: the bracket's Play (and a result's Continue to the next race) opens Up next first.
+          const upnext = (await until(`Boolean(document.getElementById('tour-upnext-play'))`, 60)) ? await evaluate(`JSON.stringify({ round: document.getElementById('tour-upnext-round')?.textContent, left: document.getElementById('tour-upnext-left')?.textContent, right: document.getElementById('tour-upnext-right')?.textContent })`).then(JSON.parse) : null;
+          if (upnext) await click('tour-upnext-play');
           const started = await until(`!__flappy.scene.isActive('Versus') ? false : ${VS}.match.status === 'join' && Boolean(${VS}.match.tournament) && ${P1}.match === ${VS}.match`, 60);
           const seen = await evaluate(`JSON.stringify({ title: ${VS}.joinTitle.text, labels: ${VS}.joinLabels.map((l) => l.text), names: ${VS}.match.names, home: ${VS}.homeButton.getText(), tune: ${P1}.tune.levels.pipes })`).then(JSON.parse);
           seen.panel = await open();
@@ -3639,7 +3645,7 @@ export async function run(url = DEFAULT_URL, { only = null, date = null } = {}) 
           await sleep(want.lockout + 100);
           await evaluate(button === 'bracket' ? `${VS}.home(), true` : `${VS}.primary(), true`); // Bracket | Continue
           await sleep(300);
-          return { started, racing, shown, seen, texts, mid };
+          return { started, racing, shown, seen, texts, mid, upnext };
         };
         // Mid-race: both halves to level 1's line. While one still flies there is no 🏅 pill; once both
         // wait it shows on both, and a tap on it opens the bracket read-only (no Play, no seeding) without
@@ -3673,6 +3679,8 @@ export async function run(url = DEFAULT_URL, { only = null, date = null } = {}) 
         };
         const semi = await raceOnce(20, 5, true, { button: 'bracket', midRace: peekCheck }); // left (side a) first out and ahead: wins
         const semiNames = semi.seen.names;
+        const un = semi.upnext;
+        ok(un && un.round === (await tx('tournamentSemi')) && un.left?.startsWith(`${await tx('tournamentLeftHalf')}: ${semiNames[0]}`) && un.right?.startsWith(`${await tx('tournamentRightHalf')}: ${semiNames[1]}`) && un.left.includes(await tx('tournamentKeySpace')) && un.right.includes(await tx('tournamentKeyEnter')), `the bracket's Play opens Up next first: "${un?.round}", "${un?.left}", "${un?.right}"; its Play starts the race (plan 74, 1.5)`);
         const m = semi.mid;
         ok(m && !m.alone.shown && !m.alone.visible && !m.alone.both && m.both.a && m.both.b && m.both.both && m.both.text === (await tx('tournamentBracketPill')), `mid-race: no 🏅 pill while P2 still flies; once both wait at the line "${m?.both.text}" shows on both halves`);
         ok(m && m.padPeek.open && m.padPeek.back && !m.padPeek.ready && m.padPeek.closed, `the pad: A on P1's ring over the pill opens the peek (no ready tap), B closes it`);
@@ -3713,6 +3721,8 @@ export async function run(url = DEFAULT_URL, { only = null, date = null } = {}) 
         const again = await evaluate(`JSON.stringify(__flappy.registry.get('tournament').tour.players.map((p) => p.name).sort())`).then(JSON.parse);
         const againSeeding = Boolean(await text('tour-seed-hint'));
         await raceOnce(9, 2, true);
+        const finalUp = (await until(`Boolean(document.getElementById('tour-upnext-play'))`, 60)) && (await text('tour-upnext-round')) === (await tx('tournamentFinal'));
+        await click('tour-upnext-play'); // Continue opens the Final's Up next (plan 74, 1.5)
         const straight = await until(`${VS}.match.status === 'join' && ${VS}.match.tournament?.round === 'final'`, 60);
         const straightPanel = await open();
         await evaluate(`${VS}.home(), true`);
@@ -3723,7 +3733,7 @@ export async function run(url = DEFAULT_URL, { only = null, date = null } = {}) 
         await click('tour-abandon');
         const toLobby = await until(`!__flappy.registry.get('tournament') && __flappy.scene.isActive('Versus') && ${VS}.match.status === 'lobby' && Boolean(document.getElementById('tour-start'))`, 60);
         const lobbyNames = await evaluate(`JSON.stringify([...document.querySelectorAll('[id^="tour-slot-"] .who')].map((w) => w.firstChild?.textContent).sort())`).then(JSON.parse);
-        ok(again.join() === [guest, 'Linked', 'Smoke'].sort().join() && againSeeding && straight && !straightPanel && bracketAtJoin, `New tournament keeps the players (${again.join(', ')}) and seeds again; Continue after its semi goes straight to the Final's join screen; Bracket there shows the Final next`);
+        ok(again.join() === [guest, 'Linked', 'Smoke'].sort().join() && againSeeding && finalUp && straight && !straightPanel && bracketAtJoin, `New tournament keeps the players (${again.join(', ')}) and seeds again; Continue after its semi goes straight to the Final's join screen; Bracket there shows the Final next`);
         ok(armed === (await tx('tournamentAbandonConfirm')) && stillOpen && toLobby && lobbyNames.join() === again.join(), `Abandon asks once ("${armed.slice(0, 30)}…"), then the lobby with the same players (${lobbyNames.join(', ')})`);
         // Plan 61: a race score counts on 🏅 only. The races queued no 🏆 post (plan 39's race-post queue is
         // gone: its key is never written) and no race run (a match half keeps no summary).
@@ -3757,6 +3767,59 @@ export async function run(url = DEFAULT_URL, { only = null, date = null } = {}) 
         const escaped = await until(`!__flappy.scene.isActive('Versus') && __flappy.scene.isActive('Play') && ${P1}.state === 'ready' && ${P1}.match === null`);
         const keys = await evaluate(`__flappy.input.keyboard.enabled`);
         ok(lobbyAgain && escaped && !(await open()) && keys === true, 'Esc in a mouse-opened lobby (after a click re-rendered it) returns to single player, the game keyboard back on');
+        // Plan 74 (1.2, 1.4, 1.6): Recent, a named guest and the last roster across a reload. Linked (pasted
+        // above) is in Recent, so an empty row's Recent seats it with one tap; a guest renamed Grandma; Start
+        // writes the roster (no id but Recent's). A second, synthetic Recent entry, then a reload: the fresh
+        // lobby offers "Same players as last time", which brings back Grandma and Linked; the picker's ✕ forgets.
+        const names = () => evaluate(`JSON.stringify([...document.querySelectorAll('[id^="tour-slot-"] .who')].map((w) => w.firstChild?.textContent ?? ''))`).then(JSON.parse);
+        const toLobby2 = async () => {
+          if (!(await evaluate(`__flappy.registry.get('versus') === true`))) await evaluate(`${P1}.toggleVersus(), true`);
+          await evaluate(`__flappy.registry.set('padMode', false), ${P1}.launch(), true`);
+          return until(`__flappy.scene.isActive('Versus') && ${VS}.match.status === 'lobby' && Boolean(document.getElementById('tour-start'))`, 60);
+        };
+        const lobbyR = await toLobby2();
+        for (let i = 0; i < 6 && Number(await text('tour-count')) > 2; i += 1) await click('tour-minus');
+        await click('tour-clear-0');
+        await click('tour-guest-0');
+        await click('tour-name-0');
+        await evaluate(`(document.getElementById('tour-name-input-0').value = 'Grandma', document.getElementById('tour-name-ok-0').click(), true)`);
+        await click('tour-clear-1');
+        const oneTap = await evaluate(`Boolean(document.getElementById('tour-recent-1'))`);
+        await click('tour-recent-1');
+        const seated = await names();
+        await click('tour-start');
+        const rosterR = await evaluate(`localStorage.getItem('flappyPoop.tournamentRoster')`).then((r) => JSON.parse(r ?? 'null'));
+        ok(lobbyR && oneTap && seated.join() === 'Grandma,Linked' && JSON.stringify(rosterR?.rows) === JSON.stringify([{ guest: true, name: 'Grandma' }, { id: 'LLLLLLLLLLLLLLLLLLLLLL' }]), `a lobby row's Recent seats Linked with one tap, a guest renamed Grandma (${seated.join(', ')}); Start writes the roster ${JSON.stringify(rosterR?.rows)}`);
+        await leaveVersus();
+        await evaluate(`(() => { const k = 'flappyPoop.tournamentRecent'; const l = JSON.parse(localStorage.getItem(k) ?? '[]'); const now = Date.now(); l.push({ id: 'Synthetic0000000000002', name: 'Priya', at: now - 60000, first: now - 60000 }); localStorage.setItem(k, JSON.stringify(l)); return true; })()`);
+        await cdp.send('Page.navigate', { url: `${url}/?r=${Date.now()}` });
+        await cdp.send('Page.bringToFront');
+        let sp = null;
+        for (let i = 0; i < 120 && !sp?.enabled; i += 1) {
+          await sleep(500);
+          sp = await splashNow().catch(() => null);
+        }
+        if (sp?.enabled) {
+          await splashKey('keydown', ' ');
+          await splashKey('keyup', ' ');
+        }
+        for (let i = 0; i < 120 && (await playState().catch(() => null)) !== 'ready'; i += 1) await sleep(500);
+        const lobbyF = await toLobby2();
+        const sameLabel = await text('tour-same-players');
+        if (sameLabel) await click('tour-same-players');
+        const restored = await names();
+        const sameGone = !(await evaluate(`Boolean(document.getElementById('tour-same-players'))`));
+        ok(lobbyF && sameLabel === (await tx('tournamentSamePlayers')) && restored.join() === 'Grandma,Linked' && sameGone, `after a reload the lobby offers "${sameLabel}": it restores ${restored.join(', ')}, then the button goes`);
+        await click('tour-clear-1');
+        await click('tour-recent-1');
+        const picked = await evaluate(`JSON.stringify([...document.querySelectorAll('[id^="tour-recent-row-"] .who')].map((w) => w.textContent))`).then(JSON.parse);
+        const priya = picked.indexOf('Priya');
+        if (priya >= 0) await click(`tour-recent-forget-${priya}`);
+        const kept = await evaluate(`JSON.stringify({ recent: JSON.parse(localStorage.getItem('flappyPoop.tournamentRecent') ?? '[]').map((e) => e.name), roster: localStorage.getItem('flappyPoop.tournamentRoster') })`).then(JSON.parse);
+        await click('tour-recent-add-0');
+        const reseated = await names();
+        ok(picked.length === 2 && priya >= 0 && kept.recent.join() === 'Linked' && kept.roster === null && reseated.join() === 'Grandma,Linked', `the picker lists ${picked.join(', ')}; ✕ forgets Priya (Recent: ${kept.recent.join(', ')}; the roster cleared with it); Add seats Linked again after the reload`);
+        await leaveVersus();
         await evaluate(`__flappy.registry.set('versus', false), true`);
         await metrics(720, 1280);
         for (let i = 0; i < 60 && (await evaluate('__flappy.scale.width')) !== 720; i += 1) await sleep(100);
