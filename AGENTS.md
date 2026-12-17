@@ -293,7 +293,10 @@ are the only files naming `LEADERBOARD.tournamentRecentKey` / `tournamentRosterK
 `tests/tournamentRecent.test.js`): `{ id, name, at, first }` per pasted player, never a code, a guest or the host;
 written at Start and slid at each recorded race (`onRace`, D6); dropped 24 h after `at`, 7 days after `first`,
 past 8 (`TUNING.tournament.recent`); pruned once at boot (`main.js` → `pruneRecentAtLoad`); Forget all and the save
-panel's Sign out remove it (`clearRecent`). A player with a username opens the lobby already
+panel's Sign out remove it (`clearRecent`). A guest's name is a button (plan 74, 1.4): it opens a text field
+(`naming`; `nameGuest` → `cleanGuestName` in `tournamentNames.js`: invisible characters out, whitespace folded,
+16 code points, no clash with another row, none of save.js's `NAME_BLOCKED`); the row stays a guest (`named: true`),
+so the name never leaves the device (`tournamentPayload` posts `{ id: null, name: null }`). A player with a username opens the lobby already
 as row 1 (`tournamentPanel.js` makes it as that button does), else two Guests; the card's **?**
 opens the help card (`view: 'help'`, Got it back to the lobby; with 🌐 on it reads `onlineHowTitle` / `onlineHowBody`, how to invite and join first, then a line on tournaments, else `tournamentHowTitle` / `tournamentHowBody`; the online home shows **?** too, a room screen does not, since the help view holds the poll's re-render), its ✕ / Esc / the pad's B leaves for
 single player (a paste field closes first). The lobby rows outlive the panel (module state), so the next

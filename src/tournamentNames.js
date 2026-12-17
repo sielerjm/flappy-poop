@@ -16,6 +16,8 @@ export const GUEST_WORDS = {
   ],
 };
 
+import { NAME_MAX, NAME_BLOCKED } from './save.js';
+
 const pick = (list, rng) => list[Math.min(list.length - 1, Math.floor(rng() * list.length))];
 
 /**
@@ -30,4 +32,24 @@ export function rollGuestName(rng, taken = []) {
     if (!used.has(name.toLowerCase())) return name;
   }
   throw new Error('rollGuestName: no free name');
+}
+
+/** Invisible characters a typed name loses: C0 / C1 controls other than whitespace, zero-width marks, the BOM. */
+const INVISIBLE = /[\u0000-\u0008\u000e-\u001f\u007f-\u009f\u200b-\u200d\u2060\ufeff]/g;
+
+/**
+ * A name typed for a guest (plan 74, 1.4): invisible characters out, whitespace folded and trimmed, at most
+ * NAME_MAX (16) code points. { ok: true, name } or { ok: false, error: 'empty' | 'blocked' (a word a new
+ * username may not hold, save.js) | 'duplicate' (another row's name, any case) }. The name stays on this
+ * device: a guest is posted as { id: null, name: null } whatever it is called (tournamentPayload).
+ */
+export function cleanGuestName(raw, taken = []) {
+  if (typeof raw !== 'string') return { ok: false, error: 'empty' };
+  const folded = raw.replace(INVISIBLE, '').replace(/\s+/g, ' ').trim();
+  const name = Array.from(folded).slice(0, NAME_MAX).join('').trim();
+  if (!name) return { ok: false, error: 'empty' };
+  const lower = name.toLowerCase();
+  if (NAME_BLOCKED.some((w) => lower.includes(w))) return { ok: false, error: 'blocked' };
+  if (taken.some((n) => String(n).toLowerCase() === lower)) return { ok: false, error: 'duplicate' };
+  return { ok: true, name };
 }

@@ -4,7 +4,8 @@
 // session is a tournament for minPlayers–maxPlayers (2–8): the 👥 start opens the lobby here. Views:
 //   lobby   — the player count and one row per player (a new row starts as a Guest): Paste code,
 //             Guest, Use my player, Recent (plan 74: when a pasted player of the last 24 h is not seated;
-//             one seats at once, more open the picker), ✕. ? opens the help card, ✕ / Esc leaves for single player.
+//             one seats at once, more open the picker), ✕. A guest's name is a button: it opens a text field
+//             (1.4: 16 code points, kept on this device only). ? opens the help card, ✕ / Esc leaves for single player.
 //   recent  — the Recent picker for one row (src/tournamentRecent.js): name and age, Add, ✕ (forget),
 //             Forget all; ✕ / Esc back to the lobby.
 //   seeding — the bracket until its first race (canReseed): each first-round pair, every player
@@ -41,7 +42,7 @@ import { createOnlineLobby } from '../onlineLobby.js';
 import { parseCode } from '../online.js';
 import { ONLINE_HOST_KEY, raceStartPlan, resumePlan } from '../onlineRace.js';
 import { createMatch } from '../versus.js';
-import { createTournament, nextMatch, recordResult, matchPlayers, placings, claimFromCode, claimFromRecent, claimHost, tournamentPayload, postable, seedSlots, canReseed, reseed, reshuffle } from '../tournament.js';
+import { createTournament, nextMatch, recordResult, matchPlayers, placings, claimFromCode, claimFromRecent, claimHost, nameGuest, tournamentPayload, postable, seedSlots, canReseed, reseed, reshuffle } from '../tournament.js';
 import { clearRecent, recentAge, recentOffer, recentStore } from '../tournamentRecent.js';
 import { ensureId, newId } from '../save.js';
 import { rollGuestName } from '../tournamentNames.js';
@@ -102,6 +103,8 @@ ${panelFrameCss(PANEL_ID, { width: 560 })}
 #${PANEL_ID} .help p { margin: 0 0 10px; font-size: 16px; line-height: 1.4; }
 #${PANEL_ID} .status { min-height: 1.4em; margin: 10px 0 0; font-size: 14px; color: #c9b8dc; }
 #${PANEL_ID} .status.error { color: #ff8da8; }
+#${PANEL_ID} .slot button.who { padding: 4px 0; text-align: left; font-weight: normal; color: #ffffff; background: transparent; }
+#${PANEL_ID} .slot button.who .pen { margin-left: 6px; color: #c9b8dc; font-size: 13px; }
 #${PANEL_ID} .slot .age { flex: 0 0 auto; color: #c9b8dc; font-size: 13px; white-space: nowrap; }
 ${accountCss(PANEL_ID)}${lobbyCss(PANEL_ID)}${friendsCss(PANEL_ID)}`;
 
@@ -114,6 +117,7 @@ let keyboardWasEnabled = true;
 let players = []; // lobby rows: { name, playerId, guest, host? } or null (empty)
 let pasting = -1; // the row showing a paste field, or -1
 let picking = -1; // the row the Recent picker seats into, or -1 (plan 74, 1.2)
+let naming = -1; // the guest row showing its name field, or -1 (plan 74, 1.4)
 let abandonArmedAt = 0;
 let hooked = false; // the 'tournament-race' listener is on game.events
 let view = null; // 'help' | 'peek' while one of those shows, else null (lobby / seeding / bracket / podium)
@@ -296,6 +300,23 @@ function renderSlot(p, i) {
     queueMicrotask(() => input.focus());
     return row;
   }
+  if (p && naming === i && p.guest) {
+    const input = h('input', { type: 'text', id: `tour-name-input-${i}`, placeholder: tr('tournamentNamePlaceholder'), autocomplete: 'off', spellcheck: 'false', enterkeyhint: 'done' });
+    input.value = p.name;
+    const ok = h('button', { type: 'button', id: `tour-name-ok-${i}` }, tr('tournamentNameOk'));
+    const cancel = h('button', { type: 'button', class: 'outline', id: `tour-name-cancel-${i}` }, '✕');
+    ok.addEventListener('click', () => onName(i, input.value));
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') onName(i, input.value);
+    });
+    cancel.addEventListener('click', () => cancelName());
+    row.append(input, ok, cancel);
+    queueMicrotask(() => {
+      input.focus();
+      input.select?.();
+    });
+    return row;
+  }
   if (p) {
     const tag = p.host ? ` ${tr('tournamentHostTag')}` : p.guest ? ` ${tr('tournamentGuestTag')}` : '';
     const clear = h('button', { type: 'button', class: 'outline', id: `tour-clear-${i}` }, '✕');
@@ -304,6 +325,18 @@ function renderSlot(p, i) {
       setStatus('');
       renderLobby();
     });
+    if (p.guest) {
+      // A guest's name opens its text field (plan 74, 1.4).
+      const name = h('button', { type: 'button', class: 'who', id: `tour-name-${i}`, 'aria-label': `${tr('tournamentNameEdit')}: ${p.name}` }, p.name, h('span', { class: 'tag' }, tag), h('span', { class: 'pen' }, '✎'));
+      name.addEventListener('click', () => {
+        naming = i;
+        pasting = -1;
+        setStatus('');
+        renderLobby();
+      });
+      row.append(name, clear);
+      return row;
+    }
     row.append(h('span', { class: 'who' }, p.name, h('span', { class: 'tag' }, tag)), clear);
     return row;
   }
@@ -323,6 +356,7 @@ function renderSlot(p, i) {
   });
   paste.addEventListener('click', () => {
     pasting = i;
+    naming = -1;
     setStatus('');
     renderLobby();
   });
@@ -402,6 +436,26 @@ function cancelPaste() {
   renderLobby();
 }
 
+/** A guest's typed name (nameGuest: cleaned, 16 code points, no clash): it stays on this device. An empty field keeps the old name. */
+function onName(i, text) {
+  if (naming !== i || !players[i]?.guest) return;
+  const res = nameGuest(players, i, text);
+  if (!res.ok && res.error !== 'empty') {
+    setStatus(tr(res.error === 'blocked' ? 'saveNameBlocked' : 'tournamentDuplicate'), 'error');
+    return;
+  }
+  if (res.ok) players[i] = res.player;
+  naming = -1;
+  setStatus('');
+  renderLobby();
+}
+
+function cancelName() {
+  naming = -1;
+  setStatus('');
+  renderLobby();
+}
+
 /** The player count: a new row starts as a Guest (one tap to Start); a dropped row goes from the end. */
 function setCount(n) {
   const { minPlayers, maxPlayers } = T.tournament;
@@ -409,6 +463,7 @@ function setCount(n) {
   while (players.length < next) players.push(newGuest());
   players.length = next;
   if (pasting >= next) pasting = -1;
+  if (naming >= next) naming = -1;
   renderLobby();
 }
 
@@ -1432,6 +1487,10 @@ function onClose() {
     closeRecent();
     return;
   }
+  if (naming >= 0) {
+    cancelName();
+    return;
+  }
   if (tournamentState(ctx?.game)) return;
   if (online?.on && onlineBack()) return;
   if (online?.forced) {
@@ -1474,6 +1533,7 @@ export function openTournamentPanel(options) {
   setStatus('');
   pasting = -1;
   picking = -1;
+  naming = -1;
   view = options.view === 'help' || options.view === 'peek' ? options.view : null;
   ctx.timers = options.timers ?? globalThis;
   if (!online && !tournamentState(ctx.game) && !view) {

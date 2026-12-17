@@ -328,3 +328,24 @@ test('postable (2.5): two players post too (gold and silver), still only with so
   const guests = createTournament([{ name: 'A', playerId: null, guest: true }, { name: 'B', playerId: null, guest: true }], createRng(1));
   assert.equal(postable(guests), false);
 });
+
+// ---- plan 74, 1.4: a named guest stays on the device
+import { nameGuest } from '../src/tournament.js';
+
+test('nameGuest: a guest takes a cleaned name and is still a guest; the payload still posts it as { id: null, name: null }', () => {
+  const players = [{ name: 'Host', playerId: 'H'.repeat(22), guest: false, host: true }, { name: 'JollyPlunger042', playerId: null, guest: true }, { name: 'SunnyBean001', playerId: null, guest: true }];
+  const res = nameGuest(players, 1, '  Grandma ');
+  assert.deepEqual(res, { ok: true, player: { name: 'Grandma', playerId: null, guest: true, named: true } });
+  assert.deepEqual(nameGuest(players, 2, 'host'), { ok: false, error: 'duplicate' }, 'another row\'s name, any case');
+  assert.deepEqual(nameGuest(players, 1, 'JollyPlunger042'), { ok: true, player: { name: 'JollyPlunger042', playerId: null, guest: true, named: true } }, 'its own name is no clash');
+  assert.deepEqual(nameGuest(players, 0, 'Me'), { ok: false, error: 'notGuest' }, 'only a guest row');
+  assert.deepEqual(nameGuest(players, 1, ''), { ok: false, error: 'empty' });
+  players[1] = res.player;
+  const tour = createTournament(players, createRng(3));
+  let m;
+  while ((m = nextMatch(tour))) recordResult(tour, m.id, 0);
+  const pl = tournamentPayload(tour, 'TTTTTTTTTTTTTTTTTTTTTT');
+  const named = tour.players.findIndex((p) => p.name === 'Grandma');
+  assert.deepEqual(pl.players[named], { id: null, name: null }, 'a typed name never leaves the device');
+  assert.ok(!JSON.stringify(pl).includes('Grandma'));
+});

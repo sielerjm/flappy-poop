@@ -44,3 +44,20 @@ test('rollGuestName rerolls a name already in the lobby (any case)', () => {
   const only = rollGuestName(stuck);
   assert.throws(() => rollGuestName(stuck, [only]), /no free name/);
 });
+
+// ---- plan 74, 1.4: a guest's own name (local only)
+import { cleanGuestName } from '../src/tournamentNames.js';
+
+test('cleanGuestName: trimmed, inner spaces folded, control characters out, 16 code points at most; empty, taken (any case) or rude refused', () => {
+  assert.deepEqual(cleanGuestName('  Grandma  ', []), { ok: true, name: 'Grandma' });
+  assert.deepEqual(cleanGuestName('Aunt \t  Jo', []), { ok: true, name: 'Aunt Jo' });
+  assert.deepEqual(cleanGuestName('Bo\u0000b​', []), { ok: true, name: 'Bob' });
+  assert.deepEqual(cleanGuestName('奶奶', []), { ok: true, name: '奶奶' });
+  const long = 'ABCDEFGHIJKLMNOPQRSTUV';
+  assert.deepEqual(cleanGuestName(long, []), { ok: true, name: long.slice(0, NAME_MAX) });
+  assert.equal(Array.from(cleanGuestName('😀'.repeat(20), []).name).length, NAME_MAX, 'code points, not UTF-16 units');
+  assert.deepEqual(cleanGuestName('   ', []), { ok: false, error: 'empty' });
+  assert.deepEqual(cleanGuestName(null, []), { ok: false, error: 'empty' });
+  assert.deepEqual(cleanGuestName('grandma', ['Grandma', 'Bob']), { ok: false, error: 'duplicate' });
+  assert.deepEqual(cleanGuestName('xShitx', []), { ok: false, error: 'blocked' });
+});

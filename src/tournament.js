@@ -16,6 +16,7 @@
 import { TUNING } from './config.js';
 import { matchResult } from './versus.js';
 import { importCode } from './save.js';
+import { cleanGuestName } from './tournamentNames.js';
 
 /** The rounds a bracket of `size` slots plays, in race order (bronze before the Final). */
 function roundsFor(size) {
@@ -287,6 +288,19 @@ export async function claimFromCode(text, players = []) {
   if (!id || !name) return { ok: false, error: 'unrecognised' };
   if (players.some((p) => p?.playerId === id)) return { ok: false, error: 'duplicate' };
   return { ok: true, player: { name, playerId: id, guest: false } };
+}
+
+/**
+ * Row `i`'s guest takes a typed name (plan 74, 1.4; cleanGuestName): { ok: true, player: { name, playerId:
+ * null, guest: true, named: true } } or { ok: false, error: 'notGuest' | 'empty' | 'blocked' | 'duplicate'
+ * (another row's name) }. Still a guest: tournamentPayload posts it as { id: null, name: null }.
+ */
+export function nameGuest(players, i, raw) {
+  const row = players?.[i];
+  if (!row?.guest) return { ok: false, error: 'notGuest' };
+  const res = cleanGuestName(raw, players.filter((p, j) => p && j !== i).map((p) => p.name));
+  if (!res.ok) return res;
+  return { ok: true, player: { name: res.name, playerId: null, guest: true, named: true } };
 }
 
 /**

@@ -549,6 +549,9 @@ Short, playful, clear. Fit a 720×1280 logical field; How to play / About body w
 | tournamentGuest | Guest | 访客 |
 | tournamentMe | Use my player | 用我的玩家 |
 | tournamentAdd | Add | 添加 |
+| tournamentNameEdit | Rename guest | 给访客改名 |
+| tournamentNamePlaceholder | Guest name | 访客名字 |
+| tournamentNameOk | OK | 确定 |
 | tournamentRecent | Recent | 最近 |
 | tournamentRecentTitle | RECENT PLAYERS | 最近的玩家 |
 | tournamentRecentNote | Players pasted on this device in the last 24 h. Only their names are kept. | 过去 24 小时内在这台设备上粘贴过的玩家。只保存他们的名字。 |
