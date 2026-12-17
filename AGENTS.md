@@ -731,7 +731,7 @@ and Esc: Play's `onlineRepeat(event)`, plan 39 5.2b, AUD-149 / AUD-144), tests/r
 **Service worker** (plan 35, Stage 3, 0.29.0): `sw.js` at the root, scope the game's folder
 (`registration.scope`). It gives an offline launch, and a launch more than 10 minutes after the last
 (GitHub Pages' `max-age=600`) no longer revalidates every module and asset one by one; only index.html
-goes to the network. About 6.56 MB per build in Cache Storage (154 files, 6,561,081 bytes in 0.41.2, 39 KB under the cap; December's 0.47 MB jigsaw picture, the 57 KB fairy lights, plan 59's three files (about 118 KB: the ornaments and the two floor-snow tiles) and sounds are in it, and `tests/swStamp.test.js` caps a build at 6.6 MB: raised from 6.5 MB for 💪 Trials' scene, strings and rules (plan 33, step 2.3c), and from 6 MB in 0.36.0). Its page side is `src/swClient.js`.
+goes to the network. About 6.56 MB per build in Cache Storage (154 files, 6,561,081 bytes in 0.41.2, 39 KB under the cap; December's 0.47 MB jigsaw picture, the 57 KB fairy lights, plan 59's three files (about 118 KB: the ornaments and the two floor-snow tiles) and sounds are in it, and `tests/swStamp.test.js` caps a build at 6.6 MB: raised from 6.5 MB for 💪 Trials' scene, strings and rules (plan 33, step 2.3c; Claude's call, not yet confirmed by Michael), and from 6 MB in 0.36.0). Its page side is `src/swClient.js`.
 - **Stamp.** `npm run push` writes `BUILD` and `FILES` into `sw.js` (`tools/sw_stamp.mjs`): `FILES` pairs
   every URL exactly as the page asks for it with the SHA-256 of its bytes: index.html, every module
   (`?h=<content hash>`, through the import map `index.html` also gets), art and sounds (`?v=<VERSION>`),
@@ -4848,8 +4848,11 @@ tools/
                             then all seven in test mode storing nothing; 15 Jan still open).
                             Full smoke: 47 sections, 1208 checks, about 20 min (plan 33, 7.1, 17 Dec,
                             at 0.41.2 with the machine under load; plan 65 timed 1134 checks and about
-                            16 min on 46 sections, 8 Dec). Under heavy load (a load average near 14)
-                            the trials section's test-mode runs can fail to start; it passes alone.
+                            16 min on 46 sections, 8 Dec). Its first full run that day failed 13 checks:
+                            three test-mode trials took the start (no "would not start" line) and
+                            never began; the section alone passed 82 of 82 and the next full run
+                            passed. Cause not shown (load near 14 and another project's headless
+                            Chrome; inferred): plan 62's 18 Dec wave, zone T.
                             Zero dependencies (fetch + WebSocket).
 
 docs/                       Living specs kept with the code: save-code-spec.md (the
