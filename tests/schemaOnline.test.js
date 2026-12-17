@@ -98,6 +98,8 @@ const ONLINE_FNS = {
   remove_friend: 'text',
   block_user: 'text',
   unblock_user: 'text',
+  mint_friend_code: '',
+  redeem_friend_code: 'text',
   online_beat: 'boolean',
   friend_statuses: '',
   send_invite: 'text',

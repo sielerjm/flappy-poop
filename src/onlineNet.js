@@ -69,6 +69,8 @@ export const ONLINE_RPCS = Object.freeze([
   'remove_friend',
   'block_user',
   'unblock_user',
+  'mint_friend_code',
+  'redeem_friend_code',
   'online_beat',
   'friend_statuses',
   'send_invite',

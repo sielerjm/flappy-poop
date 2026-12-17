@@ -371,9 +371,10 @@ test('online_cleanup purges codes and failed tries over an hour old (the hour ke
   const db = await freshDb();
   const own = await device(db, 'Own');
   await mint(db, own);
-  await db.query("update public.friend_codes set made_at = made_at - interval '61 minutes', expires_at = expires_at - interval '61 minutes'");
-  await mint(db, own);
-  await db.query("update public.friend_codes set made_at = made_at - interval '20 minutes', expires_at = expires_at - interval '20 minutes' where made_at > now() - interval '1 minute'");
+  await mint(db, own); // both minted first, so the explicit call below is what purges
+  const [first, second] = await codesOf(db, own);
+  await db.query("update public.friend_codes set made_at = made_at - interval '61 minutes', expires_at = expires_at - interval '61 minutes' where id = $1", [first.id]);
+  await db.query("update public.friend_codes set made_at = made_at - interval '20 minutes', expires_at = expires_at - interval '20 minutes' where id = $1", [second.id]);
   await db.query("insert into public.friend_code_attempts (uid, ip_hash, ok, at) values (null, null, false, now() - interval '61 minutes'), (null, null, false, now() - interval '5 minutes')");
   await db.query('select public.online_cleanup()');
   const left = await codesOf(db, own);
