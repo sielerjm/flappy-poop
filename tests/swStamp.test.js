@@ -253,7 +253,9 @@ test('the real tree: every asset Boot, loadLazyAudio, the Advent book, the splas
   // D8 accepted precaching December's art. Michael's call at Preview E (the other way: keep the picture out of the precache).
   // 6.6 MB since plan 33, 2.3c: 💪 Trials' code and strings (a scene, about 70 strings in two locales, and the rules) took
   // the build from 6.49 to 6.50 MB at 2.3c, with 2.3d, 2.4 and Stage 4 still to come (Claude's call, for Michael to overrule).
-  assert.ok(bytes < 6.6e6, `one build in Cache Storage is ${(bytes / 1e6).toFixed(2)} MB (the design's estimate: about 4.7 MB, about 6.0 with December's art)`);
+  // 7.0 MB since plan 74 (D14, Michael's pick before Stage 1): the tournament's Recent, guest names, Up next and the
+  // roster (src/tournamentRecent.js and their strings) on top of plan 33's 💪 Trials, raised once for both plans.
+  assert.ok(bytes < 7.0e6, `one build in Cache Storage is ${(bytes / 1e6).toFixed(2)} MB (the design's estimate: about 4.7 MB, about 6.0 with December's art)`);
 });
 
 test('the committed tree is unstamped or consistently stamped (the push restamps it)', () => {

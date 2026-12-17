@@ -759,7 +759,7 @@ and Esc: Play's `onlineRepeat(event)`, plan 39 5.2b, AUD-149 / AUD-144), tests/r
 **Service worker** (plan 35, Stage 3, 0.29.0): `sw.js` at the root, scope the game's folder
 (`registration.scope`). It gives an offline launch, and a launch more than 10 minutes after the last
 (GitHub Pages' `max-age=600`) no longer revalidates every module and asset one by one; only index.html
-goes to the network. About 6.56 MB per build in Cache Storage (154 files, 6,561,081 bytes in 0.41.2, 39 KB under the cap; December's 0.47 MB jigsaw picture, the 57 KB fairy lights, plan 59's three files (about 118 KB: the ornaments and the two floor-snow tiles) and sounds are in it, and `tests/swStamp.test.js` caps a build at 6.6 MB: raised from 6.5 MB for 💪 Trials' scene, strings and rules (plan 33, step 2.3c; Claude's call, not yet confirmed by Michael), and from 6 MB in 0.36.0). Its page side is `src/swClient.js`.
+goes to the network. About 6.56 MB per build in Cache Storage (154 files, 6,561,081 bytes in 0.41.2, 39 KB under the then cap of 6.6 MB; December's 0.47 MB jigsaw picture, the 57 KB fairy lights, plan 59's three files (about 118 KB: the ornaments and the two floor-snow tiles) and sounds are in it, and `tests/swStamp.test.js` caps a build at 7.0 MB: raised from 6.6 MB for plan 74's Recent, guest names, Up next and roster (D14, Michael's pick, once for plan 33 and plan 74), which had been raised from 6.5 MB for 💪 Trials' scene, strings and rules (plan 33, step 2.3c; Claude's call, not yet confirmed by Michael), and from 6 MB in 0.36.0). Its page side is `src/swClient.js`.
 - **Stamp.** `npm run push` writes `BUILD` and `FILES` into `sw.js` (`tools/sw_stamp.mjs`): `FILES` pairs
   every URL exactly as the page asks for it with the SHA-256 of its bytes: index.html, every module
   (`?h=<content hash>`, through the import map `index.html` also gets), art and sounds (`?v=<VERSION>`),
@@ -1401,6 +1401,10 @@ src/
                             resume record, localStorage since 2.3b, '.test' likewise),
                             onlineTabKey = flappyPoop.onlineTab (2.3b: this page's
                             tab id, sessionStorage, one key for both projects),
+                            tournamentRecentKey = flappyPoop.tournamentRecent and
+                            tournamentRosterKey = flappyPoop.tournamentRoster (plan 74:
+                            Recent players and the last roster, localStorage; only
+                            tournamentRecent.js names them),
                             score cap),
                             LEVELS (gut segment name keys, in order), LEVEL_COLORS
                             (Set2 backgrounds, cycling) and BACKGROUND (overlay
@@ -1409,7 +1413,8 @@ src/
                             HUD icon's breath; resumeFlapScale = the resume
                             bounce's share of a flap; beans.buttonEdgeMarginPx =
                             the bean button's inset by a thumb on a wide field.
-                            TUNING.pipeMove = moving pairs
+                            TUNING.tournament.recent = Recent's ttlMs (24 h),
+                            maxAgeMs (7 days) and max (8; plan 74). TUNING.pipeMove = moving pairs
                             (fromLevel, per-level chance / ampPx / periodMs rows). TUNING.gamepad = the pad's
                             standard-mapping button indices (A / B / Y / RT /
                             Menu / d-pad), RT threshold, stick deadzone + repeat;
@@ -1442,7 +1447,9 @@ src/
                             waitHalfMs; ringFastPerSec 3.4 and ringCachedMs 1500, the
                             cached-load fill, plan 35, 2.5). TUNING.versus = the
                             two-player knobs: minViewportH (the gate), keys (the
-                            two keyboard groups), countdownMs, ghostRangePx /
+                            two keyboard groups), countdownMs, countLockMs (900: from "1" a press is a start call,
+                            plan 74), startBoost (windowMs, distancePx, durationMs, preMs 150: the
+                            perfect window before GO), ghostRangePx /
                             ghostAlpha / ghostFadeMs, barRivalPx / barRivalAlpha,
                             dividerPx, catchUp (superBehind, beanBehindMin,
                             beanOddsMul), scoring (deathPenaltyPerLevel,
@@ -1738,8 +1745,14 @@ src/
                             linked) / tournamentPayload, and the lobby claims
                             claimFromCode (in memory only) / claimHost. Fully
                             unit-tested.
-  tournamentNames.js        Guest names: GUEST_WORDS (clean, short) and
-                            rollGuestName (AdjectiveNoun###, rerolled on a clash).
+  tournamentNames.js        Guest names: GUEST_WORDS (clean, short),
+                            rollGuestName (AdjectiveNoun###, rerolled on a clash) and
+                            cleanGuestName (a typed name, plan 74, 1.4).
+  tournamentRecent.js       Recent players and the last roster (plan 74, 1.2 / 1.6), NO
+                            Phaser/DOM: the store over LEADERBOARD.tournamentRecentKey
+                            (record at Start, slide at each race, 24 h / 7 days / 8,
+                            pruneRecentAtLoad, clearRecent) and rosterStore over
+                            tournamentRosterKey. The only file that reads either key.
   versus.js                 Two-player match logic, NO Phaser/DOM: versusAvailable
                             (landscape + minViewportH), versusLayout (two half-window
                             fields, capped at maxWidth / 2), joinButtonsLayout (the
@@ -4446,7 +4459,13 @@ tests/                      node --test (schema.test.js, schemaOnline.test.js, s
                             (reseed, reshuffle, the lock), raceOutcome, the code
                             claim, the race's own level table, tournamentPayload
   tournamentNames.test.js   guest names: the word lists, every name fits a username,
-                            rollGuestName (seeded, rerolled in the lobby)
+                            rollGuestName (seeded, rerolled in the lobby), cleanGuestName
+  tournamentRecent.test.js  plan 74: Recent (record, slide, the 24 h / 7 day / 8 limits,
+                            prune, clear), rosterStore, and a scan that only it and
+                            config.js name the two keys
+  versusStart.test.js       plan 74, 1.1: msToGo / countTapVerdict, the count's lock,
+                            Too early / Perfect start, one call per GO, the match
+                            start's count, the online race keeping the after-GO window
   support/                  not test files (the glob is tests/**/*.test.js): png.js (a small PNG reader for
                             the asset tests), bootTrap.js
                             (index.html's inline trap on a fake window and document, its one
@@ -4785,7 +4804,10 @@ tools/
                             a result panel recording the race, Continue to the
                             podium and the 🏅 queue / post, Continue straight into
                             the next race, Abandon to the lobby, a 2-player Final
-                            with no 🥉 and nothing saved, an all-guest one; plan 61: the races queue no 🏆 post and no race run). The
+                            with no 🥉 and nothing saved, an all-guest one; plan 74: Up next
+                            before each race, a named guest, Recent's one-tap seat and "Same
+                            players as last time" across a reload; the count's "Too early!"
+                            and "Perfect start!" calls in versus-match; plan 61: the races queue no 🏆 post and no race run). The
                             viewport is pinned to 720x1280 before load
                             (Emulation.setDeviceMetricsOverride) so the rest is
                             the phone field; tapAt maps through the live
