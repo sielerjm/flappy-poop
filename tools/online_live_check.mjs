@@ -5,14 +5,19 @@
 // a decline moves the room, that the join cap bites, that removing a device ends its session, that
 // the friend and status functions answer a paired device and refuse anon (plan 39, 3.5), and that the
 // invite functions do too and a player's own topic (the handle invite_list gives) admits its paired
-// device and refuses another player's (plan 39, 4.1).
+// device and refuses another player's (plan 39, 4.1). One more line, outside the fourteen so their
+// count stays, probes the friend code (plan 74, 3.3): anon refused, C mints, its own code and a code
+// with a leading zero are refused, B redeems C's code, C accepts, then removes the friendship. It
+// redeems no code but C's, so on the live project it can reach no real player; a project whose schema
+// is from before plan 74 prints SKIP for it.
 // Each session unlinks itself at the end, which deletes its anonymous user. Its throwaway players'
 // rows stay, since no function a client may call deletes them: a first trust each (online_trust, 90
-// days), the race (matches) and, after a crash, the online names (online_profiles). So every end of
-// the check (a pass, a failed step, a crash, Ctrl-C) prints the SQL that removes exactly those rows
-// (player ids starting 'chk39') and its users (tagged user_metadata.online_check = '39'; nothing in the
-// schema ever reads user_metadata). What stays after that: its join attempts, an IP hash gone within
-// the hour (plan 39, 5.2b, AUD-140).
+// days), the race (matches), the probe's ask (friend_asks, 7 days) and, after a crash, the online
+// names (online_profiles) and a friendship. So every end of the check (a pass, a failed step, a crash,
+// Ctrl-C) prints the SQL that removes exactly those rows (player ids starting 'chk39') and its users
+// (tagged user_metadata.online_check = '39'; nothing in the schema ever reads user_metadata). What
+// stays after that: its join and redeem attempts (an IP hash each) and C's friend code, gone at the
+// first housekeeping after the hour (plan 39, 5.2b, AUD-140; plan 74).
 //
 //   node tools/online_live_check.mjs --env <file>   a test project: <file> is {"url": "https://<ref>.supabase.co",
 //                                                   "key": "sb_publishable_..."}, kept outside the repo
@@ -21,9 +26,10 @@
 //
 // Needs: Anonymous sign-ins on (Authentication > Sign In / Providers), "Allow public access" off
 // (Realtime > Settings), and this file's db/schema.sql pasted. Uses 4 of the 30 anonymous sign-ins an
-// IP gets per hour, and 5 of its 20 failed joins per 10 minutes: run it at most 4 times in 10 minutes.
-// Exit code 0 when every step passes, 1 when one fails, 2 on a usage error. The expected output is in
-// the plan's log (.claude/plans/Archive/39-logs/1.2-live-check.md).
+// IP gets per hour, 5 of its 20 failed joins and 1 of its 20 failed redeems per 10 minutes: run it at
+// most 4 times in 10 minutes. Exit code 0 when every step passes and the probe passes or skips, 1 when
+// one fails, 2 on a usage error. The expected output is in the plan's log
+// (.claude/plans/Archive/39-logs/1.2-live-check.md).
 
 import { readFileSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
@@ -138,9 +144,17 @@ export function isRefusal(error) {
   return Number.isFinite(status) && status >= 400 && status < 500;
 }
 
-/** One report line. */
-export function reportLine([idStr, title], { ok, note = '' }) {
-  return `${ok ? 'PASS' : 'FAIL'} ${idStr} ${title}${note ? `: ${note}` : ''}`;
+/** One report line (SKIP: the friend-code probe on a project without its functions). */
+export function reportLine([idStr, title], { ok, skip = false, note = '' }) {
+  return `${skip ? 'SKIP' : ok ? 'PASS' : 'FAIL'} ${idStr} ${title}${note ? `: ${note}` : ''}`;
+}
+
+/** The friend-code probe (plan 74, 3.3): its own line, run before the teardown, outside STEPS' count. */
+export const FRIEND_CODE_PROBE = ['fc', 'friend code: anon refused, a paired device mints, its own code and a leading zero refused, another player redeems, the owner accepts'];
+
+/** Whether an rpc answer says the project has no such function (PostgREST's schema cache): the probe skips. */
+export function isMissingFunction(r) {
+  return Boolean(r?.error) && (r.error.code === 'PGRST202' || r.status === 404);
 }
 
 /** Every throwaway player id starts with this (22 characters in all, as a save code's), so TEARDOWN_SQL can find its rows. */
@@ -152,13 +166,17 @@ export const DECLINE_WAIT_MS = 2500;
 
 /**
  * The SQL that removes exactly this check's users and its throwaway players' rows (AUD-140): the
- * users first (their devices go with them), then the races, the first trusts and the online names.
+ * users first (their devices go with them), then the races, the first trusts and the online names, then
+ * the probe's friendship and ask (plan 74; both tables are plan 39's, so this runs on any project the
+ * check can run on).
  */
 export const TEARDOWN_SQL = [
   "delete from auth.users where raw_user_meta_data ->> 'online_check' = '39';",
   `delete from public.matches where host_player like '${CHECK_ID_PREFIX}%' or guest_player like '${CHECK_ID_PREFIX}%';`,
   `delete from public.online_trust where player_id like '${CHECK_ID_PREFIX}%';`,
   `delete from public.online_profiles where player_id like '${CHECK_ID_PREFIX}%';`,
+  `delete from public.friendships where a_player like '${CHECK_ID_PREFIX}%' or b_player like '${CHECK_ID_PREFIX}%';`,
+  `delete from public.friend_asks where player_id like '${CHECK_ID_PREFIX}%' or other_id like '${CHECK_ID_PREFIX}%';`,
 ].join('\n  ');
 
 // ---------------------------------------------------------------------------
@@ -298,6 +316,7 @@ async function run(t, print) {
     const b = await must(S.B, 'link_online_player', { p_player_id: playerId(), p_name: checkName() });
     S.nameB = b.name;
     const c = await must(S.C, 'link_online_player', { p_player_id: playerId(), p_name: checkName() });
+    S.nameC = c.name;
     const a2 = await must(S.A2, 'link_online_player', { p_player_id: S.PA, p_name: S.nameA });
     const ok = a.trusted === true && b.trusted === true && c.trusted === true && a2.trusted === false && a2.name === S.nameA;
     return { ok, note: `A ${a.trusted}, B ${b.trusted}, C ${c.trusted}, A2 ${a2.trusted}` };
@@ -414,6 +433,38 @@ async function run(t, print) {
     return { ok, note: `anon invite_list ${listAnon.error ? `${listAnon.status} ${listAnon.error.code}` : 'answered'}, anon send_invite ${sendAnon.error ? `${sendAnon.status} ${sendAnon.error.code}` : 'answered'}; C lists ${Array.isArray(list?.incoming) ? list.incoming.length : 'nothing'}, a stray handle ${stray?.error ?? JSON.stringify(stray)}; C on its own topic ${own.kind}, B on C's ${other.kind}` };
   });
 
+  // Plan 74, 3.3: the friend code on a real project, where PGlite cannot reach (PostgREST's grants and
+  // schema cache for the two functions, and the request a code files reaching its owner's list). C
+  // (paired, in no room) mints; B (another player's paired device) redeems C's code and no other, so
+  // on the live project no real player is reached. Not one of the fourteen: SKIP before plan 74's paste.
+  let probe;
+  try {
+    probe = await (async () => {
+      const anon = { name: 'anon', c: makeClient(t) };
+      const refused = (r) => Boolean(r.error) && (r.status === 401 || r.error.code === '42501');
+      const minted = await rpc(S.C, 'mint_friend_code');
+      if (isMissingFunction(minted)) return { ok: false, skip: true, note: 'this project has no mint_friend_code (its schema is from before plan 74)' };
+      if (minted.error) throw new Error(`C mint_friend_code: ${minted.error.message}`);
+      const m = minted.data;
+      const shape = m?.ok === true && /^[1-9][0-9]{5}$/.test(m.code ?? '') && Math.abs(Number(m.expires_ms) - Number(m.server_ms) - 15 * 60 * 1000) < 5000;
+      const mintAnon = await rpc(anon, 'mint_friend_code');
+      const redeemAnon = await rpc(anon, 'redeem_friend_code', { p_code: '123456' });
+      const own = await must(S.C, 'redeem_friend_code', { p_code: m.code });
+      const zero = await must(S.B, 'redeem_friend_code', { p_code: '012345' });
+      const asked = await must(S.B, 'redeem_friend_code', { p_code: m.code });
+      const ask = ((await must(S.C, 'friend_list'))?.incoming ?? []).find((x) => x.name === S.nameB);
+      const yes = ask ? await must(S.C, 'respond_friend_request', { p_peer: ask.peer, p_accept: true }) : null;
+      const listed = ((await must(S.B, 'friend_list'))?.friends ?? []).some((x) => x.name === S.nameC);
+      const gone = ask ? await must(S.C, 'remove_friend', { p_peer: ask.peer }) : null;
+      const ok = refused(mintAnon) && refused(redeemAnon) && shape && own?.error === 'no code' && zero?.error === 'bad code'
+        && asked?.status === 'pending' && asked.name === S.nameC && yes?.status === 'accepted' && listed && gone?.ok === true;
+      return { ok, note: `anon mint ${mintAnon.error ? `${mintAnon.status} ${mintAnon.error.code}` : 'answered'}, anon redeem ${redeemAnon.error ? `${redeemAnon.status} ${redeemAnon.error.code}` : 'answered'}; C's code ${shape ? 'six digits, 15 minutes' : 'malformed'}; its own code ${own?.error ?? own?.status}, 012345 ${zero?.error ?? zero?.status}; B ${asked?.status ?? asked?.error}, C sees it ${Boolean(ask)}, ${yes?.status ?? 'no answer'}, B lists C ${listed}, removed ${gone?.ok === true}` };
+    })();
+  } catch (e) {
+    probe = { ok: false, note: String(e?.message ?? e).split(t.ref).join('<ref>') };
+  }
+  print(reportLine(FRIEND_CODE_PROBE, probe));
+
   let leftBehind = false;
   await step(14, async () => {
     await rpc(S.A, 'leave_room', { p_code: S.room });
@@ -433,9 +484,9 @@ async function run(t, print) {
   print(
     leftBehind
       ? `Some users could not be removed. In the SQL editor of this project, run:\n  ${TEARDOWN_SQL}`
-      : `Its throwaway players' trust, race and name rows stay until removed. In the SQL editor of this project, run:\n  ${TEARDOWN_SQL}`,
+      : `Its throwaway players' trust, race, ask and name rows stay until removed. In the SQL editor of this project, run:\n  ${TEARDOWN_SQL}`,
   );
-  return results;
+  return { results, probe };
 }
 
 async function main(argv) {
@@ -459,16 +510,17 @@ async function main(argv) {
     process.exit(130);
   });
   let results;
+  let probe;
   try {
-    results = await run(target, (line) => console.log(line));
+    ({ results, probe } = await run(target, (line) => console.log(line)));
   } catch (e) {
     console.error(`online_live_check: ${String(e?.message ?? e).split(target.ref).join('<ref>')}`);
     console.error(`Its users may be left on the project. In its SQL editor, run:\n  ${TEARDOWN_SQL}`);
     return 1;
   }
   const passed = results.filter(Boolean).length;
-  console.log(`${passed} of ${STEPS.length} passed.`);
-  return passed === STEPS.length ? 0 : 1;
+  console.log(`${passed} of ${STEPS.length} passed; the friend-code probe ${probe.skip ? 'skipped' : probe.ok ? 'passed' : 'failed'}.`);
+  return passed === STEPS.length && (probe.ok || probe.skip) ? 0 : 1;
 }
 
 if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href) {

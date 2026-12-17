@@ -75,6 +75,8 @@ test('the report: fourteen numbered steps, one PASS or FAIL line each; the teard
       "delete from public.matches where host_player like 'chk39%' or guest_player like 'chk39%';",
       "delete from public.online_trust where player_id like 'chk39%';",
       "delete from public.online_profiles where player_id like 'chk39%';",
+      "delete from public.friendships where a_player like 'chk39%' or b_player like 'chk39%';",
+      "delete from public.friend_asks where player_id like 'chk39%' or other_id like 'chk39%';",
     ].join('\n  '),
   );
   assert.equal(CHECK_ID_PREFIX, 'chk39');
@@ -119,6 +121,31 @@ test('step 13 checks the invite functions and the player\'s own topic on a real 
   assert.match(SOURCE, /join\(S\.B, list\.topic\)/, 'another player\'s device is refused there');
   const at = (re) => SOURCE.search(re);
   assert.ok(at(/await step\(13,/) > at(/await step\(12,/) && at(/await step\(14,/) > at(/await step\(13,/), 'before the teardown');
+});
+
+// Plan 74, 3.3: the friend code on a real project. One more line, outside the fourteen (so their count and
+// "N of 14" stay), before the teardown; SKIP on a project whose schema is from before plan 74. It redeems
+// no code but the one C minted (and 012345, which no code can be), so --live can reach no real player.
+test('the friend-code probe: its own line before the teardown, SKIP without the functions, and no code redeemed but C\'s', async () => {
+  const { FRIEND_CODE_PROBE, isMissingFunction } = await import('../tools/online_live_check.mjs');
+  assert.equal(STEPS.length, 14, 'the fourteen stay fourteen');
+  assert.equal(FRIEND_CODE_PROBE[0], 'fc');
+  assert.match(FRIEND_CODE_PROBE[1], /^friend code/);
+  assert.equal(reportLine(FRIEND_CODE_PROBE, { ok: false, skip: true, note: 'x' }), `SKIP fc ${FRIEND_CODE_PROBE[1]}: x`);
+  assert.equal(reportLine(FRIEND_CODE_PROBE, { ok: true }), `PASS fc ${FRIEND_CODE_PROBE[1]}`);
+  assert.equal(isMissingFunction({ status: 404, error: { code: 'PGRST202', message: 'Could not find the function' } }), true);
+  assert.equal(isMissingFunction({ status: 401, error: { code: '42501', message: 'permission denied' } }), false);
+  assert.equal(isMissingFunction({ status: 200, data: { ok: true }, error: null }), false);
+  const at = (re) => SOURCE.search(re);
+  const start = at(/print\(reportLine\(FRIEND_CODE_PROBE, probe\)\)/);
+  assert.ok(at(/rpc\(S\.C, 'mint_friend_code'\)/) > at(/await step\(13,/) && start > 0 && at(/await step\(14,/) > start, 'after step 13, before the teardown');
+  const body = SOURCE.slice(at(/rpc\(S\.C, 'mint_friend_code'\)/), start);
+  const redeemed = [...body.matchAll(/'redeem_friend_code', \{ p_code: ([^}]+) \}/g)].map((m) => m[1].trim());
+  assert.deepEqual(redeemed, ["'123456'", 'm.code', "'012345'", 'm.code'], 'anon\'s refused call, C\'s own code, a leading zero, then B on C\'s code: never a guess');
+  assert.match(body, /rpc\(anon, 'mint_friend_code'\)/, 'anon is refused on mint_friend_code');
+  assert.match(body, /must\(S\.C, 'respond_friend_request', \{ p_peer: ask\.peer, p_accept: true \}\)/, 'the owner accepts with one tap');
+  assert.match(body, /must\(S\.C, 'remove_friend', \{ p_peer: ask\.peer \}\)/, 'and the friendship goes again');
+  assert.match(SOURCE, /return passed === STEPS\.length && \(probe\.ok \|\| probe\.skip\) \? 0 : 1;/, 'a failed probe fails the run; a skipped one does not');
 });
 
 // Plan 39, 5.3b: 5.2b's answer_guest refuses a decline within 2 s of the code's minting (AUD-136), so
