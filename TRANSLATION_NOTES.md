@@ -530,6 +530,8 @@ Short, playful, clear. Fit a 720×1280 logical field; How to play / About body w
 | versusJoinReady | ready! | 准备好了！ |
 | versusJoinHint | Keyboard: W / Space or ↑ / Enter · a controller · tap your half | 键盘：W / 空格 或 ↑ / 回车 · 手柄 · 点击你这一侧 |
 | versusGo | GO! | 出发！ |
+| versusTooEarly | Too early! | 太早了！ |
+| versusPerfectStart | Perfect start! | 完美起步！ |
 | versusWins | {name} WINS! | {name} 获胜！ |
 | versusDraw | DRAW | 平局 |
 | versusBoardLine | Named players' scores go to the 🏅 board (the split-screen results panel; a racer with a username, their own or a pasted save code, counts on the 🏅 board, guests do not; since plan 61 a race score never goes to 🏆) | 有用户名的玩家，分数记到 🏅 榜上 |

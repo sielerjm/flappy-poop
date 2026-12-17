@@ -204,7 +204,16 @@ slot), then counts 3-2-1-GO: the halves slide their poops into place under the "
 (`Versus.flush`, `ToiletFlush_Win.mp3`); GO stays up one beat. A player's flap within
 `versus.startBoost.windowMs` of GO (`armStartBoost` / `tryStartBoost`, only from the chrome 'flap' action,
 never the launch's own flap) scrolls that half `distancePx` (two poops) further over `durationMs`
-(`boostPeakMul` on `fartMul`'s surge) with the fart face; a fart, a respawn or the run's end cancel it. Both halves run one **shared course**
+(`boostPeakMul` on `fartMul`'s surge) with the fart face; a fart, a respawn or the run's end cancel it.
+**The count's last second (plan 74, 1.1):** from "1" (`versus.countLockMs` 900 before GO, read from the pending
+step's timer, `Versus.countClock` → `msToGo` / `countTapVerdict` in `src/versus.js`, never `time.now`) a
+player's press is a start call, not a cancel: within `startBoost.preMs` (150) of GO it books the boost
+(`Play.bookStartBoost`), which `armStartBoost` starts at GO with "Perfect start!" and no after-GO window
+(one boost per GO); earlier it is "Too early!" (`spendStartBoost`): no boost at that GO, the count runs on,
+no slowdown. One call per GO per half (`Play.startMark`); a count held under an overlay or cancelled clears
+both (`clearStartMark`); a held key's auto-repeat (`PRESS_REPEAT`, set by `withInput`) never calls. The match
+start's count never cancels and books the same way (`Versus.onJoinInput` → `onCountInput`). The online race
+keeps the after-GO window only (D4; `tests/versusStart.test.js`). Both halves run one **shared course**
 (`createCourse(seed, this.tune, { shared: true })`: every draw per pair and purpose, the pair number standing
 in for the score gates, beans spawning into a full bag), while each player's mystery **draws** come
 from their own stream (`rngDraw`) on the **catch-up** table (`catchUpTier` / `catchUpDraws`: 10–24
@@ -232,8 +241,8 @@ never `time.now` against the arrival stamp, since Phaser's smoothed delta lets a
 raw clock after a frame hitch) toggle that
 player's ready (`Versus.onLevelTap(half)`, `readyHalves`; hints "Tap when ready" / "Ready! Waiting for
 P2…" with "Tap again to un-ready" under it, the 💰 hidden while ready); both ready runs the match-start
-3-2-1-GO (`startLevelCount` → `runCountdown`, holding while an overlay is open), a tap during it un-readies
-that player and cancels it (`cancelLevelCount`, a token), and GO's `beginLevel` ends both breaks in the same
+3-2-1-GO (`startLevelCount` → `runCountdown`, holding while an overlay is open), a tap during its "3" or "2"
+un-readies that player and cancels it (`cancelLevelCount`, a token; from "1" it is a start call, above), and GO's `beginLevel` ends both breaks in the same
 frame (the flush and the start boost again). The break's tap prompt, single player's too, breathes under a
 white glow copy (`Play.syncLevelHint` each frame on `hintPulse`, `TUNING.hintPulse`); `levelSubHint` is the
 smaller line under it: a match's un-ready line, or in one player the education gate's line after a refused

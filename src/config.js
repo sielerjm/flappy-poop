@@ -324,7 +324,11 @@ export const TUNING = {
     countdownMs: 900, // ms per countdown step (3, 2, 1, GO) once both players have claimed a slot; the race starts as GO appears (with the flush) and GO stays up one step
     // A flap within windowMs of GO (the match start or a level start) scrolls that half distancePx further
     // (two 96 px poops) over durationMs on a sine surge, the fart face on; once per start, a fart cancels it.
-    startBoost: { windowMs: 300, distancePx: 192, durationMs: 400 },
+    // From "1" (countLockMs before GO; plan 74, D1) a press no longer cancels a level's count: inside the last
+    // preMs it books the boost, which starts at GO ("Perfect start!", D3); earlier it spends that GO's boost
+    // ("Too early!", D2). One verdict per GO per half; the online race keeps the after-GO window only (D4).
+    countLockMs: 900,
+    startBoost: { windowMs: 300, distancePx: 192, durationMs: 400, preMs: 150 },
     resultPanelW: 820, // px width of the result panel (each player's column a half of it)
     ghostRangePx: 720, // px of distance difference within which the other poop shows in your lumen as a ghost
     ghostAlpha: 0.35, // 0–1 alpha of the ghost when the two are level; fades to 0 at ghostRangePx

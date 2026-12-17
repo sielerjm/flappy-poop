@@ -1,7 +1,7 @@
 import '../phaserReady.js'; // first: Phaser exists before this module runs (plan 35, 1.2)
 import { GAME_HEIGHT, FIELD, TUNING as T } from '../config.js';
 import { dailyDay, fieldWidth, overButtonsLayout, overHit, canRestart, versusPauseLayout, quitTap } from '../logic.js';
-import { versusLayout, joinButtonsLayout, createMatch, resetMatch, claimDevice, allClaimed, deviceLabel } from '../versus.js';
+import { versusLayout, joinButtonsLayout, createMatch, resetMatch, claimDevice, allClaimed, deviceLabel, sameDevice, msToGo, countTapVerdict } from '../versus.js';
 import { t, levelLabel, pauseBannerText, versusName } from '../i18n.js';
 import { raceOutcome } from '../tournament.js';
 import { openTournamentPanel, isTournamentPanelOpen, quitTournamentRace, ROUND_KEYS } from '../ui/tournamentPanel.js';
@@ -44,6 +44,7 @@ export class Versus extends Phaser.Scene {
     this.levelBeats = new Set(); // halves whose arrival beat (the levelSyncDelayMs timer) has passed: their taps count, their hint shows
     this.levelCountToken = 0; // bumped to cancel a running level count
     this.goToken = 0; // bumped by each GO: only the latest GO's beat hides countText
+    this.countClock = null; // { match, next, timer }: the running count's pending step (runCountdown; countVerdict reads it)
     this.homeTapFrame = -1; // the frame a tap landed on the join screen's Bracket: the halves do not claim that tap
     this.handedOff = false; // the result went to the tournament (Continue / Bracket): a second press does nothing
     this.outcome = null; // raceOutcome, fixed when both runs end (onRunEnded): never the scene's last match's (Phaser reuses the scene object)
@@ -148,9 +149,14 @@ export class Versus extends Phaser.Scene {
   /**
    * An input on the join screen from a device (Play.versusInput, or the pad through
    * onPadSelect): claim a slot for it (claimDevice: a touch takes its own half, a key
-   * group or a pad the first free slot). Both claimed → the countdown.
+   * group or a pad the first free slot). Both claimed → the countdown. During that countdown a
+   * claimed device's flap is a start call (onCountInput); it never cancels the match start.
    */
-  onJoinInput(device) {
+  onJoinInput(device, role, { repeat = false } = {}) {
+    if (this.match.status === 'countdown') {
+      this.onCountInput(device, role, repeat);
+      return;
+    }
     if (this.match.status !== 'join' || !device) return;
     if (device.kind === 'touch' && this.homeTapFrame === this.game.loop.frame) return; // that tap pressed Home
     const i = claimDevice(this.match, device);
@@ -158,6 +164,31 @@ export class Versus extends Phaser.Scene {
     sfx.pickup();
     this.refreshJoin();
     if (allClaimed(this.match)) this.startCountdown();
+  }
+
+  /**
+   * A flap under the match start's count (plan 74, 1.1): from "1" it books or spends that half's start
+   * boost (startCall); earlier it does nothing, as before. A power key, an unclaimed device and a held
+   * key's auto-repeat do nothing.
+   */
+  onCountInput(device, role, repeat) {
+    if (role !== 'flap' || repeat || !device) return;
+    const i = this.match.slots.findIndex((s) => sameDevice(s.device, device));
+    const half = i < 0 ? null : this.halves()[i];
+    if (half) this.startCall(half, this.countVerdict());
+  }
+
+  /** What a press does to the running count now (countTapVerdict on the pending step's timer). */
+  countVerdict() {
+    const c = this.countClock;
+    const ms = c && c.match === this.match ? msToGo(c.next, c.timer?.getRemaining?.(), T.versus.countdownMs) : null;
+    return countTapVerdict(ms, { lockMs: T.versus.countLockMs, preMs: T.versus.startBoost.preMs });
+  }
+
+  /** A press in the lock window: 'early' spends this half's boost for the coming GO, 'perfect' books it (one verdict per GO). */
+  startCall(half, verdict) {
+    if (verdict === 'early') half.spendStartBoost?.();
+    else if (verdict === 'perfect') half.bookStartBoost?.();
   }
 
   /** 3, 2, 1, GO, then both halves launch together. */
@@ -178,18 +209,23 @@ export class Versus extends Phaser.Scene {
    * restarts (a new match object) or the match leaves `status`. With `hold`, a step that finds an
    * overlay open (Settings from P1's tray) waits for it to close, then shows the step before it
    * again for a full beat: closing an overlay arms P1's resume lockout, and a GO right after it
-   * would swallow P1's first flap.
+   * would swallow P1's first flap. `countClock` keeps the pending step and its timer, so a press can
+   * tell how far GO is (countVerdict; plan 74, 1.1); a hold clears both halves' start marks.
    */
   runCountdown(onGo, { status, hold = false, alive = null, onStart = null }) {
     const match = this.match;
     const steps = ['3', '2', '1', t(this.locale, 'versusGo')];
     let i = 0;
     let held = false;
+    const pending = (ms, next) => {
+      this.countClock = { match, next, timer: this.time.delayedCall(ms, tick) };
+    };
     const tick = () => {
       if (!this.sys.isActive() || this.match !== match || match.status !== status || (alive && !alive())) return;
       if (hold && this.overlayOpen()) {
+        if (!held) for (const half of this.halves()) half?.clearStartMark?.();
         held = true;
-        this.time.delayedCall(100, tick);
+        pending(100, Math.max(0, i - 1));
         return;
       }
       if (held) {
@@ -200,6 +236,7 @@ export class Versus extends Phaser.Scene {
       this.countText.setText(steps[i]).setVisible(true).setScale(1.3);
       this.tweens.add({ targets: this.countText, scale: 1, duration: T.versus.countdownMs * 0.6, ease: 'Back.easeOut' });
       if (i === steps.length - 1) {
+        this.countClock = null; // GO's tick has run: a press now is the after-GO window's (Play.tryStartBoost)
         this.flush();
         const token = ++this.goToken;
         onGo();
@@ -210,9 +247,9 @@ export class Versus extends Phaser.Scene {
       }
       sfx.score();
       i += 1;
-      this.time.delayedCall(T.versus.countdownMs, tick);
+      pending(T.versus.countdownMs, i);
     };
-    this.time.delayedCall(0, tick); // never synchronously: a rematch starts this inside create(), before the scene is active
+    pending(0, 0); // never synchronously: a rematch starts this inside create(), before the scene is active
   }
 
   /** GO's toilet flush (ToiletFlush_Win.mp3), or the step blip when it did not load. */
@@ -282,13 +319,22 @@ export class Versus extends Phaser.Scene {
    * A tap on a half in its level break (Play.applyChrome 'resume': a touch, a flap key, a pad's A
    * or B, never while a shared pause is on). After the half's arrival beat it toggles that player's
    * ready; both ready starts the shared 3-2-1-GO, and a tap during the count takes that player's
-   * ready back and cancels it (to shop again or take a break).
+   * ready back and cancels it (to shop again or take a break). From "1" the count is locked (plan 74,
+   * D1): the tap is a start call instead (startCall: "Too early!" or the booked boost), and a held key's
+   * auto-repeat (`repeat`) there does nothing.
    */
-  onLevelTap(half) {
+  onLevelTap(half, { repeat = false } = {}) {
     if (this.match.status !== 'playing') return;
     const i = this.halves().indexOf(half);
     if (i < 0 || !half.levelBreak || half.state !== 'paused' || half.shopOpen || !this.beatPassed(i)) return;
     if (this.readyHalves.has(i)) {
+      if (this.levelStage === 'count') {
+        const verdict = this.countVerdict();
+        if (verdict !== 'cancel') {
+          if (!repeat) this.startCall(half, verdict);
+          return;
+        }
+      }
       this.readyHalves.delete(i);
       if (this.levelStage === 'count') this.cancelLevelCount();
     } else {
@@ -317,6 +363,8 @@ export class Versus extends Phaser.Scene {
     this.levelStage = null;
     this.levelCountToken += 1;
     this.goToken += 1;
+    this.countClock = null;
+    for (const half of this.halves()) half?.clearStartMark?.();
     this.countText.setVisible(false);
   }
 

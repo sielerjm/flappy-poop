@@ -232,9 +232,14 @@ export function pressFacts(event, kind, now) {
   return { trusted: event.isTrusted === true, recent: now - ts >= -1 && now - ts < RECENT_MS, ts };
 }
 
-/** Run fn with STAMP describing `event` (null for a pad press). A nested press puts the outer one back. */
+/** The press being handled is a held key's auto-repeat (event.repeat; set by withInput): a count's start call ignores it (plan 74, 1.1). */
+let PRESS_REPEAT = false;
+
+/** Run fn with STAMP describing `event` (null for a pad press), and PRESS_REPEAT its repeat flag. A nested press puts the outer one back. */
 function withInput(event, kind, fn) {
   const was = [STAMP.active, STAMP.trusted, STAMP.recent, STAMP.ts];
+  const wasRepeat = PRESS_REPEAT;
+  PRESS_REPEAT = Boolean(event?.repeat);
   const facts = pressFacts(event, kind, globalThis.performance?.now?.() ?? 0);
   STAMP.active = true;
   STAMP.trusted = facts.trusted;
@@ -244,6 +249,7 @@ function withInput(event, kind, fn) {
     return fn();
   } finally {
     [STAMP.active, STAMP.trusted, STAMP.recent, STAMP.ts] = was;
+    PRESS_REPEAT = wasRepeat;
   }
 }
 
@@ -415,6 +421,7 @@ export class Play extends Phaser.Scene {
     this.fartDurationMs = 0;
     this.fartPeak = 1;
     this.boostArmedAt = null; // a match's GO (startRace, beginLevel): the scene clock the start-boost window opened at
+    this.startMark = null; // 'booked' | 'spent': this half's call in the count's last second, used up at GO (plan 74, 1.1)
     this.boost = null; // { elapsed, peak } while a start boost scrolls this half ahead
     this.charged = false;
     this.stinkFrame = 0; // which stink frame is up while charged (0 = A, 1 = B)
@@ -1583,10 +1590,37 @@ export class Play extends Phaser.Scene {
     this.armStartBoost();
   }
 
-  /** A match's GO: a flap within versus.startBoost.windowMs from now earns the start boost (tryStartBoost). */
+  /**
+   * A match's GO: a flap within versus.startBoost.windowMs from now earns the start boost (tryStartBoost).
+   * A call made in the count's last second is used up here (plan 74, 1.1): a booked boost starts now with
+   * "Perfect start!" and opens no window (one boost per GO); a spent one opens no window either.
+   */
   armStartBoost() {
     this.endBoost();
-    this.boostArmedAt = this.match ? this.time.now : null;
+    const mark = this.startMark;
+    this.startMark = null;
+    this.boostArmedAt = this.match && !mark ? this.time.now : null;
+    if (this.match && mark === 'booked' && this.beginStartBoost()) this.showStartCall('versusPerfectStart');
+  }
+
+  /** The count's last startBoost.preMs (Versus.startCall 'perfect'): the boost waits for GO. False when this GO already has a call. */
+  bookStartBoost() {
+    if (this.startMark) return false;
+    this.startMark = 'booked';
+    return true;
+  }
+
+  /** A press in the count's lock before the perfect window (Versus.startCall 'early'): "Too early!", no boost at this GO; the count runs on. */
+  spendStartBoost() {
+    if (this.startMark) return false;
+    this.startMark = 'spent';
+    this.showStartCall('versusTooEarly');
+    return true;
+  }
+
+  /** The count held under an overlay or was cancelled: this half's call is forgotten (Versus.runCountdown, cancelLevelCount). */
+  clearStartMark() {
+    this.startMark = null;
   }
 
   /**
@@ -1598,7 +1632,13 @@ export class Play extends Phaser.Scene {
     if (this.boostArmedAt == null) return false;
     const inWindow = this.time.now - this.boostArmedAt <= T.versus.startBoost.windowMs;
     this.boostArmedAt = null;
-    if (!inWindow || this.state !== 'playing' || this.effects.powerActive()) return false;
+    if (!inWindow) return false;
+    return this.beginStartBoost();
+  }
+
+  /** The start boost itself (tryStartBoost, or a booked one at GO): the surge and the fart face; never over a fart or off the run. */
+  beginStartBoost() {
+    if (this.state !== 'playing' || this.effects.powerActive()) return false;
     const b = T.versus.startBoost;
     this.boost = { elapsed: 0, peak: boostPeakMul(b.distancePx, b.durationMs, this.diff.pipeSpeed) };
     this.refreshPoopLook();
@@ -4053,7 +4093,7 @@ export class Play extends Phaser.Scene {
           // break, it toggles that player's ready (Versus.onLevelTap: both ready start the count).
           const host = this.versusHost();
           if (host?.isPaused?.()) host.setPaused(false);
-          else if (this.levelBreak) host?.onLevelTap?.(this);
+          else if (this.levelBreak) host?.onLevelTap?.(this, { repeat: PRESS_REPEAT });
         } else {
           this.resumePlay();
         }
@@ -4350,7 +4390,7 @@ export class Play extends Phaser.Scene {
     const host = this.versusHost();
     if (!host || !this.match) return;
     if (this.match.status !== 'playing') {
-      host.onJoinInput?.(device, role);
+      host.onJoinInput?.(device, role, { repeat: PRESS_REPEAT });
       return;
     }
     const half = this.matchHalf(device);
@@ -5641,7 +5681,17 @@ export class Play extends Phaser.Scene {
   /** Fade a "+3" / "−3" in and out; a new hit restarts it with its own text and colour and re-enters it at the bottom of the stack. */
   showScorePopup(kind, mult = 1, pairs = 0, level = 1, perLevel = undefined) {
     const p = scorePopup(kind, T, mult, pairs, level, perLevel);
-    if (!p) return;
+    if (p) this.flashItemPopup(p);
+  }
+
+  /** A match's start call on this half, in the item popup's row (plan 74, 1.1): "Too early!" in the −3's red, "Perfect start!" in gold. */
+  showStartCall(key) {
+    if (!this.scorePopup) return;
+    this.flashItemPopup({ text: t(this.locale, key), color: key === 'versusTooEarly' ? T.popup.bacteriaColor : T.mystery.color });
+  }
+
+  /** The item popup: { text, color } fades in and out, entering at the bottom of the stack. */
+  flashItemPopup(p) {
     this.popupTween?.stop();
     this.scorePopup.setText(p.text).setAlpha(0);
     if (this.scorePopup.style.color !== p.color) this.scorePopup.setColor(p.color); // setColor always redraws; setText skips the same string
@@ -6499,6 +6549,7 @@ export class Play extends Phaser.Scene {
   endRun({ report = true } = {}) {
     this.closeShop({ silent: true });
     this.boostArmedAt = null;
+    this.startMark = null;
     this.endBoost();
     this.endSweep(); // a death mid-sweep leaves the pairs in place, opaque
     this.state = 'dead';
@@ -7405,6 +7456,7 @@ export class Play extends Phaser.Scene {
    */
   startRespawn() {
     this.boostArmedAt = null;
+    this.startMark = null;
     this.boost = null; // the world halts for the respawn; the face is the tumble's
     this.scrollMul = 1;
     this.state = 'respawn';

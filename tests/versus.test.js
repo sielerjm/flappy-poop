@@ -466,3 +466,46 @@ test('the start boost: a flap inside a short window after GO earns two poop widt
   assert.ok(T.versus.resultPanelW >= 760 && T.versus.resultPanelW <= 1000, `resultPanelW ${T.versus.resultPanelW}`);
 });
 
+
+// ---- plan 74, 1.1: the count locks at "1"; a press within startBoost.preMs of GO books the start boost
+import { COUNT_GO_STEP, msToGo, countTapVerdict } from '../src/versus.js';
+
+const VERDICT = { lockMs: T.versus.countLockMs, preMs: T.versus.startBoost.preMs };
+
+test('the plan 74 numbers (D1, D3): locked from "1" (900 ms before GO), the perfect start the last 150 ms, inside the after-GO window', () => {
+  assert.equal(T.versus.countLockMs, 900);
+  assert.equal(T.versus.startBoost.preMs, 150);
+  assert.equal(T.versus.countLockMs, T.versus.countdownMs, 'the lock is the "1" step, no more and no less');
+  assert.ok(T.versus.startBoost.preMs > 0 && T.versus.startBoost.preMs < T.versus.countLockMs);
+  assert.ok(T.versus.startBoost.preMs <= T.versus.startBoost.windowMs, 'the window before GO is no wider than the one after it');
+  assert.equal(COUNT_GO_STEP, 3, '3, 2, 1, GO');
+});
+
+test('msToGo: the pending step timer\'s time left plus a step for every step between it and GO; null once GO has run', () => {
+  const cd = 900;
+  assert.equal(msToGo(3, 900, cd), 900, '"1" just shown: GO is its full step away');
+  assert.equal(msToGo(3, 10, cd), 10);
+  assert.equal(msToGo(2, 300, cd), 1200, '"2" up: one more step after the pending one');
+  assert.equal(msToGo(1, 900, cd), 2700, '"3" up');
+  assert.equal(msToGo(0, 0, cd), 2700, 'before the first tick');
+  assert.equal(msToGo(3, 0, cd), 0, 'GO is due, its tick has not run');
+  assert.equal(msToGo(3, -40, cd), 0, 'a timer past due after a hitch reads as due, never negative');
+  assert.equal(msToGo(2, 50, cd), 950, 'a held step replayed: the poll\'s remainder plus the replayed "1"');
+  assert.equal(msToGo(4, 500, cd), null, 'GO\'s tick has run');
+  assert.equal(msToGo(null, 500, cd), null);
+  assert.equal(msToGo(3, Number.NaN, cd), 0, 'an unreadable timer reads as due');
+});
+
+test('countTapVerdict (D1 to D3): cancel above the lock, early inside it, perfect within preMs of GO, go once GO has run', () => {
+  assert.equal(countTapVerdict(2700, VERDICT), 'cancel');
+  assert.equal(countTapVerdict(901, VERDICT), 'cancel', '"2" still up');
+  assert.equal(countTapVerdict(900, VERDICT), 'early', '"1" just shown');
+  assert.equal(countTapVerdict(899, VERDICT), 'early');
+  assert.equal(countTapVerdict(151, VERDICT), 'early');
+  assert.equal(countTapVerdict(150, VERDICT), 'perfect');
+  assert.equal(countTapVerdict(149, VERDICT), 'perfect');
+  assert.equal(countTapVerdict(0, VERDICT), 'perfect', 'a due timer whose GO tick has not run');
+  assert.equal(countTapVerdict(msToGo(3, -40, 900), VERDICT), 'perfect', 'a negative remaining is GO due');
+  assert.equal(countTapVerdict(null, VERDICT), 'go', 'after GO: today\'s after-GO rule (Play.tryStartBoost)');
+  assert.equal(countTapVerdict(msToGo(2, 50, 900), VERDICT), 'cancel', 'a held step replayed is not yet the lock');
+});

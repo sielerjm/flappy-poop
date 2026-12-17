@@ -8,6 +8,18 @@ import { LOCALES } from './i18n.js';
 
 export const CHANGELOG = [
   {
+    version: '0.42.0',
+    date: '17 Dec 2026',
+    notes: {
+      en: [
+        '👥 Two players: a tap on the last "1" no longer stops the count. Press right at GO for a perfect start; too early and you miss the boost.',
+      ],
+      'zh-Hans': [
+        '👥 双人模式：倒数到最后的“1”时点击不会再中断倒数。正好在“出发！”时按下就是完美起步；按得太早就没有加速。',
+      ],
+    },
+  },
+  {
     version: '0.41.2',
     date: '17 Dec 2026',
     notes: {

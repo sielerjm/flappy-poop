@@ -294,3 +294,32 @@ export function catchUpDraws(tier, t) {
   }
   return base;
 }
+
+/** The count's steps are 3, 2, 1, GO (Versus.runCountdown): GO is step 3. */
+export const COUNT_GO_STEP = 3;
+
+/**
+ * Time left to GO in a split-screen count (plan 74, 1.1): `stepIndex` is the step the pending timer
+ * shows next (0 = "3" … 3 = GO), `remainingMs` that timer's time left (TimerEvent.getRemaining, the
+ * clock that fires GO, never time.now: the two drift up to ~100 ms apart after a hitch). Each step
+ * between the pending one and GO adds countdownMs. A timer past due (or unreadable) reads 0: GO is due.
+ * null once GO's tick has run (no step pending).
+ */
+export function msToGo(stepIndex, remainingMs, countdownMs) {
+  if (stepIndex == null || !Number.isFinite(stepIndex) || stepIndex > COUNT_GO_STEP) return null;
+  const left = Number.isFinite(remainingMs) ? Math.max(0, remainingMs) : 0;
+  return left + Math.max(0, COUNT_GO_STEP - stepIndex) * countdownMs;
+}
+
+/**
+ * What a press does to the count (D1 to D3): 'cancel' while GO is more than lockMs away ("3", "2": the
+ * ready is taken back, as before), 'early' inside the lock before the last preMs ("Too early!": that
+ * GO's start boost is spent, the count runs on), 'perfect' within preMs of GO (the boost is booked and
+ * starts at GO), 'go' once GO has run (msToGo null: Play.tryStartBoost's after-GO window).
+ */
+export function countTapVerdict(ms, { lockMs, preMs }) {
+  if (ms == null) return 'go';
+  if (ms > lockMs) return 'cancel';
+  if (ms > preMs) return 'early';
+  return 'perfect';
+}
