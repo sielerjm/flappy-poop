@@ -302,9 +302,9 @@ bracket's Play, and a result panel's Continue) the panel shows **Up next** (plan
 `versus.keys` flap keys, "a controller" when a pad is connected, "tap your half" on a touch screen); ‹ Back to the
 bracket, Play starts the race. On a fresh page the lobby offers **Same players as last time** (plan 74, 1.6;
 `rosterStore` in `tournamentRecent.js`, key `tournamentRosterKey`): the lineup written at Start, live 24 h after it,
-with no id in it (a guest's name, the host as `{ host: true }` resolved from this device's save, a pasted player as its
-Recent entry's id, an empty row once that entry is gone); pruned at boot with Recent, and ✕, Forget all and Sign out
-clear it; once this page starts a tournament or takes the roster the button is gone. A player with a username opens the lobby already
+holding no id that Recent does not (a guest's name, the host as `{ host: true }` resolved from this device's save, a
+pasted player as its Recent entry's id, an empty row once that entry is gone); pruned at boot after Recent, which also
+drops a row's id once its Recent entry is gone (stage review 1), and ✕, Forget all and Sign out clear it; once this page starts a tournament or takes the roster the button is gone. A player with a username opens the lobby already
 as row 1 (`tournamentPanel.js` makes it as that button does), else two Guests; the card's **?**
 opens the help card (`view: 'help'`, Got it back to the lobby; with 🌐 on it reads `onlineHowTitle` / `onlineHowBody`, how to invite and join first, then a line on tournaments, else `tournamentHowTitle` / `tournamentHowBody`; the online home shows **?** too, a room screen does not, since the help view holds the poll's re-render), its ✕ / Esc / the pad's B leaves for
 single player (a paste field closes first). The lobby rows outlive the panel (module state), so the next

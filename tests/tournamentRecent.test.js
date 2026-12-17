@@ -229,6 +229,22 @@ test('the roster is pruned at load with Recent; forgetting a Recent entry (✕) 
   assert.equal(mem.has(LEADERBOARD.tournamentRosterKey), false);
 });
 
+test('the load-time prune strips a roster id whose Recent entry is gone (D5: no id outside Recent); a live one stays', () => {
+  const mem = new Map();
+  const first = NOW - 7 * 24 * H + H; // first kept 1 h short of the 7-day limit
+  mem.set(LEADERBOARD.tournamentRecentKey, JSON.stringify([entry(1, NOW, first)]));
+  rosterStore(fakeStorage(mem)).save(lineup(), NOW);
+  pruneRecentAtLoad(NOW + H / 2, fakeStorage(mem));
+  assert.ok(mem.get(LEADERBOARD.tournamentRosterKey).includes(id(1)), 'its Recent entry still lives: the reference stays');
+  pruneRecentAtLoad(NOW + 2 * H, fakeStorage(mem));
+  assert.equal(mem.has(LEADERBOARD.tournamentRecentKey), false, 'Recent is gone at the 7-day limit');
+  const raw = mem.get(LEADERBOARD.tournamentRosterKey);
+  assert.ok(raw, 'the roster itself is still live (24 h after Start)');
+  assert.ok(!raw.includes(id(1)), `no id outside Recent: ${raw}`);
+  const back = rosterStore(fakeStorage(mem)).load(NOW + 2 * H, hostSave);
+  assert.deepEqual(back.map((p) => p?.name ?? null), ['Me', 'Grandma', null, 'JollyPlunger042'], 'the pasted seat comes back empty');
+});
+
 test('the panel writes the roster at Start and offers "Same players as last time" on a fresh page', () => {
   const panel = readFileSync(new URL('../src/ui/tournamentPanel.js', import.meta.url), 'utf8');
   const fn = (name) => panel.slice(panel.indexOf(`function ${name}(`), panel.indexOf('\n}\n', panel.indexOf(`function ${name}(`)));

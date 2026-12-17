@@ -99,43 +99,54 @@ function dropKey(storage, key) {
   }
 }
 
-/** Once at page load (main.js): write the pruned list back, or remove a key with nothing live left. No write when nothing changed. */
-export function pruneRecentAtLoad(now = Date.now(), storage = browserStorage()) {
+const parseJson = (raw) => {
   try {
-    const roster = storage?.getItem(LEADERBOARD.tournamentRosterKey);
-    if (roster != null) {
-      let parsed = null;
-      try {
-        parsed = JSON.parse(roster);
-      } catch {
-        parsed = null;
-      }
-      if (!rosterRows(parsed, now)) storage.removeItem(LEADERBOARD.tournamentRosterKey);
-    }
+    return JSON.parse(raw);
   } catch {
-    // blocked storage
+    return null;
   }
+};
+
+/**
+ * Once at page load (main.js): write the pruned list back, or remove a key with nothing live left; then
+ * the roster: removed once expired, and a pasted player's id whose Recent entry is gone is dropped from
+ * its row (an empty row on restore), so no id outlives Recent (D5; stage review 1). No write when nothing changed.
+ */
+export function pruneRecentAtLoad(now = Date.now(), storage = browserStorage()) {
+  let live = null; // the ids still in Recent; null when storage could not be read
   try {
     const key = LEADERBOARD.tournamentRecentKey;
     const raw = storage?.getItem(key);
-    if (raw == null) return;
-    let parsed = null;
-    try {
-      parsed = JSON.parse(raw);
-    } catch {
-      parsed = null;
+    const list = raw == null ? [] : recentList(parseJson(raw), now);
+    live = new Set(list.map((e) => e.id));
+    if (raw != null) {
+      if (!list.length) storage.removeItem(key);
+      else if (JSON.stringify(list) !== raw) storage.setItem(key, JSON.stringify(list));
     }
-    const list = recentList(parsed, now);
-    if (!list.length) storage.removeItem(key);
-    else if (JSON.stringify(list) !== raw) storage.setItem(key, JSON.stringify(list));
   } catch {
     // blocked or full storage: the next load prunes it
+  }
+  try {
+    const raw = storage?.getItem(LEADERBOARD.tournamentRosterKey);
+    if (raw == null) return;
+    const parsed = parseJson(raw);
+    const rows = rosterRows(parsed, now);
+    if (!rows) {
+      storage.removeItem(LEADERBOARD.tournamentRosterKey);
+      return;
+    }
+    if (!live) return;
+    const kept = rows.map((r) => (r && typeof r === 'object' && 'id' in r && !(typeof r.id === 'string' && live.has(r.id)) ? {} : r));
+    const next = JSON.stringify({ ...parsed, rows: kept });
+    if (next !== raw) storage.setItem(LEADERBOARD.tournamentRosterKey, next);
+  } catch {
+    // blocked or full storage
   }
 }
 
 // ---------------------------------------------------------------------------
 // The last roster (plan 74, 1.6): "Same players as last time" after a reload. Written at Start, live for
-// 24 h after it. No id is stored here (D5): a guest keeps its name, the host is a flag resolved from this
+// 24 h after it. No id outside Recent (D5): a guest keeps its name, the host is a flag resolved from this
 // device's save, a pasted player is a reference to its Recent entry (gone from Recent: an empty row).
 
 const rosterRow = (r) =>
