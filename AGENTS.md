@@ -1957,7 +1957,13 @@ src/
                             stop() (online_beat(false) at once; { quiet: true } sends
                             nothing), hide() (pagehide: the keepalive beacon) and show()
                             (pageshow from the back-forward cache: beats again).
-                            tests/onlineFriends.test.js.
+                            Plan 74 (4.1): mintCode() (mint_friend_code: { code, expiresAt }
+                            on this device's clock from the server's expires_ms - server_ms)
+                            and redeemCode(code) (redeem_friend_code: { status pending |
+                            accepted | already, name }; a code that is not six digits from 1
+                            costs no call); friendCodeErrorKey (one line for both of redeem's
+                            'rate limited'), redeemKey, codeLeftMs / codeMinutesLeft /
+                            codeLive, spacedCode. tests/onlineFriends.test.js.
   onlineRace.js             Online race (🌐, plan 39, 1.7a, 1.7b) per-frame rules, NO
                             Phaser/DOM/timers: raceStartPlan (room → seed, names, seat,
                             agreed width, round), countdownStep, localPhase, linkQuality,
@@ -2510,6 +2516,13 @@ src/
                             once a second by inviteTick) and ✕ to turn it down; a row wraps its
                             buttons under the name (`.slot.fr`) when the name does not fit, so a
                             long name never clips the time; ✉️ n beside the 🤝 Friends button.
+                            Plan 74 (4.1, D13 (a)): the screen's top is My friend code (Get my
+                            code; then the code large, its minutes left redrawn by codeTick,
+                            Copy through the panel's ui.copy and New code) and Add by code ▾
+                            (the pairing keypad; Add redeems). A refusal is a line beside what
+                            was tapped (st.codeErr; the redeem's while the same digits are
+                            typed), not the status line under the keypad. While a code is live
+                            pollFriends reads friend_list whole (no push tells the owner).
                             Plain DOM over onlineFriends and onlineInvites.
                             tests/onlineFriendsPanel.test.js, tests/onlineInvitesPanel.test.js.
     savePanel.js            Plain DOM panel over the canvas (plan 44: one 420 px card).
@@ -3740,7 +3753,7 @@ db/schema.sql               Supabase schema: scores table (player_id = save-code
                             player, who answers it as any request; 5 failed redeems per device
                             and 20 per IP in 10 minutes, 200 a minute in all, then
                             send_friend_request's caps ('bad code', 'no code', 'rate limited',
-                            'busy'). Both are in ONLINE_RPCS with no caller until Stage 4.
+                            'busy'). Both are in ONLINE_RPCS; their client is Stage 4's (src/onlineFriends.js, the Friends screen's top).
                             `online_live_check.mjs --live` adds the friend-code probe's own
                             line (fc), outside its 14 steps.
                             Invites (4.1, tests/schemaInvites.test.js): the invites table (id, from_uid the
@@ -4174,7 +4187,8 @@ tests/                      node --test (schema.test.js, schemaOnline.test.js, s
   onlineFriends.test.js     src/onlineFriends.js: the lists and their sort, the opponents (a
                             null peer, blocked, asked), offer(), ask / accept / block errors,
                             createStatusBeat (start, stop quiet and loud, hide, show, 'not
-                            trusted', one timer), beatMs under half of the schema's c_fresh
+                            trusted', one timer), beatMs under half of the schema's c_fresh;
+                            plan 74: mintCode / redeemCode, their error words, the code's time
   onlineInvites.test.js     src/onlineInvites.js (4.2): rows taken whole, the ring and m:ss from the
                             server's times, one incoming per friend, the topic's events, the error
                             words, load / accept / decline / expiry
@@ -5183,7 +5197,7 @@ Commits follow `type(scope): summary` (`feat`, `fix`, `docs`, `chore`, `test`, `
   older clients are told to update) and never reuses a server event name.
   A new online function goes in `ONLINE_RPCS` as well as the schema header
   (`tests/onlineNet.test.js` keeps them equal). Friends (3.1) name another player only by
-  a peer handle (`peer` in `online_history()` and `friend_list()`), never an id or a name. The client (3.3) lives in `src/onlineFriends.js` and `src/ui/onlineFriendsViews.js` (`TUNING.online.status`: `beatMs` 20 s, tied below half of the schema's `c_fresh` by a test; `pollMs` 10 s; `badgeMs` 30 s; `opponents` 5). The status beat (`Play.onlineStatusBeat()`, once per page; pagehide sends `online_beat(false)` through `onlineNet.beacon`, pageshow beats again) starts on link in the 🌐 window and after pairing, and stops with `online_beat(false)` on 🌐 off, ✕ and Leave after a race; it is quiet on stepping aside and on Sign out / Sign in and is kept through the race hand-off. It never runs outside online mode: `tests/onlineFriends.test.js` checks that `tournamentPanel.js` is the only caller. The results panel offers Add as a friend only once the report is agreed. The 39 friend strings (`friendsButton` to `friendResultPair`) carry rows in `TRANSLATION_NOTES.md`. The server's event names on
+  a peer handle (`peer` in `online_history()` and `friend_list()`), never an id or a name. The client (3.3) lives in `src/onlineFriends.js` and `src/ui/onlineFriendsViews.js` (`TUNING.online.status`: `beatMs` 20 s, tied below half of the schema's `c_fresh` by a test; `pollMs` 10 s; `badgeMs` 30 s; `opponents` 5). The status beat (`Play.onlineStatusBeat()`, once per page; pagehide sends `online_beat(false)` through `onlineNet.beacon`, pageshow beats again) starts on link in the 🌐 window and after pairing, and stops with `online_beat(false)` on 🌐 off, ✕ and Leave after a race; it is quiet on stepping aside and on Sign out / Sign in and is kept through the race hand-off. It never runs outside online mode: `tests/onlineFriends.test.js` checks that `tournamentPanel.js` is the only caller. The results panel offers Add as a friend only once the report is agreed. The 39 friend strings (`friendsButton` to `friendResultPair`) and plan 74's 15 friend-code strings (`friendsMyCode` to `friendCodeTooMany`) carry rows in `TRANSLATION_NOTES.md`. The server's event names on
   `room:<code>` are hints: the transport confirms them with `room_state`, since a
   seated peer can broadcast those names too.
   The sign-in side (enter, claim, devices, pairing, leave) lives in

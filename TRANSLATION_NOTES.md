@@ -711,9 +711,9 @@ Tournaments: with 🌐 off (wide screens), 2 to 8 players race two at a time on 
 | onlineRaceLost | Lost (a Recent races row) | 输 |
 | onlineRaceDraw | Draw (a Recent races row: both scored the same, and every tiebreak too) | 平 |
 | friendsButton | 🤝 Friends (the 🤝 Friends button on the 🌐 online home (a yellow badge beside it counts friend requests waiting for an answer, online mode only)) | 🤝 好友 |
-| friendsLead | Players you raced and added (the Friends screen's lead line) | 和你比过赛、加了好友的玩家 |
+| friendsLead | Players you raced or swapped codes with (the Friends screen's lead line; plan 74: a friend now also comes from a friend code) | 和你比过赛或交换过好友码的玩家 |
 | friendsList | Friends ({n}) (the Friends section heading; {n} is how many friends) | 好友（{n}） |
-| friendsNone | No friends yet. Finish a saved race with someone, then add them below or on the results screen. (no friends yet (a friend can only come from a saved online race together: no search, by design)) | 还没有好友。和别人完成一场已保存的比赛，然后在下面或结果画面加对方为好友。 |
+| friendsNone | No friends yet. Swap friend codes above, or finish a saved race with someone and add them below or on the results screen. (no friends yet (a friend comes from a friend code swapped with someone, or a saved online race together: no search, by design)) | 还没有好友。在上面交换好友码，或和别人完成一场已保存的比赛，然后在下面或结果画面加对方为好友。 |
 | friendsAskedYou | Asked to be your friend (section heading: players who asked to be your friend (Accept / Decline)) | 想加你为好友 |
 | friendsYouAsked | Waiting for an answer (section heading: friend requests you sent that are not answered yet) | 等待对方回复 |
 | friendsOpponents | Recent opponents (section heading: recent online opponents you could add) | 最近的对手 |
@@ -750,6 +750,21 @@ Tournaments: with 🌐 off (wide screens), 2 to 8 players race two at a time on 
 | friendResultIsFriend | {name} is your friend (the results panel when the opponent is already a friend; {name} is the opponent) | {name} 是你的好友 |
 | friendResultPair | Pair this device to add friends from your next races (the results panel's friend line on a device waiting to pair: its race is saved, but only a race between two paired devices lets the players become friends, so pairing helps the next races, not this one) | 配对这台设备后，可以从之后的比赛中加好友 |
 | friendInvite | Invite (the button on a 🟢 online friend's row on the Friends screen: sends them an invite to race (it lasts 2 minutes)) | 邀请 |
+| friendsMyCode | My friend code (the Friends screen's first section heading (plan 74): your own 6-digit friend code, which a friend types to send you a friend request) | 我的好友码 |
+| friendCodeGet | Get my code (button under My friend code when no code is live: makes a new 6-digit code (10 an hour at most)) | 获取好友码 |
+| friendCodeNew | New code (button beside a live code: makes a new one and ends the old one) | 换个新码 |
+| friendCodeLeft | {n} min left (under the shown code; {n} is the whole minutes until it stops working (15 at most)) | 还剩 {n} 分钟 |
+| friendCodeHow | Send this code to a friend: they tap Add by code and type it. It works for 15 minutes and up to 5 friends. (the line under a live code (the button word matches friendsAddByCode)) | 把这个码发给朋友，让对方点“用码加好友”并输入。15 分钟内有效，最多可加 5 位好友。 |
+| friendCodeExpired | Your code ran out. Get a new one when you need it. (under My friend code after the 15 minutes are up) | 你的好友码已过期，需要时再获取一个新的吧。 |
+| friendsAddByCode | Add by code (button (and the keypad's heading) on the Friends screen: type a friend's 6-digit friend code) | 用码加好友 |
+| friendCodeAddHow | Type your friend's 6-digit code. They get a friend request to accept. (the line above the keypad under Add by code) | 输入朋友的 6 位好友码，对方会收到一条好友请求。 |
+| friendCodeGo | Add (the keypad's go key under Add by code (short: it sits in a key)) | 添加 |
+| friendCodeCopied | Friend code copied (status line after Copy on your friend code) | 好友码已复制 |
+| friendCodeMintLimited | You've made a lot of codes. Try again in an hour. (Get my code / New code refused: 10 codes an hour at most) | 你生成的好友码太多了，一小时后再试吧。 |
+| friendCodeBusy | Busy right now. Try again in a moment. (a friend-code call the server could not do just then) | 现在有点忙，请稍后再试。 |
+| friendCodeNone | That code doesn't work. Check it with your friend, or ask for a new one. (Add by code refused: the code is wrong, ran out or was used up (deliberately one answer for all of them)) | 这个码不能用。请和朋友核对一下，或者请对方发个新码。 |
+| friendCodeBad | A friend code is 6 digits and doesn't start with 0. (Add by code: what was typed cannot be a code) | 好友码是 6 位数字，而且不以 0 开头。 |
+| friendCodeTooMany | Too many tries for now. Try again later. (Add by code refused: too many wrong codes from this device, or too many friend requests (one answer for both)) | 尝试次数太多了，请稍后再试。 |
 | inviteFromSub | ✉️ invites you to race (under a friend's name on the Friends screen while their invite is live (replaces the Online word)) | ✉️ 邀请你比赛 |
 | inviteJoinLabel | Join {name}'s race (screen-reader label of the ✉️ button (a ring of the time left and m:ss); tapping it joins the friend's room; {name} is the friend) | 加入 {name} 的比赛 |
 | inviteDeclineLabel | Turn down {name}'s invite (screen-reader label of the ✕ beside the ✉️; {name} is the friend) | 拒绝 {name} 的邀请 |

@@ -26,6 +26,14 @@ export function installPanelDom() {
           el.className = [...s].join(' ');
         },
         contains: (c) => set().has(c),
+        toggle: (c, on) => {
+          const s = set();
+          const want = on ?? !s.has(c);
+          if (want) s.add(c);
+          else s.delete(c);
+          el.className = [...s].join(' ');
+          return want;
+        },
       };
     },
   });
