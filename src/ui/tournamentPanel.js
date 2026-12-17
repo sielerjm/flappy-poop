@@ -64,6 +64,7 @@ export const ROUND_KEYS = { quarter: 'tournamentQuarter', semi: 'tournamentSemi'
 const CSS = `
 ${panelFrameCss(PANEL_ID, { width: 560 })}
 #${PANEL_ID} .card:focus { outline: none; }
+#${PANEL_ID} .card.full { height: 100%; }
 #${PANEL_ID} .card { padding: 20px 20px 16px; border: 4px solid #e85e96; border-radius: 16px; background: #1a0b14; }
 #${PANEL_ID} h2 { margin: 0 0 12px; font-size: 24px; color: #f8a0c8; text-align: center; }
 #${PANEL_ID} .count { display: flex; align-items: center; justify-content: center; gap: 12px; margin: 0 0 12px; font-size: 16px; }
@@ -241,9 +242,10 @@ function newGuest() {
 }
 
 /** Show a view's chrome: ✕ and ? where the view has them, then the body; the ring is re-placed. */
-function show(title, { close = false, help = false } = {}, ...children) {
+function show(title, { close = false, help = false, full = false } = {}, ...children) {
   endDrag(); // a redraw (↑ / ↓, 🎲, the pad) mid-drag: the drag's seed no longer means the same player
   dom.title.textContent = title;
+  dom.card.classList?.toggle?.('full', full); // plan 74 (Michael, Preview C): a view whose length changes keeps one size and scrolls inside
   dom.close.hidden = !close;
   dom.help.hidden = !help;
   dom.body.replaceChildren(...children);
@@ -1092,7 +1094,7 @@ function renderOnline() {
     return;
   }
   if (st.view === 'friends' && online.friends) {
-    show(title, { close: true }, sw, ...friendsBody(accountUi(), st, online.friends, () => backHome(online)));
+    show(title, { close: true, full: true }, sw, ...friendsBody(accountUi(), st, online.friends, () => backHome(online)));
     return;
   }
   if (st.view === 'failed' || st.view === 'left' || (st.view === 'home' && !online.lobby)) {
