@@ -562,7 +562,12 @@ Short, playful, clear. Fit a 720×1280 logical field; How to play / About body w
 | tournamentRecent | Recent | 最近 |
 | tournamentSamePlayers | Same players as last time | 和上次一样的玩家 |
 | tournamentRecentTitle | RECENT PLAYERS | 最近的玩家 |
-| tournamentRecentNote | Players pasted on this device in the last 24 h. Their names and IDs stay on this device only. | 过去 24 小时内在这台设备上粘贴过的玩家。他们的名字和 ID 只保存在这台设备上。 |
+| tournamentRecentNote | Players pasted or saved on this device in the last 24 h. Their names and IDs stay on this device only. | 过去 24 小时内在这台设备上粘贴或保存的玩家。他们的名字和 ID 只保存在这台设备上。 |
+| tournamentSaveAria | Save as a player | 保存为玩家 |
+| tournamentSaveTaken | That username is taken. Pick another name. | 这个用户名已被使用。请换一个名字。 |
+| tournamentSaveOffline | Saved (couldn't check the leaderboard, so the name may already be taken) | 已保存（无法连接排行榜核对，这个名字可能已被使用） |
+| tournamentCodeNote | Send this user code to {name}. On their own phone or computer they tap Sign in and paste it. | 把这个用户码发给{name}。他们在自己的手机或电脑上点“登录”，粘贴它。 |
+| tournamentCodeButton | Code | 用户码 |
 | tournamentRecentMin | {n} min ago | {n} 分钟前 |
 | tournamentRecentHours | {n} h ago | {n} 小时前 |
 | tournamentRecentForget | Forget | 忘记 |

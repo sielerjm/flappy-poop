@@ -251,3 +251,20 @@ test('the panel writes the roster at Start and offers "Same players as last time
   assert.match(fn('onStart'), /rosterStore\(\)\.save\(/);
   assert.match(panel, /tournamentSamePlayers/);
 });
+
+// ---- plan 74, 2.1: a Saved guest (D18 (a), D17 (d)): kept from Save as any pasted player, with a `saved` mark (the
+// Code button rebuilds its code while the entry lives). A guest is still never kept.
+test('touchRecent with saved: the entry carries saved: true, later touches keep it; only true is kept; a guest never', () => {
+  let list = touchRecent([], [pasted(5, 'GrandmaRose')], NOW, { saved: true });
+  assert.deepEqual(list, [{ ...entry(5, NOW, NOW, 'GrandmaRose'), saved: true }]);
+  list = touchRecent(list, [pasted(5, 'GrandmaRose'), pasted(6)], NOW + H, {});
+  assert.deepEqual(list, [{ ...entry(5, NOW + H, NOW, 'GrandmaRose'), saved: true }, entry(6, NOW + H)], 'the mark stays; a pasted player has none');
+  assert.deepEqual(touchRecent([], [{ name: 'JollyPlunger042', playerId: null, guest: true }], NOW, { saved: true }), [], 'a guest is never kept');
+  assert.deepEqual(recentList([{ ...entry(7, NOW), saved: 'yes' }], NOW), [entry(7, NOW)], 'only saved: true survives a read');
+});
+
+test('recentStore.touch(players, now, hostId, { saved }) writes the mark; a second store (another page) sees it', () => {
+  const storage = fakeStorage();
+  recentStore(storage).touch([pasted(8, 'Saved8')], NOW, null, { saved: true });
+  assert.deepEqual(recentStore(storage).list(NOW), [{ ...entry(8, NOW, NOW, 'Saved8'), saved: true }]);
+});

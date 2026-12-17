@@ -14,12 +14,12 @@ let closeTournamentPanel = () => {};
 let fresh = 0;
 const el = (id) => body.find(id);
 
-async function open(save) {
+async function open(save, extra = {}) {
   body = installPanelDom();
   const panel = await import(`../src/ui/tournamentPanel.js?case=${(fresh += 1)}`);
   closeTournamentPanel = panel.closeTournamentPanel;
   const stored = [];
-  const play = { getSaveState: () => save, setSaveState: (s) => (stored.push(s), (save = s)) };
+  const play = { getSaveState: () => save, setSaveState: (s) => (stored.push(s), (save = s)), checkNameAvailable: async () => true, ...extra };
   const game = fakeGame({ versus: { leave() {} }, active: true });
   panel.openTournamentPanel({ game, locale: 'en', play, timers: { setInterval: () => 1, clearInterval() {} } });
   return { stored, row: (i) => textOf(el(`tour-slot-${i}`)) };
@@ -155,6 +155,43 @@ test('Same players as last time: shown on a fresh page with a live roster, resto
   mem.set(LEADERBOARD.tournamentRosterKey, JSON.stringify({ ...roster, at: Date.now() - 25 * 60 * MIN }));
   await open({ name: 'PlopMaster', id: 'p-123' });
   assert.equal(el('tour-same-players'), null, 'expired: not offered');
+  closeTournamentPanel();
+  delete globalThis.localStorage;
+});
+
+// ---- plan 74, 2.1: guest Save (D16 to D21). The host's save is never read or written: a host save with no id is the
+// case where ensureId would write (save.js), so a byte check there cannot pass by accident.
+import { SAVE_KEY, importCode } from '../src/save.js';
+
+test('guest Save: the field holds the row\'s name (D16); the board check gets the row\'s new id; the row is seated as a player with its code card; Recent keeps it, saved; the host\'s save byte-identical', async () => {
+  const mem = withStorage();
+  const hostRaw = JSON.stringify({ schema: 3, name: '', top: [], exportedAt: null });
+  mem.set(SAVE_KEY, hostRaw);
+  const checks = [];
+  const k = await open({ name: '' }, { checkNameAvailable: async (name, id) => (checks.push([name, id]), true) });
+  const guestName = textOf(el('tour-name-1')).split(' ')[0];
+  await el('tour-save-1').click();
+  assert.equal(el('tour-save-input-1').value, guestName, 'D16: filled with the row\'s name');
+  el('tour-save-input-1').value = 'GrandmaRose';
+  await el('tour-save-ok-1').click();
+  assert.equal(checks.length, 1);
+  const [checkedName, newId] = checks[0];
+  assert.equal(checkedName, 'GrandmaRose');
+  assert.match(newId, /^[A-Za-z0-9_-]{22}$/);
+  assert.ok(k.row(1).startsWith('GrandmaRose') && !k.row(1).includes(t('en', 'tournamentGuestTag')), k.row(1));
+  const code = textOf(el('tour-code-text-1'));
+  const back = await importCode(code, { storage: { getItem: () => null, setItem() {}, removeItem() {} }, local: { id: null, name: '', top: [], exportedAt: null } });
+  assert.equal(back.state.id, newId, 'the code carries the id the board was asked about');
+  assert.equal(back.state.name, 'GrandmaRose');
+  const kept = JSON.parse(mem.get(LEADERBOARD.tournamentRecentKey));
+  assert.deepEqual(kept.map((e) => [e.id, e.name, e.saved]), [[newId, 'GrandmaRose', true]], 'D18: kept at Save, marked saved');
+  await el('tour-code-done-1').click();
+  assert.equal(el('tour-code-1'), null, 'Done closes the card');
+  assert.ok(k.row(1).startsWith('GrandmaRose'), 'the row stays seated');
+  await el('tour-code-btn-1').click();
+  assert.equal((await importCode(textOf(el('tour-code-text-1')), { storage: { getItem: () => null, setItem() {}, removeItem() {} }, local: { id: null, name: '', top: [], exportedAt: null } })).state.id, newId, 'D17 (d): Code shows it again');
+  assert.equal(mem.get(SAVE_KEY), hostRaw, 'the host\'s save: byte-identical');
+  assert.deepEqual(k.stored, [], 'and never set through Play');
   closeTournamentPanel();
   delete globalThis.localStorage;
 });

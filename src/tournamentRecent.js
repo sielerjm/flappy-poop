@@ -2,7 +2,8 @@
 // bearer id, so this device keeps only { id, name, at, first } per pasted player, never the code, and
 // only for a short while: 24 h after they last played (`at`, sliding; written at Start and refreshed at
 // each recorded race, D6), 7 days after they were first kept (`first`), 8 at most, newest first.
-// Guests and the host are never kept. The list is pruned once at page load (main.js), and ✕, Forget
+// A guest Saved as a player in the lobby (2.1) is kept at Save (D18) with `saved: true`, so its Code
+// button can rebuild the code while the entry lives (D17 (d)). Guests and the host are never kept. The list is pruned once at page load (main.js), and ✕, Forget
 // all and Sign out remove it. The tournament panel is the only reader; single player never sees it.
 // This module and config.js are the only files that name the storage keys (tests/tournamentRecent.test.js).
 // Storage goes through store.js (AGENTS.md rule 7): blocked or full storage never throws.
@@ -23,7 +24,8 @@ const valid = (e) =>
 /**
  * The list as the lobby may use it at `now`: malformed entries, future dates (over SKEW_MS ahead), an
  * entry 24 h or more since it last played or 7 days or more since it was first kept dropped; one entry
- * per id (the newest); newest first; at most cfg.max. Only the four fields are kept.
+ * per id (the newest); newest first; at most cfg.max. Only the four fields are kept, plus `saved: true` on a
+ * guest Saved on this device (2.1, D17 (d): its Code button).
  */
 export function recentList(raw, now, cfg = T.tournament.recent) {
   if (!Array.isArray(raw)) return [];
@@ -36,7 +38,7 @@ export function recentList(raw, now, cfg = T.tournament.recent) {
   for (const e of live) {
     if (seen.has(e.id)) continue;
     seen.add(e.id);
-    out.push({ id: e.id, name: e.name, at: e.at, first: e.first });
+    out.push({ id: e.id, name: e.name, at: e.at, first: e.first, ...(e.saved === true ? { saved: true } : {}) });
   }
   return out.slice(0, cfg.max);
 }
@@ -44,14 +46,16 @@ export function recentList(raw, now, cfg = T.tournament.recent) {
 /**
  * `players` (tournament rows: { name, playerId, guest, host? }) played at `now`: each pasted player is kept
  * or refreshed (at = now, first kept, the newest name). A guest, the host's row and the host's own id never.
+ * `saved`: these rows were guests Saved just now (2.1, D18 (a)): their entries are marked; a mark, once there, stays.
  */
-export function touchRecent(list, players, now, { hostId = null, cfg = T.tournament.recent } = {}) {
+export function touchRecent(list, players, now, { hostId = null, saved = false, cfg = T.tournament.recent } = {}) {
   const live = recentList(list, now, cfg);
   const byId = new Map(live.map((e) => [e.id, e]));
   for (const p of players ?? []) {
     if (!p || p.guest || p.host || !p.playerId || (hostId && p.playerId === hostId)) continue;
     const had = byId.get(p.playerId);
-    byId.set(p.playerId, { id: p.playerId, name: p.name, at: now, first: had?.first ?? now });
+    const mark = saved === true || had?.saved === true ? { saved: true } : {};
+    byId.set(p.playerId, { id: p.playerId, name: p.name, at: now, first: had?.first ?? now, ...mark });
   }
   return recentList([...byId.values()], now, cfg);
 }
@@ -73,12 +77,12 @@ export function recentAge(at, now) {
   return min < 60 ? { unit: 'min', n: Math.max(1, min) } : { unit: 'h', n: Math.floor(min / 60) };
 }
 
-/** The Recent list on `storage`: list(now), touch(players, now, hostId), forget(id, now). Never throws. */
+/** The Recent list on `storage`: list(now), touch(players, now, hostId, { saved }), forget(id, now). Never throws. */
 export function recentStore(storage = browserStorage()) {
   const store = createJsonStore(storage, LEADERBOARD.tournamentRecentKey, (raw) => (Array.isArray(raw) ? raw : []));
   return {
     list: (now) => recentList(store.read(), now),
-    touch: (players, now, hostId) => store.write(touchRecent(store.read(), players, now, { hostId })),
+    touch: (players, now, hostId, { saved = false } = {}) => store.write(touchRecent(store.read(), players, now, { hostId, saved })),
     forget: (id, now) => {
       store.write(forgetRecent(recentList(store.read(), now), id));
       dropKey(storage, LEADERBOARD.tournamentRosterKey); // ✕ forgets the last roster too (1.6)

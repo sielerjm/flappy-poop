@@ -370,3 +370,85 @@ test('upNextCard: who takes which half and how each flaps: two keyboards, a touc
   assert.equal(zh[1].how.startsWith('↑ / 回车'), true);
   assert.deepEqual(upNextCard([], {}, T, tr).map((s) => s.title), [`${tr('tournamentLeftHalf')}: …`, `${tr('tournamentRightHalf')}: …`]);
 });
+
+// ---- plan 74, 2.1: guest Save (D0084, D16 to D19): a guest row becomes a player as Create user makes one, with a
+// user code to send. The host's save is never read or written (as claimFromCode). Synthetic ids only (rule 10).
+import { saveGuestName, saveGuest, codeFor } from '../src/tournament.js';
+import { TEST_MODE, EDUCATION } from '../src/config.js';
+import { importCode } from '../src/save.js';
+
+const KEEP_NOTHING = { getItem: () => null, setItem() {}, removeItem() {} };
+const readCode = (code) => importCode(code, { storage: KEEP_NOTHING, local: { id: null, name: '', top: [], exportedAt: null } });
+const lobby = () => [
+  { name: 'Me', playerId: 'SyntheticHost000000000', guest: false, host: true },
+  { name: 'Aunt Jo', playerId: null, guest: true, named: true },
+  { name: 'Ollie', playerId: null, guest: true },
+];
+
+test('saveGuestName: Create user\'s rule (checkNewName), never with the row\'s own name as `current`; no clash with another row in any case', () => {
+  const players = lobby();
+  assert.deepEqual(saveGuestName(players, 1, '  AuntJo  '), { ok: true, name: 'AuntJo' });
+  assert.deepEqual(saveGuestName(players, 1, 'Aunt Jo'), { ok: false, error: 'space' }, 'the guest\'s own name is no pass: a space must go');
+  assert.deepEqual(saveGuestName(players, 1, 'OLLIE'), { ok: false, error: 'duplicate' }, 'another row\'s name, any case');
+  assert.deepEqual(saveGuestName(players, 1, 'me'), { ok: false, error: 'short' }, 'the rule first, then the rows');
+  assert.deepEqual(saveGuestName(players, 1, 'Jo'), { ok: false, error: 'short' });
+  assert.deepEqual(saveGuestName(players, 1, 'Plop🎄'), { ok: false, error: 'emoji' });
+  assert.deepEqual(saveGuestName(players, 1, 'BigShitter'), { ok: false, error: 'blocked' });
+  assert.deepEqual(saveGuestName(players, 1, '   '), { ok: false, error: 'empty' });
+  assert.deepEqual(saveGuestName(players, 0, 'Anything'), { ok: false, error: 'notGuest' }, 'only a guest row');
+});
+
+test('saveGuestName refuses the test-mode and education words, as Create user does (savePanel onNameChange)', () => {
+  for (const w of [TEST_MODE.words, EDUCATION.words].flat()) {
+    assert.deepEqual(saveGuestName(lobby(), 2, w), { ok: false, error: 'testWord' }, w);
+    assert.deepEqual(saveGuestName(lobby(), 2, ` ${w.toUpperCase()} `), { ok: false, error: 'testWord' }, w);
+  }
+});
+
+test('saveGuest: the row becomes { name, playerId, guest: false } under the id given, with a code that imports to that id and name and no scores; the host\'s storage untouched', async () => {
+  const host = spyStorage();
+  const had = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  Object.defineProperty(globalThis, 'localStorage', { value: host, configurable: true, writable: true });
+  try {
+    const id = 'SyntheticSaved00000001';
+    const res = await saveGuest(lobby(), 1, 'AuntJo', { id });
+    assert.deepEqual(res.player, { name: 'AuntJo', playerId: id, guest: false });
+    assert.equal(res.ok, true);
+    const back = await readCode(res.code);
+    assert.equal(back.ok, true);
+    assert.equal(back.state.id, id);
+    assert.equal(back.state.name, 'AuntJo');
+    assert.deepEqual(back.state.top, [], 'no scores');
+    assert.deepEqual(await claimFromCode(res.code, []), { ok: true, player: res.player }, 'pasted anywhere: the same player');
+    const fresh = await saveGuest(lobby(), 2, 'OllieB');
+    assert.match(fresh.player.playerId, /^[A-Za-z0-9_-]{22}$/, 'no id given: a new one (newId)');
+    assert.deepEqual(await saveGuest(lobby(), 2, 'Aunt Jo2'), { ok: false, error: 'space' });
+    assert.deepEqual(await saveGuest(lobby(), 0, 'Anything'), { ok: false, error: 'notGuest' });
+    assert.deepEqual(host.calls, [], 'the host\'s save is neither read nor written');
+  } finally {
+    if (had) Object.defineProperty(globalThis, 'localStorage', had);
+    else delete globalThis.localStorage;
+  }
+});
+
+test('codeFor (D17 (d)): a code rebuilt from a Recent entry imports to its id and name; a bad entry gives null', async () => {
+  const code = await codeFor({ id: 'SyntheticSaved00000002', name: 'GrandmaRose' });
+  const back = await readCode(code);
+  assert.equal(back.state.id, 'SyntheticSaved00000002');
+  assert.equal(back.state.name, 'GrandmaRose');
+  assert.equal(await codeFor({ id: '', name: 'X' }), null);
+  assert.equal(await codeFor({ id: 'SyntheticSaved00000002', name: '' }), null);
+  assert.equal(await codeFor(null), null);
+});
+
+test('a Saved row is no guest: the payload posts its { id, name } and the tournament is linked (postable)', async () => {
+  const guests = [{ name: 'Ann', playerId: null, guest: true }, { name: 'Bo', playerId: null, guest: true }];
+  assert.equal(postable(createTournament(guests, createRng(1))), false, 'all guests: nothing to post');
+  const res = await saveGuest(guests, 1, 'BoBoBo', { id: 'SyntheticSaved00000003' });
+  const players = [guests[0], res.player];
+  const tour = createTournament(players, createRng(1));
+  assert.equal(linkedCount(tour), 1);
+  assert.equal(postable(tour), true);
+  const posted = tournamentPayload(tour, 'SyntheticTour000000001').players;
+  assert.deepEqual(posted, tour.players.map((p) => (p.guest ? { id: null, name: null } : { id: 'SyntheticSaved00000003', name: 'BoBoBo' })));
+});

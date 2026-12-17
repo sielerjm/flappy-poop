@@ -5,7 +5,10 @@
 //   lobby   — the player count and one row per player (a new row starts as a Guest): Paste code,
 //             Guest, Use my player, Recent (plan 74: when a pasted player of the last 24 h is not seated;
 //             one seats at once, more open the picker), ✕. A guest's name is a button: it opens a text field
-//             (1.4: 16 code points, kept on this device only). ? opens the help card, ✕ / Esc leaves for single player.
+//             (1.4: 16 code points, kept on this device only). A guest's Save (2.1, not in test mode) opens a username
+//             field: Create user's rule, then the board's check under a new id; the row becomes a player
+//             and its code card shows (the code, Copy, Got it); a Saved player's Code shows it again while
+//             Recent keeps them (D17 (d)). ? opens the help card, ✕ / Esc leaves for single player.
 //   recent  — the Recent picker for one row (src/tournamentRecent.js): name and age, Add, ✕ (forget),
 //             Forget all; ✕ / Esc back to the lobby.
 //   seeding — the bracket until its first race (canReseed): each first-round pair, every player
@@ -44,7 +47,7 @@ import { createOnlineLobby } from '../onlineLobby.js';
 import { parseCode } from '../online.js';
 import { ONLINE_HOST_KEY, raceStartPlan, resumePlan } from '../onlineRace.js';
 import { createMatch } from '../versus.js';
-import { createTournament, nextMatch, recordResult, matchPlayers, placings, claimFromCode, claimFromRecent, claimHost, nameGuest, upNextCard, tournamentPayload, postable, seedSlots, canReseed, reseed, reshuffle } from '../tournament.js';
+import { createTournament, nextMatch, recordResult, matchPlayers, placings, claimFromCode, claimFromRecent, claimHost, nameGuest, saveGuestName, saveGuest, codeFor, upNextCard, tournamentPayload, postable, seedSlots, canReseed, reseed, reshuffle } from '../tournament.js';
 import { clearRecent, recentAge, recentOffer, recentStore, rosterStore } from '../tournamentRecent.js';
 import { ensureId, newId } from '../save.js';
 import { rollGuestName } from '../tournamentNames.js';
@@ -57,6 +60,8 @@ import { createInvites } from '../onlineInvites.js';
 
 const PANEL_ID = 'tournament-panel';
 const REGISTRY_KEY = 'tournament';
+/** A username field no password manager fills (as the save panel's): guest Save's field (2.1). */
+const NO_AUTOFILL = { type: 'search', autocomplete: 'off', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false', enterkeyhint: 'done', 'data-1p-ignore': 'true', 'data-lpignore': 'true', 'data-bwignore': 'true', 'data-form-type': 'other' };
 
 /** The round names on the bracket, the join screen and the panel headings. */
 export const ROUND_KEYS = { quarter: 'tournamentQuarter', semi: 'tournamentSemi', bronze: 'tournamentBronze', final: 'tournamentFinal' };
@@ -111,6 +116,10 @@ ${panelFrameCss(PANEL_ID, { width: 560 })}
 #${PANEL_ID} .upnext b { display: block; font-size: 18px; }
 #${PANEL_ID} .upnext .how { display: block; margin-top: 4px; color: #c9b8dc; font-size: 14px; }
 #${PANEL_ID} .slot .age { flex: 0 0 auto; color: #c9b8dc; font-size: 13px; white-space: nowrap; }
+#${PANEL_ID} .codecard code { display: block; margin: 8px 0 0; padding: 8px 10px; border-radius: 8px; background: #1a0b14; color: #ffffff;
+  font-size: 13px; font-family: ui-monospace, Menlo, monospace; word-break: break-all; -webkit-user-select: all; user-select: all; }
+#${PANEL_ID} .codecard .actions { margin-top: 10px; }
+#${PANEL_ID} .codecard .actions button { padding: 8px 10px; font-size: 15px; }
 ${accountCss(PANEL_ID)}${lobbyCss(PANEL_ID)}${friendsCss(PANEL_ID)}`;
 
 /** How often the 🌐 lobby reads what the transport received (a DOM panel, not a frame). */
@@ -123,6 +132,9 @@ let players = []; // lobby rows: { name, playerId, guest, host? } or null (empty
 let pasting = -1; // the row showing a paste field, or -1
 let picking = -1; // the row the Recent picker seats into, or -1 (plan 74, 1.2)
 let naming = -1; // the guest row showing its name field, or -1 (plan 74, 1.4)
+let enrolling = -1; // the guest row showing its Save field, or -1 (plan 74, 2.1; `saving` is the podium's)
+let enrol = null; // that field's { id, name, promise }: the new id (minted when the field opens, the one the code carries) and its board check, once per name
+let codeCard = null; // a Saved player's code on screen: { i, id, code } under lobby row i, or { recent: id, code } in the Recent picker
 let rosterDone = false; // this page started a tournament or took the last roster: no "Same players" offer (plan 74, 1.6)
 let abandonArmedAt = 0;
 let hooked = false; // the 'tournament-race' listener is on game.events
@@ -266,6 +278,7 @@ function renderLobby() {
     renderOnline();
     return;
   }
+  if (codeCard && (codeCard.recent ? picking < 0 : players[codeCard.i]?.playerId !== codeCard.id)) codeCard = null; // its row changed (✕, −, a seat)
   if (picking >= 0) {
     renderRecent();
     return;
@@ -277,7 +290,7 @@ function renderLobby() {
   plus.disabled = players.length >= maxPlayers;
   minus.addEventListener('click', () => setCount(players.length - 1));
   plus.addEventListener('click', () => setCount(players.length + 1));
-  const rows = players.map((p, i) => renderSlot(p, i));
+  const rows = players.flatMap((p, i) => [renderSlot(p, i), ...(codeCard && !codeCard.recent && codeCard.i === i ? [codeCardEl(String(i), p.name)] : [])]);
   const roster = lastRoster();
   const same = roster ? h('button', { type: 'button', class: 'outline', id: 'tour-same-players' }, tr('tournamentSamePlayers')) : null;
   same?.addEventListener('click', () => onSamePlayers());
@@ -312,6 +325,8 @@ function onSamePlayers() {
   rosterDone = true;
   pasting = -1;
   naming = -1;
+  enrolling = -1;
+  codeCard = null;
   setStatus('');
   padId = padId ? 'tour-start' : null;
   renderLobby();
@@ -349,6 +364,24 @@ function renderSlot(p, i) {
     });
     return row;
   }
+  if (p && enrolling === i && p.guest) {
+    // Save (2.1, D16): the row's name to start from, checked by Create user's rule, then the board.
+    const input = h('input', { ...NO_AUTOFILL, id: `tour-save-input-${i}`, maxlength: '16', placeholder: tr('saveNamePlaceholder'), 'aria-label': tr('tournamentSaveAria') });
+    input.value = p.name;
+    const ok = h('button', { type: 'button', id: `tour-save-ok-${i}` }, tr('saveSave'));
+    const cancel = h('button', { type: 'button', class: 'outline', id: `tour-save-cancel-${i}` }, '✕');
+    ok.addEventListener('click', () => onSaveGuest(i, input.value));
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') return onSaveGuest(i, input.value);
+    });
+    cancel.addEventListener('click', () => cancelSave());
+    row.append(input, ok, cancel);
+    queueMicrotask(() => {
+      input.focus();
+      input.select?.();
+    });
+    return row;
+  }
   if (p) {
     const tag = p.host ? ` ${tr('tournamentHostTag')}` : p.guest ? ` ${tr('tournamentGuestTag')}` : '';
     const clear = h('button', { type: 'button', class: 'outline', id: `tour-clear-${i}` }, '✕');
@@ -363,13 +396,27 @@ function renderSlot(p, i) {
       name.addEventListener('click', () => {
         naming = i;
         pasting = -1;
+        enrolling = -1;
         setStatus('');
         renderLobby();
       });
-      row.append(name, clear);
+      // Save (2.1, D21): guest rows in the lobby only (the lobby is before Start), never in test mode (it keeps nothing).
+      const save = ctx.play?.isTestMode?.() ? null : h('button', { type: 'button', class: 'outline', id: `tour-save-${i}`, 'aria-label': `${tr('tournamentSaveAria')}: ${p.name}` }, tr('saveSave'));
+      save?.addEventListener('click', () => {
+        enrolling = i;
+        enrol = { id: newId(), name: null, promise: null };
+        naming = -1;
+        pasting = -1;
+        setStatus('');
+        renderLobby();
+      });
+      row.append(name, ...(save ? [save] : []), clear);
       return row;
     }
-    row.append(h('span', { class: 'who' }, p.name, h('span', { class: 'tag' }, tag)), clear);
+    // A guest Saved on this device (D17 (d)): Code shows their code again while Recent keeps them.
+    const code = !p.host && savedEntry(p.playerId) ? h('button', { type: 'button', class: 'outline', id: `tour-code-btn-${i}` }, tr('tournamentCodeButton')) : null;
+    code?.addEventListener('click', () => showCode({ i, id: p.playerId }));
+    row.append(h('span', { class: 'who' }, p.name, h('span', { class: 'tag' }, tag)), ...(code ? [code] : []), clear);
     return row;
   }
   const paste = h('button', { type: 'button', id: `tour-paste-btn-${i}` }, tr('tournamentPaste'));
@@ -389,6 +436,7 @@ function renderSlot(p, i) {
   paste.addEventListener('click', () => {
     pasting = i;
     naming = -1;
+    enrolling = -1;
     setStatus('');
     renderLobby();
   });
@@ -446,8 +494,11 @@ function renderRecent() {
       renderLobby();
     });
     const ago = tr(age.unit === 'min' ? 'tournamentRecentMin' : 'tournamentRecentHours').replace('{n}', String(age.n));
-    return h('div', { class: 'slot', id: `tour-recent-row-${k}` }, h('span', { class: 'who' }, e.name), h('span', { class: 'age' }, ago), add, forget);
-  });
+    const code = e.saved ? h('button', { type: 'button', class: 'outline', id: `tour-recent-code-${k}` }, tr('tournamentCodeButton')) : null;
+    code?.addEventListener('click', () => showCode({ recent: e.id }));
+    const row = h('div', { class: 'slot', id: `tour-recent-row-${k}` }, h('span', { class: 'who' }, e.name), h('span', { class: 'age' }, ago), add, ...(code ? [code] : []), forget);
+    return codeCard?.recent === e.id ? [row, codeCardEl(`r${k}`, e.name)] : [row];
+  }).flat();
   const all = h('button', { type: 'button', class: 'outline', id: 'tour-recent-forget-all' }, tr('tournamentRecentForgetAll'));
   all.addEventListener('click', () => {
     clearRecent();
@@ -488,6 +539,108 @@ function cancelName() {
   renderLobby();
 }
 
+// ---------------------------------------------------------------------------
+// Guest Save (plan 74, 2.1; D0084, D16 to D21): the guest becomes a player as Create user makes one. The new id
+// is minted when the field opens and is the one the board is asked about and the code carries; the host's save
+// is never read or written (no ensureId here, unlike savePanel's claimName). The name is not reserved (D19).
+
+/** The status line for a name saveGuestName refused: Create user's lines, a lobby clash as the lobby says it. */
+function saveRuleText(error) {
+  const key = { duplicate: 'tournamentDuplicate', testWord: 'saveNameBlocked', long: 'saveNameLong', space: 'saveNameSpace', emoji: 'saveNameEmoji', short: 'saveNameShort', blocked: 'saveNameBlocked' }[error] ?? 'saveNameRequired';
+  return tr(key);
+}
+
+/** The board's word on `name` under the field's new id: 'free', 'taken' or 'unknown' (offline, no check). Once per name. */
+function boardCheck(name) {
+  if (enrol.name !== name) {
+    const { id } = enrol;
+    enrol.name = name;
+    enrol.promise = Promise.resolve()
+      .then(() => ctx?.play?.checkNameAvailable?.(name, id) ?? null)
+      .then((r) => (r === true ? 'free' : r === false ? 'taken' : 'unknown'))
+      .catch(() => 'unknown');
+  }
+  return enrol.promise;
+}
+
+/** Save row i's guest as the typed name: the rule, the board (taken asks again; unknown goes on, D20), then the row is a player, Recent keeps it and its code shows. */
+async function onSaveGuest(i, text) {
+  const guest = players[i];
+  if (enrolling !== i || !guest?.guest || !enrol) return;
+  const named = saveGuestName(players, i, text);
+  if (!named.ok) {
+    setStatus(saveRuleText(named.error), 'error');
+    return;
+  }
+  const { id } = enrol;
+  setStatus(tr('saveNameChecking'));
+  const verdict = await boardCheck(named.name);
+  const gone = () => !ctx || !dom || players[i] !== guest || enrolling !== i || enrol?.id !== id; // −, ✕, Start or another field meanwhile
+  if (gone()) return;
+  if (verdict === 'taken') {
+    setStatus(tr('tournamentSaveTaken'), 'error');
+    return;
+  }
+  const res = await saveGuest(players, i, named.name, { id });
+  if (gone()) return;
+  if (!res.ok) {
+    setStatus(saveRuleText(res.error), 'error');
+    return;
+  }
+  // Seated and kept at once (D18 (a)): Start, − or ✕ while the card shows never strands a code already sent.
+  players[i] = res.player;
+  recentStore().touch([res.player], Date.now(), hostId(), { saved: true });
+  enrolling = -1;
+  enrol = null;
+  codeCard = { i, id, code: res.code };
+  setStatus(verdict === 'unknown' ? tr('tournamentSaveOffline') : '');
+  renderLobby();
+}
+
+function cancelSave() {
+  enrolling = -1;
+  enrol = null;
+  setStatus('');
+  renderLobby();
+}
+
+/** The live Recent entry for `id` when it was Saved on this device (its Code button), else null. */
+function savedEntry(id) {
+  return id ? (recentStore().list(Date.now()).find((e) => e.id === id && e.saved) ?? null) : null;
+}
+
+/** Code (D17 (d)): the code rebuilt from the Recent entry while it lives, shown at `where` (a lobby row or a picker row). */
+async function showCode(where) {
+  const entry = savedEntry(where.recent ?? where.id);
+  const code = entry ? await codeFor(entry) : null;
+  if (!ctx || !dom) return;
+  codeCard = code ? { ...where, code } : null;
+  setStatus('');
+  renderLobby();
+}
+
+/** The code card (ids tour-code-<key>, …-text-, …-copy-, …-done-): who to send it to, the code, Copy and Got it (only closes the card). */
+function codeCardEl(key, name) {
+  const { code } = codeCard;
+  const copy = h('button', { type: 'button', id: `tour-code-copy-${key}` }, tr('saveCopyCode'));
+  const done = h('button', { type: 'button', class: 'outline', id: `tour-code-done-${key}` }, tr('saveGotIt'));
+  copy.addEventListener('click', () => copyValue(code, { done: () => setStatus(tr('saveCopied'), 'ok'), shown: () => setStatus(code, '') }));
+  done.addEventListener('click', () => closeCode());
+  return h(
+    'div',
+    { class: 'upnext codecard', id: `tour-code-${key}` },
+    h('span', { class: 'how' }, tr('tournamentCodeNote').replace('{name}', name)),
+    h('code', { id: `tour-code-text-${key}` }, code),
+    h('div', { class: 'actions' }, copy, done),
+  );
+}
+
+function closeCode() {
+  codeCard = null;
+  setStatus('');
+  renderLobby();
+}
+
 /** The player count: a new row starts as a Guest (one tap to Start); a dropped row goes from the end. */
 function setCount(n) {
   const { minPlayers, maxPlayers } = T.tournament;
@@ -496,6 +649,7 @@ function setCount(n) {
   players.length = next;
   if (pasting >= next) pasting = -1;
   if (naming >= next) naming = -1;
+  if (enrolling >= next) enrolling = -1;
   renderLobby();
 }
 
@@ -519,6 +673,8 @@ function onStart() {
   recentStore().touch(players, Date.now(), hostId()); // D6: pasted players are kept (or slid) at Start
   rosterStore().save(players, Date.now()); // 1.6: the lineup for "Same players as last time" after a reload
   rosterDone = true;
+  enrolling = -1;
+  codeCard = null;
   const tour = createTournament(players, createRng(Date.now() & 0xffffffff));
   setState({ tour, matchId: null });
   setStatus('');
@@ -1043,11 +1199,23 @@ function shareCode(text, code) {
     return;
   }
   // 4.3: Share with no share sheet copies the share text, whose link joins the room; Copy the code alone.
-  const clip = nav?.clipboard;
+  copyValue(value, { done, shown: () => online && setStatus(value, '') });
+}
+
+/**
+ * Copy `value` inside the tap: the clipboard API (Safari refuses a later write), else the old way (copyInTap);
+ * `done()` once it copied, else `shown()` so the text can be copied by hand. shareCode and the lobby's code card.
+ */
+function copyValue(value, { done, shown }) {
+  const fallback = () => {
+    if (copyInTap(value)) done();
+    else shown();
+  };
+  const clip = globalThis.navigator?.clipboard;
   if (clip && typeof clip.writeText === 'function') {
     let wrote;
     try {
-      wrote = clip.writeText(value); // inside the tap too: Safari refuses a later write
+      wrote = clip.writeText(value);
     } catch {
       fallback();
       return;
@@ -1570,6 +1738,14 @@ function onClose() {
     cancelName();
     return;
   }
+  if (enrolling >= 0) {
+    cancelSave();
+    return;
+  }
+  if (codeCard) {
+    closeCode();
+    return;
+  }
   if (tournamentState(ctx?.game)) return;
   if (online?.on && onlineBack()) return;
   if (online?.forced) {
@@ -1614,6 +1790,9 @@ export function openTournamentPanel(options) {
   pasting = -1;
   picking = -1;
   naming = -1;
+  enrolling = -1;
+  enrol = null;
+  codeCard = null;
   view = ['help', 'peek', 'upnext'].includes(options.view) ? options.view : null;
   ctx.timers = options.timers ?? globalThis;
   if (!online && !tournamentState(ctx.game) && !view) {
