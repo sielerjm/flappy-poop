@@ -4572,6 +4572,9 @@ tools/
                             maskable safe zone) and apple-touch-icon (full bleed)
                             from FlappyPoopAppArt.png.
                             Arcade circles use scaledCircleBody (Phaser source pixels).
+  publish_plans.py          The owner's pinned plans page (17 Dec 2026): renders .claude/plans/ (roadmap,
+                            conventions, every plan on it) into Claude outputs/plans/index.html; a session
+                            publishes it at each stop ("The plans page" under How to work on it).
   serve.py                  npm start: bind 0.0.0.0:8000, print laptop + phone URLs;
                             NoStoreHandler sends Cache-Control: no-store on every
                             response so a reload never serves a mix of cached and
@@ -5128,6 +5131,19 @@ Before a push (the 2026-11-15-c audit's open item; `npm run push` does the stamp
 
 Commits follow `type(scope): summary` (`feat`, `fix`, `docs`, `chore`, `test`, `tune`,
 `refactor`); a step of a plan adds `step n/N` to the scope. Keep it.
+
+**The plans page** (17 Dec 2026, the owner's ask): the owner pins "Flappy Poop: roadmap and open plans"
+(artifact `d9267f8f-f391-4b73-9c98-23ea6732f483`, https://claude.ai/artifact/TpFVzzPSogXDXsdUrqgs14), a
+read-only render of `.claude/plans/` (the roadmap, its conventions and every plan on it). At every stop
+that changes a plan's state (a step or stage done, a plan approved, started, waiting, parked or closed,
+a roadmap row added or moved), after the plan files are saved, run `python3 -I tools/publish_plans.py`
+from the main checkout (the plans folder exists only there; from a worktree pass `--repo <main checkout>`).
+It writes `Claude outputs/plans/index.html` (ignored). Then read the live version with `get_artifact` and
+publish the file as a new version of that same artifact with `publish_files` (`as: index.html`, that slug,
+`base_version` = the live version, label = the short commit). Never create a second artifact. If publishing
+fails, say so in the stop message; the plan files stay the source of truth. `--states` prints each row's
+state without writing the page. A row's state is read from its plan's step tables (a step in progress,
+only owner waits left, every step finished), then from its Status words (parked, replaced, proposed).
 
 ## Where to put new things
 
