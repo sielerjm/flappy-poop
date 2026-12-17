@@ -266,8 +266,17 @@ def step_rows(md: str) -> tuple[list[str], list[list[str]]]:
     return head, rows
 
 
+# Older plans write a finished row's Status as a verb and a date ("done 26 Nov",
+# "merged 41b…", "accepted 27 Nov", "pasted; then …"): the first word decides.
+FINISHED_WORDS = FINISHED + ("merged", "accepted", "built", "shot", "moved", "pasted", "live",
+                             "closed", "superseded", "answered", "approved")
+
+
 def is_finished(state: str) -> bool:
-    return (status_class(state) or "") in FINISHED
+    if (status_class(state) or "") in FINISHED:
+        return True
+    first = re.split(r"[\s;:,(]", plain(state).lower(), 1)[0]
+    return first in FINISHED_WORDS
 
 
 def is_wait(r: dict) -> bool:
@@ -447,6 +456,24 @@ def simple_table(cols: list[str], rows: list[list[str]], empty: str) -> str:
             + "</tbody></table></div>")
 
 
+def base_minutes(cell: str) -> int:
+    m = re.match(r"\s*(\d+)\s*min", plain(cell))
+    return int(m.group(1)) if m else 0
+
+
+def derived(steps: list[dict]) -> tuple[str, str, str]:
+    """Now, Next and Left from the step statuses, never from hand-kept lines."""
+    name = lambda s: cut(plain(s.get("Step", "")), 90)
+    open_ = [s for s in steps if not is_finished(s.get("Status", ""))]
+    running = [s for s in open_ if status_class(s.get("Status", "")) == "in-progress"]
+    todo = [s for s in open_ if status_class(s.get("Status", "")) != "in-progress"]
+    now = "; ".join(name(s) for s in running) or "no step running"
+    nxt = name(todo[0]) if todo else "nothing left"
+    mins = sum(base_minutes(s.get("Base", "")) for s in open_)
+    left = f"{len(open_)} open step{'s' if len(open_) != 1 else ''}" + (f", about {mins} min Base" if mins else "")
+    return now, nxt, left
+
+
 def plan_title(md: str, fallback: str) -> str:
     first = md.splitlines()[0] if md else ""
     t = first.lstrip("# ").strip() or fallback
@@ -515,17 +542,16 @@ def build(out: Path) -> Path:
         fin_steps = [s for s in steps if is_finished(s.get("Status", ""))]
         goal = field(md, "Goal") or section(md, "Goal").split("\n\n")[0]
         done_when = field(md, "Done when")
-        nowp, nextp, leftp = field(md, "Now"), field(md, "Next"), field(md, "Left")
+        nowp, nextp, leftp = derived(steps)
         upd = field(md, "Updated")
         plans_html.append(f"""<section class="plan" id="p{html.escape(r.num)}-plan">
 <h2><span class="kicker">Plan {html.escape(r.num)}{' · updated ' + html.escape(plain(upd)) if upd else ''}</span>{il(plan_title(md, r.name))}</h2>
-<div class="now"><div><span>Now</span>{il(cut(nowp))}</div><div><span>Next</span>{il(cut(nextp))}</div><div><span>Left</span>{il(cut(leftp))}</div></div>
+<div class="now"><div><span>Now</span>{il(nowp)}</div><div><span>Next</span>{il(nextp)}</div><div><span>Left</span>{il(leftp)}</div></div>
 <h3>Goal</h3><p class="goal">{il(goal)}</p>
 {f'<details class="checks"><summary>Done when</summary><p>{il(done_when)}</p></details>' if done_when else ''}
 <h3>In progress, then to do</h3>
 {mini_table(head, open_steps, ["Step", "Status", "Needs", "Route", "Est.", "Note"], il, "Nothing left to run.")}
-<details><summary>Done or dropped ({len(fin_steps)})</summary>
-{mini_table(head, fin_steps, ["Step", "Status", "Finished", "Active", "Took", "Cost", "Commit", "Verify"], il, "Nothing finished yet.")}</details>
+<p class="none">{len(fin_steps)} finished step{'s' if len(fin_steps) != 1 else ''}: see <a href="#done-dropped">Done or dropped</a> at the end.</p>
 </section>""")
 
     # Other open plans, in the roadmap's order.
@@ -533,9 +559,24 @@ def build(out: Path) -> Path:
         return f'<a href="#p{html.escape(r.num)}-top">{html.escape(r.name)}</a>' if r.md else html.escape(r.name)
 
     def nownext(r: Row) -> str:
-        n, x = field(r.md, "Now"), field(r.md, "Next")
-        parts = [f"<strong>Now:</strong> {il(cut(n, 260))}" if n else "", f"<strong>Next:</strong> {il(cut(x, 260))}" if x else ""]
-        return "<br>".join(p for p in parts if p) or il(cut(plain(r.status), 320))
+        _, steps = step_rows(r.md) if r.md else ([], [])
+        if not steps:
+            return il(cut(plain(r.status), 320))
+        n, x, left = derived(steps)
+        return f"<strong>Now:</strong> {il(n)}<br><strong>Next:</strong> {il(x)}<br><strong>Left:</strong> {il(left)}"
+
+    # One Done or dropped section at the end: one table per open plan, in the road's order.
+    done_html = []
+    for r in running + sorted([r for r in rows if r.state not in ("in-progress", "parked", "dropped", "done")],
+                              key=lambda r: ROAD_RANK.get(r.state, 1)):
+        if not r.md:
+            continue
+        head, steps = step_rows(r.md)
+        fin = [s for s in steps if is_finished(s.get("Status", ""))]
+        if fin:
+            done_html.append(f'<details><summary>Plan {html.escape(r.num)}: {html.escape(r.name)} ({len(fin)})</summary>'
+                             + mini_table(head, fin, ["Step", "Status", "Finished", "Result", "Commit", "Note"], il, "")
+                             + "</details>")
 
     pill = lambda s: f'<span class="pill {s}">{s.replace("-", " ")}</span>'
     other = [[html.escape(r.num), link(r), pill(r.state), html.escape(r.why), nownext(r)]
@@ -573,6 +614,9 @@ def build(out: Path) -> Path:
 <details><summary>Open items from archived plans</summary>{render(items, "oi", links, commit_full)}</details>
 <details><summary>The Plans table, word for word</summary>{render(plans_table, "pt", links, commit_full)}</details>
 </section>
+<section class="plan" id="done-dropped"><h2>Done or dropped</h2>
+<p class="none">Finished steps of the open plans, one table per plan. Closed plans keep theirs in the full files below.</p>
+{''.join(done_html) or '<p class="none">Nothing finished yet.</p>'}</section>
 <section class="ref"><h2>Full files, for agents</h2>
 <p class="none">The roadmap, its conventions and every plan on it, word for word.</p>
 {''.join(full)}</section>
