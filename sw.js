@@ -20,9 +20,9 @@
 // worker for that browser (src/swClient.js).
 
 // --- stamp (tools/sw_stamp.mjs; written by npm run push, empty in the committed file) ---
-const BUILD = '0.41.2-71ccff8d84';
+const BUILD = '0.41.2-5536230da9';
 const FILES = [
-  ["index.html","48dce192f335e22a418255ddafaf510ad3d73104baaca471d306a50437914eeb"],
+  ["index.html","bd8886a752d2f8347ec02026959f5a172ca2744959f1e35c1cd610995b5e0e36"],
   ["src/achievements.js?h=e36cd86782","e36cd867822b27da43864fa8403c5c5c9da5c57afa9349ecd99d1692ffd3dd52"],
   ["src/advent.js?h=c60af886c8","c60af886c84ac57230cabd9d517a47d44d67503b5e15077258f35cf394cc76ee"],
   ["src/changelog.js?h=c53f8a440f","c53f8a440fab95b4f301b625ca1a5b0a9e40066cbec11f41dea69fa9e884a949"],
@@ -32,7 +32,7 @@ const FILES = [
   ["src/i18n.js?h=bd5e8cdede","bd5e8cdede0d2c8a3c0bd93b0ca8565353733d72e97412145f6975fef7d89c61"],
   ["src/input/pad.js?h=e5def632b0","e5def632b0facc1e20e02b24c55d2b36e15ab42724c384e69fe60d6d677ae485"],
   ["src/leaderboard.js?h=7df457e54e","7df457e54e08461a475daed33810198f3292fd6b7c0c78bac2b284500f078ac8"],
-  ["src/logic.js?h=e804686f3f","e804686f3f1dcc4a821652f5dd3b7b640c5d7db502a9ef609e777b2f276c0cde"],
+  ["src/logic.js?h=933782e89f","933782e89ff8ff37127e01a7595d8146411db86c3d5761f8eeded7d42f569fd8"],
   ["src/main.js?h=590810b1ff","590810b1ff26c9bd12d8e51efdfc226a6f549b74a4081bc2e6cf4900c691e7e3"],
   ["src/online.js?h=2fed66a7f9","2fed66a7f9645056a723cfc3e9f514f0c3c96fbae24d2be5c74c396a462d830a"],
   ["src/onlineAccount.js?h=fa5b0d6584","fa5b0d65844cda70db8d4e73fbf5f74accb4bb4f96a940b3126500f73f638611"],
