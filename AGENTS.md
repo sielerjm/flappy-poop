@@ -4478,7 +4478,11 @@ tests/                      node --test (schema.test.js, schemaOnline.test.js, s
                             Node's crypto; user codes sign and load without
                             crypto.subtle (plain http)
   tournamentLobby.test.js   the tournament lobby's opening rows: a player with a username
-                            is row 1, none gives two guests
+                            is row 1, none gives two guests; plan 74: Recent, a guest's
+                            name, Up next, Same players; guest Save (where it shows, the
+                            field's refusals, the board's taken / no answer, Copy in the
+                            tap, the code card through −, ✕ and Start, Code, the pad ring,
+                            the host's save byte-identical)
   tournament.test.js        src/tournament.js: brackets for 2–8 players, races and
                             byes, the bronze match, recordResult's refusals, seeding
                             (reseed, reshuffle, the lock), raceOutcome, the code

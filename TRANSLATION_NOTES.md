@@ -590,12 +590,12 @@ Short, playful, clear. Fit a 720×1280 logical field; How to play / About body w
 | tournamentBracket | Bracket | 赛程 |
 | tournamentHowTitle | How a tournament works | 锦标赛怎么玩 |
 | tournamentHowBody | 2 to 8 players race two at a time on this screen, knockout style: win to move on. Two players race one Final.
-Add each player by pasting their user code, as a guest, or with your own player. Recent keeps pasted players on this device for 24 h. Before the first race, drag a player, use ↑ ↓ or 🎲 to choose who meets whom.
+Add each player by pasting their user code, as a guest, or with your own player. Save turns a guest into a player with their own user code to send them. Recent keeps pasted and saved players on this device for 24 h. Before the first race, drag a player, use ↑ ↓ or 🎲 to choose who meets whom.
 Races are shorter than a normal run. The higher score wins; a tie goes to fewer crashes, then more finish lines crossed first, then whoever crossed the last line first. When both players wait at a finish line, 🏅 Bracket shows the draw.
-The winners take the podium 🥇 🥈 (and 🥉 from 3 players). With 3 or more players, those who joined with their user code get their medals on the 🏅 board; guests aren't saved. | 2 到 8 名玩家在这台设备上两两比赛，淘汰制：赢了才能晋级。两名玩家只比一场决赛。
-添加玩家：粘贴他们的用户码、选“访客”，或“用我的玩家”。“最近”会在这台设备上保留粘贴过的玩家 24 小时。第一场比赛前，拖动玩家、用 ↑ ↓ 或 🎲 决定谁对谁。
+The winners take the podium 🥇 🥈 (and 🥉 from 3 players). With 3 or more players, those with a user code (pasted, saved or your own) get their medals on the 🏅 board; guests aren't saved. | 2 到 8 名玩家在这台设备上两两比赛，淘汰制：赢了才能晋级。两名玩家只比一场决赛。
+添加玩家：粘贴他们的用户码、选“访客”，或“用我的玩家”。“保存”会把访客变成有自己用户码的玩家，把用户码发给他们即可。“最近”会在这台设备上保留粘贴或保存的玩家 24 小时。第一场比赛前，拖动玩家、用 ↑ ↓ 或 🎲 决定谁对谁。
 每场比赛比平常短。得分高者胜；平分时撞得少的胜，再看谁率先过线的关卡更多，最后看谁先冲过最后一条终点线。两人都在终点线等候时，点 🏅 赛程 可查看对阵。
-胜者登上领奖台 🥇 🥈（3 名或以上玩家时还有 🥉）。3 名或以上玩家时，用用户码加入的玩家，奖牌会记到 🏅 榜上；访客不会保存。 |
+胜者登上领奖台 🥇 🥈（3 名或以上玩家时还有 🥉）。3 名或以上玩家时，有用户码的玩家（粘贴的、保存的或你自己的），奖牌会记到 🏅 榜上；访客不会保存。 |
 | tournamentGotIt | Got it | 知道了 |
 | onlineHowTitle | How online races work (plan 39: the ? page's title while 🌐 is on) | 在线比赛怎么玩 |
 | onlineHowBody | Race one friend on the same course, each on your own phone or computer. Only your username is shared.
