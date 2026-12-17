@@ -296,7 +296,11 @@ past 8 (`TUNING.tournament.recent`); pruned once at boot (`main.js` → `pruneRe
 panel's Sign out remove it (`clearRecent`). A guest's name is a button (plan 74, 1.4): it opens a text field
 (`naming`; `nameGuest` → `cleanGuestName` in `tournamentNames.js`: invisible characters out, whitespace folded,
 16 code points, no clash with another row, none of save.js's `NAME_BLOCKED`); the row stays a guest (`named: true`),
-so the name never leaves the device (`tournamentPayload` posts `{ id: null, name: null }`). A player with a username opens the lobby already
+so the name never leaves the device (`tournamentPayload` posts `{ id: null, name: null }`). Before each race (the
+bracket's Play, and a result panel's Continue) the panel shows **Up next** (plan 74, 1.5; `view: 'upnext'`): the round,
+"Left half: name" and "Right half: name", each with how it flaps here (`upNextCard` in `tournament.js`: the side's
+`versus.keys` flap keys, "a controller" when a pad is connected, "tap your half" on a touch screen); ‹ Back to the
+bracket, Play starts the race. A player with a username opens the lobby already
 as row 1 (`tournamentPanel.js` makes it as that button does), else two Guests; the card's **?**
 opens the help card (`view: 'help'`, Got it back to the lobby; with 🌐 on it reads `onlineHowTitle` / `onlineHowBody`, how to invite and join first, then a line on tournaments, else `tournamentHowTitle` / `tournamentHowBody`; the online home shows **?** too, a room screen does not, since the help view holds the poll's re-render), its ✕ / Esc / the pad's B leaves for
 single player (a paste field closes first). The lobby rows outlive the panel (module state), so the next

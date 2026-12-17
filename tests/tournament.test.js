@@ -349,3 +349,24 @@ test('nameGuest: a guest takes a cleaned name and is still a guest; the payload 
   assert.deepEqual(pl.players[named], { id: null, name: null }, 'a typed name never leaves the device');
   assert.ok(!JSON.stringify(pl).includes('Grandma'));
 });
+
+// ---- plan 74, 1.5: the Up next card's text
+import { upNextCard } from '../src/tournament.js';
+import { t as tl } from '../src/i18n.js';
+
+test('upNextCard: who takes which half and how each flaps: two keyboards, a touch screen, a controller', () => {
+  const tr = (k) => tl('en', k);
+  const keys = upNextCard(['Grandma', 'Bob'], {}, T, tr);
+  assert.deepEqual(keys, [
+    { side: 'left', title: `${tr('tournamentLeftHalf')}: Grandma`, how: 'W / Space' },
+    { side: 'right', title: `${tr('tournamentRightHalf')}: Bob`, how: '↑ / Enter' },
+  ]);
+  const touch = upNextCard(['Grandma', 'Bob'], { touch: true }, T, tr);
+  assert.deepEqual(touch.map((s) => s.how), [`W / Space · ${tr('tournamentHowTouch')}`, `↑ / Enter · ${tr('tournamentHowTouch')}`]);
+  const pad = upNextCard(['Grandma', 'Bob'], { pads: 1 }, T, tr);
+  assert.deepEqual(pad.map((s) => s.how), [`W / Space · ${tr('tournamentHowPad')}`, `↑ / Enter · ${tr('tournamentHowPad')}`]);
+  const zh = upNextCard(['奶奶', 'Bob'], { touch: true, pads: 2 }, T, (k) => tl('zh-Hans', k));
+  assert.equal(zh[0].how, `W / 空格 · ${tl('zh-Hans', 'tournamentHowPad')} · ${tl('zh-Hans', 'tournamentHowTouch')}`);
+  assert.equal(zh[1].how.startsWith('↑ / 回车'), true);
+  assert.deepEqual(upNextCard([], {}, T, tr).map((s) => s.title), [`${tr('tournamentLeftHalf')}: …`, `${tr('tournamentRightHalf')}: …`]);
+});

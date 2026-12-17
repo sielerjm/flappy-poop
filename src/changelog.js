@@ -14,10 +14,12 @@ export const CHANGELOG = [
       en: [
         '👥 Two players: a tap on the last "1" no longer stops the count. Press right at GO for a perfect start; too early and you miss the boost.',
         '🏅 Tournaments: Recent brings back players pasted on this device in the last 24 hours with one tap. Tap a guest\'s name to change it; it stays on this device.',
+        '🏅 Before each race, Up next shows who takes which side and which keys to press.',
       ],
       'zh-Hans': [
         '👥 双人模式：倒数到最后的“1”时点击不会再中断倒数。正好在“出发！”时按下就是完美起步；按得太早就没有加速。',
         '🏅 锦标赛：“最近”一键找回过去 24 小时内在这台设备上粘贴过的玩家。点击访客的名字就能改名，名字只保存在这台设备上。',
+        '🏅 每场比赛前，“下一场”会显示谁在哪一边、该按哪些键。',
       ],
     },
   },

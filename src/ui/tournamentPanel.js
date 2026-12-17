@@ -11,6 +11,8 @@
 //   seeding — the bracket until its first race (canReseed): each first-round pair, every player
 //             with a drag handle and ↑ / ↓ (reseed swaps two seeds), 🎲 Shuffle, Abandon | Play.
 //   bracket — every match so far and the next one, once a race is in: Abandon | Play.
+//   upnext  — before each race (plan 74, 1.5): the round, who takes the left half and who the right, and
+//             how each flaps here (upNextCard: the keys, a controller, a tap on the half); ‹ Back | Play.
 //   peek    — the bracket read-only, from a race's level break (the 🏅 pill): Back to the race.
 //   podium  — 🥇 🥈 (🥉 from 3 players); New tournament (same players, a fresh draw) or Home.
 //   help    — how a tournament works, one OK button back to the lobby.
@@ -42,7 +44,7 @@ import { createOnlineLobby } from '../onlineLobby.js';
 import { parseCode } from '../online.js';
 import { ONLINE_HOST_KEY, raceStartPlan, resumePlan } from '../onlineRace.js';
 import { createMatch } from '../versus.js';
-import { createTournament, nextMatch, recordResult, matchPlayers, placings, claimFromCode, claimFromRecent, claimHost, nameGuest, tournamentPayload, postable, seedSlots, canReseed, reseed, reshuffle } from '../tournament.js';
+import { createTournament, nextMatch, recordResult, matchPlayers, placings, claimFromCode, claimFromRecent, claimHost, nameGuest, upNextCard, tournamentPayload, postable, seedSlots, canReseed, reseed, reshuffle } from '../tournament.js';
 import { clearRecent, recentAge, recentOffer, recentStore } from '../tournamentRecent.js';
 import { ensureId, newId } from '../save.js';
 import { rollGuestName } from '../tournamentNames.js';
@@ -105,6 +107,9 @@ ${panelFrameCss(PANEL_ID, { width: 560 })}
 #${PANEL_ID} .status.error { color: #ff8da8; }
 #${PANEL_ID} .slot button.who { padding: 4px 0; text-align: left; font-weight: normal; color: #ffffff; background: transparent; }
 #${PANEL_ID} .slot button.who .pen { margin-left: 6px; color: #c9b8dc; font-size: 13px; }
+#${PANEL_ID} .upnext { margin: 10px 0; padding: 10px 12px; border-radius: 12px; background: #2a1522; }
+#${PANEL_ID} .upnext b { display: block; font-size: 18px; }
+#${PANEL_ID} .upnext .how { display: block; margin-top: 4px; color: #c9b8dc; font-size: 14px; }
 #${PANEL_ID} .slot .age { flex: 0 0 auto; color: #c9b8dc; font-size: 13px; white-space: nowrap; }
 ${accountCss(PANEL_ID)}${lobbyCss(PANEL_ID)}${friendsCss(PANEL_ID)}`;
 
@@ -120,7 +125,7 @@ let picking = -1; // the row the Recent picker seats into, or -1 (plan 74, 1.2)
 let naming = -1; // the guest row showing its name field, or -1 (plan 74, 1.4)
 let abandonArmedAt = 0;
 let hooked = false; // the 'tournament-race' listener is on game.events
-let view = null; // 'help' | 'peek' while one of those shows, else null (lobby / seeding / bracket / podium)
+let view = null; // 'help' | 'peek' | 'upnext' while one of those shows, else null (lobby / seeding / bracket / podium)
 let saving = false; // the finished tournament's first sync is running
 let padId = null; // the id of the button under the controller's ring, or null (no ring)
 let drag = null; // a seed being dragged: { from, row, pointerId, over, move, up }
@@ -536,7 +541,7 @@ function matchLines(tour) {
 function bracketActions() {
   const play = h('button', { type: 'button', id: 'tour-play', 'data-primary': '' }, tr('tournamentPlay'));
   const abandon = h('button', { type: 'button', class: 'outline', id: 'tour-abandon' }, tr('tournamentAbandon'));
-  play.addEventListener('click', () => startRace(ctx.game));
+  play.addEventListener('click', () => renderUpNext());
   abandon.addEventListener('click', () => onAbandon());
   return h('div', { class: 'actions' }, abandon, play);
 }
@@ -666,6 +671,49 @@ function endDrag() {
 // Races
 
 /** Race the next match: a Versus restart with the tournament's level table and the two names (left = side a). */
+/** How this device can flap: a touch screen, and the controllers connected now (the Up next card's lines). */
+function inputsHere() {
+  const nav = globalThis.navigator;
+  let pads = 0;
+  try {
+    pads = [...(nav?.getGamepads?.() ?? [])].filter(Boolean).length;
+  } catch {
+    pads = 0;
+  }
+  return { touch: (nav?.maxTouchPoints ?? 0) > 0, pads };
+}
+
+/** Up next (plan 74, 1.5): the next race's round, who takes which half and how each flaps; Play starts it. */
+function renderUpNext() {
+  const state = tournamentState(ctx.game);
+  const next = state && nextMatch(state.tour);
+  if (!next) {
+    view = null;
+    render();
+    return;
+  }
+  view = 'upnext';
+  const [a, b] = matchPlayers(state.tour, next);
+  const sides = upNextCard([state.tour.players[a].name, state.tour.players[b].name], inputsHere(), T, tr);
+  const play = h('button', { type: 'button', id: 'tour-upnext-play', 'data-primary': '' }, tr('tournamentPlay'));
+  const back = h('button', { type: 'button', class: 'outline', id: 'tour-upnext-back' }, tr('saveBack'));
+  play.addEventListener('click', () => startRace(ctx.game));
+  back.addEventListener('click', () => leaveUpNext());
+  if (padId) padId = 'tour-upnext-play';
+  show(
+    tr('tournamentUpNext'),
+    {},
+    h('p', { class: 'next', id: 'tour-upnext-round' }, tr(ROUND_KEYS[next.round])),
+    ...sides.map((x) => h('div', { class: 'upnext', id: `tour-upnext-${x.side}` }, h('b', {}, x.title), h('span', { class: 'how' }, x.how))),
+    h('div', { class: 'actions' }, back, play),
+  );
+}
+
+function leaveUpNext() {
+  view = null;
+  render();
+}
+
 function startRace(game) {
   const state = tournamentState(game);
   const m = state && nextMatch(state.tour);
@@ -736,11 +784,9 @@ function onRace(detail) {
     if (placings(state.tour) && !state.posted) next = { ...next, ...queueFinished(state.tour, play) };
     setState(next, game);
   }
-  if (detail.then === 'next' && nextMatch(next.tour)) {
-    startRace(game);
-    return;
-  }
-  openTournamentPanel({ game, locale: vs?.locale ?? 'en', play });
+  // Continue: the Up next card first (plan 74, 1.5), its Play starts the race.
+  const upNext = detail.then === 'next' && nextMatch(next.tour);
+  openTournamentPanel({ game, locale: vs?.locale ?? 'en', play, view: upNext ? 'upnext' : null });
 }
 
 /**
@@ -1479,6 +1525,10 @@ function onClose() {
     closeTournamentPanel();
     return;
   }
+  if (view === 'upnext') {
+    leaveUpNext();
+    return;
+  }
   if (pasting >= 0) {
     cancelPaste();
     return;
@@ -1507,6 +1557,7 @@ function render() {
   const state = tournamentState(ctx.game);
   if (view === 'help') showHelp();
   else if (!state) renderLobby();
+  else if (view === 'upnext') renderUpNext();
   else if (view === 'peek') renderBracket();
   else if (placings(state.tour)) renderPodium();
   else renderBracket();
@@ -1534,7 +1585,7 @@ export function openTournamentPanel(options) {
   pasting = -1;
   picking = -1;
   naming = -1;
-  view = options.view === 'help' || options.view === 'peek' ? options.view : null;
+  view = ['help', 'peek', 'upnext'].includes(options.view) ? options.view : null;
   ctx.timers = options.timers ?? globalThis;
   if (!online && !tournamentState(ctx.game) && !view) {
     const forced = !versus(ctx.game); // over Play: no split screen to race on here

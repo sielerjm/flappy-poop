@@ -549,6 +549,13 @@ Short, playful, clear. Fit a 720×1280 logical field; How to play / About body w
 | tournamentGuest | Guest | 访客 |
 | tournamentMe | Use my player | 用我的玩家 |
 | tournamentAdd | Add | 添加 |
+| tournamentUpNext | UP NEXT | 下一场 |
+| tournamentLeftHalf | Left half | 左半边 |
+| tournamentRightHalf | Right half | 右半边 |
+| tournamentHowPad | a controller | 手柄 |
+| tournamentHowTouch | tap your half | 点击你这一侧 |
+| tournamentKeySpace | Space | 空格 |
+| tournamentKeyEnter | Enter | 回车 |
 | tournamentNameEdit | Rename guest | 给访客改名 |
 | tournamentNamePlaceholder | Guest name | 访客名字 |
 | tournamentNameOk | OK | 确定 |

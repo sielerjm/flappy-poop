@@ -326,3 +326,26 @@ export function claimHost(save, players = []) {
   if (players.some((p) => p?.host || (id && p?.playerId === id))) return { ok: false, error: 'duplicate' };
   return { ok: true, player: { name, playerId: id, guest: false, host: true } };
 }
+
+// ---------------------------------------------------------------------------
+// The Up next card (plan 74, 1.5): before each race the panel says who takes which half and how each flaps.
+
+/** Key words the card translates; a letter or an arrow is shown as itself. NumpadEnter is left out (Enter says it). */
+const KEY_WORDS = { Space: 'tournamentKeySpace', Enter: 'tournamentKeyEnter' };
+const keyLabel = (code, tr) => (code === 'ArrowUp' ? '↑' : /^Key[A-Z]$/.test(code) ? code.slice(3) : KEY_WORDS[code] ? tr(KEY_WORDS[code]) : null);
+
+/**
+ * The card's two lines, P1 left: [{ side, title: '<Left half>: <name>', how }]. `how` is the side's flap keys
+ * (TUNING.versus.keys: a letter or arrow first, then the words, ' / ' between), then a controller when one is
+ * connected and a tap on the half on a touch screen (' · ' between). `tr(key)` gives the panel's locale.
+ */
+export function upNextCard(names, { touch = false, pads = 0 } = {}, t = TUNING, tr = (k) => k) {
+  return ['left', 'right'].map((side, i) => {
+    const keys = (t.versus.keys[side]?.flap ?? [])
+      .map((code) => keyLabel(code, tr))
+      .filter(Boolean)
+      .sort((a, b) => (Array.from(a).length === 1 ? 0 : 1) - (Array.from(b).length === 1 ? 0 : 1));
+    const how = [keys.join(' / '), pads > 0 ? tr('tournamentHowPad') : '', touch ? tr('tournamentHowTouch') : ''].filter(Boolean).join(' · ');
+    return { side, title: `${tr(side === 'left' ? 'tournamentLeftHalf' : 'tournamentRightHalf')}: ${names?.[i] || '…'}`, how };
+  });
+}

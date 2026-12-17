@@ -214,7 +214,9 @@ test('a local match\'s day (plan 17, T16; Michael\'s 1c.S1 (2)): fixed when it i
   game.registry.set('tournament', { tour: createTournament([{ name: 'Ann', playerId: null, guest: true }, { name: 'Bo', playerId: null, guest: true }], createRng(1)), matchId: null });
   openTournamentPanel({ game, locale: 'en', play: { getSaveState: () => ({ name: '' }) } });
   await el('tour-play').click();
-  assert.equal(races.length, 1, 'Play started the race');
+  assert.equal(races.length, 0, 'Play opens Up next first (plan 74, 1.5)');
+  await el('tour-upnext-play').click();
+  assert.equal(races.length, 1, 'Up next\'s Play started the race');
   assert.equal(races[0].day, '2026-12-05', 'a tournament race');
   assert.ok(races[0].tournament && races[0].levelPipes, 'with its round and level table');
   openTournamentPanel({ game, locale: 'en', play: { getSaveState: () => ({ name: '' }) } });
