@@ -3728,6 +3728,20 @@ db/schema.sql               Supabase schema: scores table (player_id = save-code
                             Internal online_state: in_game = a trusted device with a beat
                             under 60 s old in a room 'playing', online = such a beat, else
                             offline. No shared channel (it would list everyone online).
+                            Friend codes (plan 74 Stage 3, tests/schemaFriendCode.test.js;
+                            server live since 17 Dec, the client from 2 Jan in 0.43.0): tables
+                            friend_codes (a code's hash, its player, made_at, expires_at 15
+                            minutes on, uses 0 to 5) and friend_code_attempts (each redeem with
+                            an IP hash), readable by no role. mint_friend_code(): a trusted
+                            device's six-digit code (100000 to 999999); a new one ends the
+                            player's live one; 10 an hour.
+                            redeem_friend_code(p_code): files a friend request to the code's
+                            player, who answers it as any request; 5 failed redeems per device
+                            and 20 per IP in 10 minutes, 200 a minute in all, then
+                            send_friend_request's caps ('bad code', 'no code', 'rate limited',
+                            'busy'). Both are in ONLINE_RPCS with no caller until Stage 4.
+                            `online_live_check.mjs --live` adds the friend-code probe's own
+                            line (fc), outside its 14 steps.
                             Invites (4.1, tests/schemaInvites.test.js): the invites table (id, from_uid the
                             sending device and its room's host, from_player, to_player, room_code, status
                             pending | accepted | declined | cancelled, sent_at, expires_at; 'expired' is never
