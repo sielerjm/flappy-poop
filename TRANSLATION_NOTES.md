@@ -560,6 +560,7 @@ Short, playful, clear. Fit a 720×1280 logical field; How to play / About body w
 | tournamentNamePlaceholder | Guest name | 访客名字 |
 | tournamentNameOk | OK | 确定 |
 | tournamentRecent | Recent | 最近 |
+| tournamentSamePlayers | Same players as last time | 和上次一样的玩家 |
 | tournamentRecentTitle | RECENT PLAYERS | 最近的玩家 |
 | tournamentRecentNote | Players pasted on this device in the last 24 h. Only their names are kept. | 过去 24 小时内在这台设备上粘贴过的玩家。只保存他们的名字。 |
 | tournamentRecentMin | {n} min ago | {n} 分钟前 |

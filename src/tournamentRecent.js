@@ -9,6 +9,7 @@
 
 import { LEADERBOARD, TUNING as T } from './config.js';
 import { browserStorage, createJsonStore } from './store.js';
+import { claimHost } from './tournament.js';
 
 /** How far ahead of this device's clock a stored time may sit (another device's skew) before it reads as bad data. */
 const SKEW_MS = 60000;
@@ -78,23 +79,42 @@ export function recentStore(storage = browserStorage()) {
   return {
     list: (now) => recentList(store.read(), now),
     touch: (players, now, hostId) => store.write(touchRecent(store.read(), players, now, { hostId })),
-    forget: (id, now) => store.write(forgetRecent(recentList(store.read(), now), id)),
+    forget: (id, now) => {
+      store.write(forgetRecent(recentList(store.read(), now), id));
+      dropKey(storage, LEADERBOARD.tournamentRosterKey); // ✕ forgets the last roster too (1.6)
+    },
   };
 }
 
 /** Forget all, and Sign out (savePanel): Recent and the last roster both go. Never throws. */
 export function clearRecent(storage = browserStorage()) {
-  for (const key of [LEADERBOARD.tournamentRecentKey, LEADERBOARD.tournamentRosterKey]) {
-    try {
-      storage?.removeItem(key);
-    } catch {
-      // blocked storage: nothing was kept beyond this page load
-    }
+  for (const key of [LEADERBOARD.tournamentRecentKey, LEADERBOARD.tournamentRosterKey]) dropKey(storage, key);
+}
+
+function dropKey(storage, key) {
+  try {
+    storage?.removeItem(key);
+  } catch {
+    // blocked storage: nothing was kept beyond this page load
   }
 }
 
 /** Once at page load (main.js): write the pruned list back, or remove a key with nothing live left. No write when nothing changed. */
 export function pruneRecentAtLoad(now = Date.now(), storage = browserStorage()) {
+  try {
+    const roster = storage?.getItem(LEADERBOARD.tournamentRosterKey);
+    if (roster != null) {
+      let parsed = null;
+      try {
+        parsed = JSON.parse(roster);
+      } catch {
+        parsed = null;
+      }
+      if (!rosterRows(parsed, now)) storage.removeItem(LEADERBOARD.tournamentRosterKey);
+    }
+  } catch {
+    // blocked storage
+  }
   try {
     const key = LEADERBOARD.tournamentRecentKey;
     const raw = storage?.getItem(key);
@@ -111,4 +131,52 @@ export function pruneRecentAtLoad(now = Date.now(), storage = browserStorage()) 
   } catch {
     // blocked or full storage: the next load prunes it
   }
+}
+
+// ---------------------------------------------------------------------------
+// The last roster (plan 74, 1.6): "Same players as last time" after a reload. Written at Start, live for
+// 24 h after it. No id is stored here (D5): a guest keeps its name, the host is a flag resolved from this
+// device's save, a pasted player is a reference to its Recent entry (gone from Recent: an empty row).
+
+const rosterRow = (r) =>
+  r && typeof r === 'object' &&
+  ((r.host === true && Object.keys(r).length === 1) ||
+    (r.guest === true && typeof r.name === 'string' && r.name.length > 0 && r.name.length <= NAME_MAX) ||
+    (typeof r.id === 'string' && ID.test(r.id)));
+
+/** The stored rows if the roster is live at `now` (24 h after Start, not future-dated), else null. */
+function rosterRows(raw, now, cfg = T.tournament.recent) {
+  if (!raw || typeof raw !== 'object' || !Number.isFinite(raw.at) || !Array.isArray(raw.rows)) return null;
+  if (raw.at > now + SKEW_MS || now - raw.at >= cfg.ttlMs) return null;
+  return raw.rows;
+}
+
+/** The last roster on `storage`: save(players, now) at Start; load(now, save) the lobby rows (null for a row that cannot come back), or null. Never throws. */
+export function rosterStore(storage = browserStorage()) {
+  const store = createJsonStore(storage, LEADERBOARD.tournamentRosterKey, (raw) => raw ?? null);
+  return {
+    save: (players, now) =>
+      store.write({
+        at: now,
+        rows: (players ?? []).map((p) => (p?.host ? { host: true } : p?.guest ? { guest: true, name: p.name } : { id: p?.playerId ?? null })),
+      }),
+    load: (now, save) => {
+      const rows = rosterRows(store.read(), now);
+      if (!rows) return null;
+      const recent = new Map(recentStore(storage).list(now).map((e) => [e.id, e]));
+      const out = [];
+      for (const r of rows) {
+        if (!rosterRow(r)) out.push(null);
+        else if (r.host) {
+          const host = claimHost(save, out.filter(Boolean));
+          out.push(host.ok ? host.player : null);
+        } else if (r.guest) out.push(out.some((q) => q?.name === r.name) ? null : { name: r.name, playerId: null, guest: true, named: true });
+        else {
+          const e = recent.get(r.id);
+          out.push(e && !out.some((q) => q?.playerId === e.id) ? { name: e.name, playerId: e.id, guest: false } : null);
+        }
+      }
+      return out;
+    },
+  };
 }

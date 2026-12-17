@@ -167,3 +167,71 @@ test('the panel seats from Recent, touches it at Start and at each recorded race
   assert.match(panel, /claimFromRecent\(/);
   assert.match(fn(save, 'onLogOut'), /clearRecent\(\)/);
 });
+
+// ---- plan 74, 1.6: the same players after a reload
+import { rosterStore } from '../src/tournamentRecent.js';
+
+const hostSave = { name: 'Me', id: id(99) };
+const lineup = () => [
+  { name: 'Me', playerId: id(99), guest: false, host: true },
+  { name: 'Grandma', playerId: null, guest: true, named: true },
+  pasted(1),
+  { name: 'JollyPlunger042', playerId: null, guest: true },
+];
+
+test('the roster keeps names only for guests, the host as a flag, pasted players as Recent ids; a reload brings the same lineup back', () => {
+  const mem = new Map();
+  recentStore(fakeStorage(mem)).touch(lineup(), NOW, id(99));
+  rosterStore(fakeStorage(mem)).save(lineup(), NOW);
+  const stored = JSON.parse(mem.get(LEADERBOARD.tournamentRosterKey));
+  assert.deepEqual(stored, { at: NOW, rows: [{ host: true }, { guest: true, name: 'Grandma' }, { id: id(1) }, { guest: true, name: 'JollyPlunger042' }] });
+  assert.ok(!JSON.stringify(stored).includes(id(99)), 'no host id in it (D5: no id outside Recent)');
+  const back = rosterStore(fakeStorage(mem)).load(NOW + H, hostSave);
+  assert.deepEqual(back, [
+    { name: 'Me', playerId: id(99), guest: false, host: true },
+    { name: 'Grandma', playerId: null, guest: true, named: true },
+    { name: 'Player1', playerId: id(1), guest: false },
+    { name: 'JollyPlunger042', playerId: null, guest: true, named: true },
+  ]);
+});
+
+test('an expired roster (24 h after Start) or a broken one restores nothing; a dropped Recent entry comes back as an empty row; no username, no host row', () => {
+  const mem = new Map();
+  recentStore(fakeStorage(mem)).touch(lineup(), NOW, id(99));
+  rosterStore(fakeStorage(mem)).save(lineup(), NOW);
+  assert.equal(rosterStore(fakeStorage(mem)).load(NOW + R.ttlMs, hostSave), null, '24 h after Start: gone');
+  recentStore(fakeStorage(mem)).forget(id(1), NOW + H);
+  rosterStore(fakeStorage(mem)).save(lineup(), NOW + H); // a new Start, then the entry is forgotten again below
+  mem.set(LEADERBOARD.tournamentRecentKey, '[]');
+  const back = rosterStore(fakeStorage(mem)).load(NOW + 2 * H, { name: '' });
+  assert.deepEqual(back.map((p) => p?.name ?? null), [null, 'Grandma', null, 'JollyPlunger042']);
+  for (const raw of ['junk', '{"at":"x","rows":[]}', JSON.stringify({ at: NOW + 3 * 60000, rows: [{ host: true }] }), JSON.stringify({ at: NOW, rows: [{ guest: true, name: '' }, 7] })]) {
+    mem.set(LEADERBOARD.tournamentRosterKey, raw);
+    const r = rosterStore(fakeStorage(mem)).load(NOW, hostSave);
+    assert.ok(r === null || r.every((p) => p === null), raw);
+  }
+});
+
+test('the roster is pruned at load with Recent; forgetting a Recent entry (✕) and Forget all clear it', () => {
+  const mem = new Map();
+  recentStore(fakeStorage(mem)).touch(lineup(), NOW, id(99));
+  rosterStore(fakeStorage(mem)).save(lineup(), NOW);
+  pruneRecentAtLoad(NOW + H, fakeStorage(mem));
+  assert.ok(mem.has(LEADERBOARD.tournamentRosterKey), 'still live');
+  pruneRecentAtLoad(NOW + R.ttlMs, fakeStorage(mem));
+  assert.equal(mem.has(LEADERBOARD.tournamentRosterKey), false, 'expired: gone at load');
+  recentStore(fakeStorage(mem)).touch(lineup(), NOW, id(99));
+  rosterStore(fakeStorage(mem)).save(lineup(), NOW);
+  recentStore(fakeStorage(mem)).forget(id(1), NOW + H);
+  assert.equal(mem.has(LEADERBOARD.tournamentRosterKey), false, '✕ clears the roster too');
+  rosterStore(fakeStorage(mem)).save(lineup(), NOW);
+  clearRecent(fakeStorage(mem));
+  assert.equal(mem.has(LEADERBOARD.tournamentRosterKey), false);
+});
+
+test('the panel writes the roster at Start and offers "Same players as last time" on a fresh page', () => {
+  const panel = readFileSync(new URL('../src/ui/tournamentPanel.js', import.meta.url), 'utf8');
+  const fn = (name) => panel.slice(panel.indexOf(`function ${name}(`), panel.indexOf('\n}\n', panel.indexOf(`function ${name}(`)));
+  assert.match(fn('onStart'), /rosterStore\(\)\.save\(/);
+  assert.match(panel, /tournamentSamePlayers/);
+});

@@ -45,7 +45,7 @@ import { parseCode } from '../online.js';
 import { ONLINE_HOST_KEY, raceStartPlan, resumePlan } from '../onlineRace.js';
 import { createMatch } from '../versus.js';
 import { createTournament, nextMatch, recordResult, matchPlayers, placings, claimFromCode, claimFromRecent, claimHost, nameGuest, upNextCard, tournamentPayload, postable, seedSlots, canReseed, reseed, reshuffle } from '../tournament.js';
-import { clearRecent, recentAge, recentOffer, recentStore } from '../tournamentRecent.js';
+import { clearRecent, recentAge, recentOffer, recentStore, rosterStore } from '../tournamentRecent.js';
 import { ensureId, newId } from '../save.js';
 import { rollGuestName } from '../tournamentNames.js';
 import { panelFrameCss } from './panelFrame.js';
@@ -123,6 +123,7 @@ let players = []; // lobby rows: { name, playerId, guest, host? } or null (empty
 let pasting = -1; // the row showing a paste field, or -1
 let picking = -1; // the row the Recent picker seats into, or -1 (plan 74, 1.2)
 let naming = -1; // the guest row showing its name field, or -1 (plan 74, 1.4)
+let rosterDone = false; // this page started a tournament or took the last roster: no "Same players" offer (plan 74, 1.6)
 let abandonArmedAt = 0;
 let hooked = false; // the 'tournament-race' listener is on game.events
 let view = null; // 'help' | 'peek' | 'upnext' while one of those shows, else null (lobby / seeding / bracket / podium)
@@ -277,6 +278,9 @@ function renderLobby() {
   minus.addEventListener('click', () => setCount(players.length - 1));
   plus.addEventListener('click', () => setCount(players.length + 1));
   const rows = players.map((p, i) => renderSlot(p, i));
+  const roster = lastRoster();
+  const same = roster ? h('button', { type: 'button', class: 'outline', id: 'tour-same-players' }, tr('tournamentSamePlayers')) : null;
+  same?.addEventListener('click', () => onSamePlayers());
   const start = h('button', { type: 'button', id: 'tour-start', 'data-primary': '' }, tr('tournamentStart'));
   start.disabled = players.some((p) => !p);
   start.addEventListener('click', () => onStart());
@@ -285,9 +289,32 @@ function renderLobby() {
     { close: true, help: true },
     ...(online ? [netSwitch({ tr }, online, toggleOnline)] : []),
     h('div', { class: 'count' }, tr('tournamentPlayers'), minus, h('b', { id: 'tour-count' }, String(players.length)), plus),
+    ...(same ? [h('div', { class: 'actions' }, same)] : []),
     ...rows,
     h('div', { class: 'actions' }, start),
   );
+}
+
+/** The last roster this lobby may offer (plan 74, 1.6): a fresh page only, live, with a row that can come back. */
+function lastRoster() {
+  if (rosterDone || tournamentState(ctx.game)) return null;
+  const rows = rosterStore().load(Date.now(), ctx.play?.getSaveState?.());
+  return rows?.some(Boolean) ? rows : null;
+}
+
+/** "Same players as last time": the last roster's rows (an empty row where one cannot come back). */
+function onSamePlayers() {
+  const rows = lastRoster();
+  if (!rows) return;
+  const { minPlayers, maxPlayers } = T.tournament;
+  players = rows.slice(0, maxPlayers).map((p) => (p?.host && !p.playerId ? { ...p, playerId: hostSave(ctx.play)?.id ?? null } : p));
+  while (players.length < minPlayers) players.push(newGuest());
+  rosterDone = true;
+  pasting = -1;
+  naming = -1;
+  setStatus('');
+  padId = padId ? 'tour-start' : null;
+  renderLobby();
 }
 
 function renderSlot(p, i) {
@@ -490,6 +517,8 @@ async function onAdd(i, text) {
 function onStart() {
   if (players.some((p) => !p)) return;
   recentStore().touch(players, Date.now(), hostId()); // D6: pasted players are kept (or slid) at Start
+  rosterStore().save(players, Date.now()); // 1.6: the lineup for "Same players as last time" after a reload
+  rosterDone = true;
   const tour = createTournament(players, createRng(Date.now() & 0xffffffff));
   setState({ tour, matchId: null });
   setStatus('');
