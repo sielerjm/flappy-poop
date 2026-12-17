@@ -92,6 +92,11 @@
 --   * online remove_friend(...)        end a friendship, take back an ask, or turn one down
 --   * online block_user(...)           block a player raced or befriended: no friendship, no asks either way
 --   * online unblock_user(...)         lift one's own block
+--   * online mint_friend_code()        a six-digit friend code for the player (plan 74): 15 minutes and 5
+--                                      requests; a new one ends the last; 10 an hour
+--   * online redeem_friend_code(...)   ask a friend code's owner to be friends, with no race needed (the
+--                                      owner answers as any ask); failed redeems are capped per device,
+--                                      per IP and in all
 --   * online online_beat(...)          this device's heartbeat while its player is in online mode (3.2),
 --                                      or word that it left; a trusted device only
 --   * online friend_statuses()         the player's friends, each online, in a game or offline (from their
@@ -114,7 +119,7 @@
 -- or research_responses (nor the research_* views), run_log, run_rejects, held_scores,
 -- score_steps, score_retractions, board_settings, online_profiles, online_players, online_pairings, rooms,
 -- join_attempts, online_secret, matches, online_settings, online_trust, friendships, blocks,
--- friend_asks, online_beats, advent_pieces or trial_scores (authenticated has nothing on any table either). Profiles are public
+-- friend_asks, friend_codes, friend_code_attempts, online_beats, advent_pieces or trial_scores (authenticated has nothing on any table either). Profiles are public
 -- (2026-11-11): player_stats returns anyone's stats, counters, achievements and biggest rival, by
 -- the name a board shows; and, only for a player who shares them, their education grade (2026-11-13).
 --
@@ -245,6 +250,14 @@
 --     alter table public.matches drop column host_trusted, drop column guest_trusted.
 --   undo online status (plan 39, 3.2), before the friends' undo: drop function public.friend_statuses(),
 --     public.online_beat(boolean), public.online_state(text); drop table public.online_beats.
+--   friend codes (plan 74), owner only: the last hour's codes and the requests they filed, and the
+--     redeems by how they went (a failed one is a guess or a typo):
+--     select count(*), sum(uses) from public.friend_codes; select ok, count(*) from public.friend_code_attempts group by 1;
+--   undo friend codes (plan 74), before the friends' undo: drop function public.mint_friend_code(),
+--     public.redeem_friend_code(text), public.online_friend_code_hash(text); restore online_cleanup and
+--     online_fold_friends from git (0.41.2, f16f39c) and run this file; then
+--     drop table public.friend_codes, public.friend_code_attempts.
+--     Requests a code filed stay as asks (friendships, pending), which their owner answers as any other.
 --   undo friends (plan 39, 3.1), before the boards' races' undo: drop function public.friend_list(),
 --     public.send_friend_request(text), public.respond_friend_request(text, boolean),
 --     public.remove_friend(text), public.block_user(text), public.unblock_user(text),
@@ -5313,6 +5326,45 @@ revoke all on public.friend_asks from public, anon, authenticated;
 revoke all on sequence public.friend_asks_id_seq from public, anon, authenticated;
 create index if not exists friend_asks_player on public.friend_asks (player_id, at);
 
+-- Friend codes (plan 74, D8 (a)): a trusted device's six-digit code (100000-999999, as a room's) that
+-- another player's trusted device redeems to ask the player to be friends with no race needed
+-- (redeem_friend_code); the owner answers the ask as any other (respond_friend_request). One row per
+-- code minted, stored only as the pepper's hash of it (online_friend_code_hash), live 15 minutes and 5
+-- requests, and only the player's newest (a mint ends the last). A row stays an hour from its minting
+-- for mint_friend_code's cap (10 an hour per player), then goes (online_cleanup); a merge drops the
+-- merged player's codes and a side's that lost trust (online_fold_friends). Readable by no role.
+create table if not exists public.friend_codes (
+  id         bigserial primary key,
+  player_id  text not null check (player_id ~ '^[A-Za-z0-9_-]{22}$'),
+  code_hash  text not null unique,
+  made_at    timestamptz not null default now(),
+  expires_at timestamptz not null,
+  uses       int not null default 0 check (uses between 0 and 5)
+);
+alter table public.friend_codes enable row level security;
+revoke all on public.friend_codes from public, anon, authenticated;
+revoke all on sequence public.friend_codes_id_seq from public, anon, authenticated;
+create index if not exists friend_codes_player on public.friend_codes (player_id, made_at);
+create index if not exists friend_codes_made on public.friend_codes (made_at);
+
+-- Every redeem_friend_code call that got past its caps, for those caps (failed redeems per device, per
+-- IP and in all), kept an hour. Its own table, never join_attempts: that one's counts have no kind, so
+-- shared rows would let code guessing hold back room joins, and the other way round. The IP is stored
+-- only as online_ip_hash gives it. Readable by no role.
+create table if not exists public.friend_code_attempts (
+  id      bigserial primary key,
+  uid     uuid,
+  ip_hash text,
+  ok      boolean not null,
+  at      timestamptz not null default now()
+);
+alter table public.friend_code_attempts enable row level security;
+revoke all on public.friend_code_attempts from public, anon, authenticated;
+revoke all on sequence public.friend_code_attempts_id_seq from public, anon, authenticated;
+create index if not exists friend_code_attempts_at on public.friend_code_attempts (at);
+create index if not exists friend_code_attempts_uid on public.friend_code_attempts (uid, at);
+create index if not exists friend_code_attempts_ip on public.friend_code_attempts (ip_hash, at);
+
 -- How a device names another player (3.1): a hash of the pepper, the viewer's id and the other's, 32
 -- hex characters. No player id leaves the server (an id is a save code's identity), and one viewer's
 -- handle for a player names nobody for anyone else. Internal.
@@ -5610,6 +5662,10 @@ begin
   delete from public.online_pairings c where c.expires_at < now();
   delete from public.friend_asks k where k.id in ( -- the ask caps count 7 days at most (3.1)
     select x.id from public.friend_asks x where x.at < now() - interval '7 days' order by x.at limit 500);
+  delete from public.friend_codes c where c.id in ( -- a code lives 15 minutes; its row an hour, for the mint cap (plan 74)
+    select x.id from public.friend_codes x where x.made_at < now() - interval '1 hour' order by x.made_at limit 500);
+  delete from public.friend_code_attempts a where a.id in ( -- the redeem caps count 10 minutes (plan 74)
+    select x.id from public.friend_code_attempts x where x.at < now() - interval '1 hour' order by x.at limit 500);
   delete from public.invites i where i.id in ( -- the invite caps count a day at most (4.1)
     select x.id from public.invites x where x.sent_at < now() - interval '2 days' order by x.sent_at limit 500);
   delete from auth.users u where u.id in (
@@ -6581,6 +6637,184 @@ begin
 end;
 $$;
 
+-- Friend codes (plan 74, D8 (a); the table's note says how they are kept). A code is a way to ask
+-- without having raced, so it reaches only a player who handed it out, and every refusal a guess could
+-- learn from is the same 'no code'.
+
+-- How a friend code is stored: the pepper's hash of it, so a copy of the table cannot be turned back
+-- into codes by trying all 900,000. Internal.
+create or replace function public.online_friend_code_hash(p_code text)
+returns text
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select encode(sha256(convert_to(s.pepper || ':friend-code:' || p_code, 'UTF8')), 'hex')
+    from public.online_secret s where s.id = 1;
+$$;
+revoke execute on function public.online_friend_code_hash(text) from public, anon, authenticated;
+
+-- A trusted device's friend code for its player: { ok: true, code, expires_ms, server_ms } (six digits,
+-- 100000-999999; times in ms), live c_live and 5 requests (redeem_friend_code's c_uses). The player's last
+-- code ends with it. Only the hash is kept, so a code is minted again, never shown again.
+-- { ok: false, error: 'rate limited' } past c_mints in an hour for the player (whichever device asks);
+-- 'busy' when c_draws draws all hit a code held (as create_room), or a merge moved this device during
+-- the call (ask again). Raises 'not signed in', 'not linked', 'not trusted'.
+create or replace function public.mint_friend_code()
+returns jsonb
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  c_live  constant interval := interval '15 minutes';
+  c_mints constant int := 10;  -- codes a player mints in an hour
+  c_draws constant int := 20;
+  v_me public.online_players := public.online_trusted_me();
+  v_code text;
+  v_exp timestamptz := now() + c_live;
+begin
+  -- The player's lock, as fold_player takes it: a merge and a mint wait for each other, and two of the
+  -- player's devices minting at once can neither both pass the cap nor leave two live codes.
+  perform pg_advisory_xact_lock(hashtext(v_me.player_id));
+  if (public.online_trusted_me()).player_id <> v_me.player_id then
+    return jsonb_build_object('ok', false, 'error', 'busy');
+  end if;
+  if (select count(*) from public.friend_codes c
+       where c.player_id = v_me.player_id and c.made_at > now() - interval '1 hour') >= c_mints then
+    return jsonb_build_object('ok', false, 'error', 'rate limited');
+  end if;
+  perform public.online_cleanup();
+  update public.friend_codes c set expires_at = now() where c.player_id = v_me.player_id and c.expires_at > now();
+  for i in 1 .. c_draws loop
+    v_code := (100000 + public.online_random(900000))::text;
+    begin
+      insert into public.friend_codes (player_id, code_hash, expires_at)
+      values (v_me.player_id, public.online_friend_code_hash(v_code), v_exp);
+      return jsonb_build_object('ok', true, 'code', v_code,
+        'expires_ms', floor(extract(epoch from v_exp) * 1000)::bigint,
+        'server_ms', floor(extract(epoch from clock_timestamp()) * 1000)::bigint);
+    exception when unique_violation then
+      null; -- a code held (live or within its hour): draw another
+    end;
+  end loop;
+  return jsonb_build_object('ok', false, 'error', 'busy');
+end;
+$$;
+
+-- Redeem another player's friend code: a friend request to its owner, as send_friend_request files one
+-- but with no race needed; the owner accepts or declines it as any other (respond_friend_request, by
+-- the handle friend_list gives). With the owner's shown name: { ok: true, status: 'pending', name }
+-- (asked, or asked already), 'accepted' (the owner had asked this player: both want it), 'already'
+-- (friends already). Only a request filed or completed uses the code. { ok: false, error: 'no code' }
+-- for every code that names nobody this player may ask, never saying which: none, expired, used up,
+-- their own, a block either way, either player hidden (plan 30) or merged away. 'bad code' when p_code
+-- is not six digits with no leading zero (spaces ignored), which costs no try. Failed redeems are
+-- capped before the code is looked at, in their own table (friend_code_attempts: room joins and
+-- redeems never hold each other back): 'rate limited' past c_device_fails from this device or
+-- c_ip_fails from its IP in 10 minutes, 'busy' past c_all_fails in all in a minute. A filed request is
+-- an ask (friend_asks) under send_friend_request's caps: 'rate limited' past them, the code unused.
+-- Raises 'not signed in', 'not linked', 'not trusted'.
+create or replace function public.redeem_friend_code(p_code text)
+returns jsonb
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  c_device_fails constant int := 5;    -- failed redeems per device in 10 minutes
+  c_ip_fails     constant int := 20;   -- per IP bucket in 10 minutes
+  c_all_fails    constant int := 200;  -- in all, per minute
+  c_uses         constant int := 5;    -- requests one code files
+  c_asks_day     constant int := 20;   -- send_friend_request's caps
+  c_pair_week    constant int := 3;
+  v_me public.online_players := public.online_trusted_me();
+  v_code text := replace(coalesce(p_code, ''), ' ', '');
+  v_ip text;
+  v_hash text;
+  v_owner text;
+  v_c public.friend_codes;
+  v_f public.friendships;
+  v_a text;
+  v_b text;
+begin
+  if v_code !~ '^[1-9][0-9]{5}$' then
+    return jsonb_build_object('ok', false, 'error', 'bad code');
+  end if;
+  v_ip := public.online_ip_hash();
+  -- One redeem at a time per device and per IP, so parallel calls cannot all count under the cap.
+  perform pg_advisory_xact_lock(hashtext('friend-code:' || v_me.uid::text));
+  if v_ip is not null then
+    perform pg_advisory_xact_lock(hashtext('friend-code:' || v_ip));
+  end if;
+  delete from public.friend_code_attempts a where a.id in (
+    select x.id from public.friend_code_attempts x where x.at < now() - interval '1 hour' order by x.at limit 200);
+  if (select count(*) from public.friend_code_attempts a where not a.ok and a.at > now() - interval '1 minute') >= c_all_fails then
+    return jsonb_build_object('ok', false, 'error', 'busy');
+  end if;
+  if (select count(*) from public.friend_code_attempts a
+       where not a.ok and a.uid = v_me.uid and a.at > now() - interval '10 minutes') >= c_device_fails
+     or (v_ip is not null and (select count(*) from public.friend_code_attempts a
+       where not a.ok and a.ip_hash = v_ip and a.at > now() - interval '10 minutes') >= c_ip_fails) then
+    return jsonb_build_object('ok', false, 'error', 'rate limited');
+  end if;
+  v_hash := public.online_friend_code_hash(v_code);
+  select c.player_id into v_owner from public.friend_codes c
+   where c.code_hash = v_hash and c.expires_at > now() and c.uses < c_uses;
+  if v_owner is not null and v_owner <> v_me.player_id then
+    -- Both players' locks in fold_player's order, then all of it read again under them: a merge that
+    -- ran meanwhile moved this device or dropped the code.
+    perform pg_advisory_xact_lock(hashtext(least(v_me.player_id, v_owner)));
+    perform pg_advisory_xact_lock(hashtext(greatest(v_me.player_id, v_owner)));
+    select * into v_c from public.friend_codes c
+     where c.code_hash = v_hash and c.player_id = v_owner and c.expires_at > now() and c.uses < c_uses
+     for update;
+    if v_c.id is null
+       or (public.online_trusted_me()).player_id <> v_me.player_id
+       or public.resolve_player(v_owner) <> v_owner
+       or public.player_hidden(v_owner) or public.player_hidden(v_me.player_id)
+       or exists (select 1 from public.blocks b
+                   where (b.blocker = v_me.player_id and b.blocked = v_owner)
+                      or (b.blocker = v_owner and b.blocked = v_me.player_id)) then
+      v_owner := null;
+    end if;
+  else
+    v_owner := null;
+  end if;
+  if v_owner is null then
+    insert into public.friend_code_attempts (uid, ip_hash, ok) values (v_me.uid, v_ip, false);
+    return jsonb_build_object('ok', false, 'error', 'no code');
+  end if;
+  insert into public.friend_code_attempts (uid, ip_hash, ok) values (v_me.uid, v_ip, true);
+  v_a := least(v_me.player_id, v_owner);
+  v_b := greatest(v_me.player_id, v_owner);
+  select * into v_f from public.friendships f where f.a_player = v_a and f.b_player = v_b for update;
+  if v_f.a_player is not null then
+    if v_f.status = 'accepted' then
+      return jsonb_build_object('ok', true, 'status', 'already', 'name', public.online_shown_name(v_owner));
+    end if;
+    if v_f.asker = v_me.player_id then
+      return jsonb_build_object('ok', true, 'status', 'pending', 'name', public.online_shown_name(v_owner));
+    end if;
+    update public.friendships f set status = 'accepted', accepted_at = now() where f.a_player = v_a and f.b_player = v_b;
+    update public.friend_codes c set uses = c.uses + 1 where c.id = v_c.id;
+    return jsonb_build_object('ok', true, 'status', 'accepted', 'name', public.online_shown_name(v_owner));
+  end if;
+  if (select count(*) from public.friend_asks k where k.player_id = v_me.player_id and k.at > now() - interval '1 day') >= c_asks_day
+     or (select count(*) from public.friend_asks k
+          where k.player_id = v_me.player_id and k.other_id = v_owner and k.at > now() - interval '7 days') >= c_pair_week then
+    return jsonb_build_object('ok', false, 'error', 'rate limited');
+  end if;
+  insert into public.friend_asks (player_id, other_id) values (v_me.player_id, v_owner);
+  insert into public.friendships (a_player, b_player, asker) values (v_a, v_b, v_me.player_id);
+  update public.friend_codes c set uses = c.uses + 1 where c.id = v_c.id;
+  return jsonb_build_object('ok', true, 'status', 'pending', 'name', public.online_shown_name(v_owner));
+end;
+$$;
+
 -- A merge's friend data (fold_player, 3.1), following trust as races do (item 33a): when the merged
 -- side lost trust (p_lost = p_merge), its friendships, asks and blocks stay under its id, which no list
 -- shows, so a made-up player merged with a stolen id brings the owner no stranger's friendship and no
@@ -6588,7 +6822,10 @@ $$;
 -- to the kept id, the other's stay under the merged one); when nobody lost it, all of it moves. Moved
 -- rows merge: a friendship beats an ask, and asks crossed between the two sides (one asked a player
 -- who had asked the other) become a friendship. Between the two ids nothing stays: they are one player.
--- A block that lands on a friendship ends it. Internal: fold_player, which holds both players' locks.
+-- A block that lands on a friendship ends it. Friend codes (plan 74) do not move: the merged player's
+-- go, and the kept player's when the kept side lost trust (as fold_player drops pairing codes), so no
+-- code minted on a side that lost trust files a request. Internal: fold_player, which holds both
+-- players' locks.
 create or replace function public.online_fold_friends(p_keep text, p_merge text, p_lost text)
 returns void
 language plpgsql
@@ -6604,6 +6841,7 @@ declare
   v_b text;
   v_asker text;
 begin
+  delete from public.friend_codes c where c.player_id = p_merge or c.player_id = p_lost; -- plan 74
   delete from public.friendships f where f.a_player = least(p_keep, p_merge) and f.b_player = greatest(p_keep, p_merge);
   delete from public.blocks b where (b.blocker, b.blocked) in ((p_keep, p_merge), (p_merge, p_keep));
   if p_lost = p_merge then
@@ -7138,6 +7376,10 @@ revoke execute on function public.block_user(text) from public, anon;
 grant  execute on function public.block_user(text) to authenticated;
 revoke execute on function public.unblock_user(text) from public, anon;
 grant  execute on function public.unblock_user(text) to authenticated;
+revoke execute on function public.mint_friend_code() from public, anon;
+grant  execute on function public.mint_friend_code() to authenticated;
+revoke execute on function public.redeem_friend_code(text) from public, anon;
+grant  execute on function public.redeem_friend_code(text) to authenticated;
 revoke execute on function public.online_beat(boolean) from public, anon;
 grant  execute on function public.online_beat(boolean) to authenticated;
 revoke execute on function public.friend_statuses() from public, anon;
@@ -7163,7 +7405,7 @@ returns text
 language sql
 immutable
 as $$
-  select 'f0a43edba4307d5b'::text; -- schema stamp
+  select '21ead723684c8e5c'::text; -- schema stamp
 $$;
 revoke execute on function public.schema_version() from public, authenticated;
 grant  execute on function public.schema_version() to anon;
