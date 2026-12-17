@@ -4846,8 +4846,10 @@ tools/
                             calls stubbed (31 Dec no 💪; 1 Jan the 💪, no Advent button, the locks, the
                             top 10, a normal Squeeze run to Over's place, Retry, 💪 Trials, the profile,
                             then all seven in test mode storing nothing; 15 Jan still open).
-                            Full smoke: 47 sections. Plan 65 timed it at 1134 checks and about 16 min on
-                            46 sections (8 Dec), before plan 33's trials section; not re-timed since.
+                            Full smoke: 47 sections, 1208 checks, about 20 min (plan 33, 7.1, 17 Dec,
+                            at 0.41.2 with the machine under load; plan 65 timed 1134 checks and about
+                            16 min on 46 sections, 8 Dec). Under heavy load (a load average near 14)
+                            the trials section's test-mode runs can fail to start; it passes alone.
                             Zero dependencies (fetch + WebSocket).
 
 docs/                       Living specs kept with the code: save-code-spec.md (the
