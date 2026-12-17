@@ -268,3 +268,17 @@ test('recentStore.touch(players, now, hostId, { saved }) writes the mark; a seco
   recentStore(storage).touch([pasted(8, 'Saved8')], NOW, null, { saved: true });
   assert.deepEqual(recentStore(storage).list(NOW), [{ ...entry(8, NOW, NOW, 'Saved8'), saved: true }]);
 });
+
+test('stage 2 review: the cap of 8 keeps a Saved player (D17 (d), Code while it lives): older pasted players go first; the list stays newest first and its mark survives Start', () => {
+  const saved = { ...entry(1, NOW - 5 * H), saved: true };
+  const list = [saved, ...[2, 3, 4, 5, 6, 7, 8].map((n) => entry(n, NOW - H + n))];
+  const after = touchRecent(list, [pasted(9)], NOW); // a ninth player: one must go
+  assert.equal(after.length, R.max);
+  assert.ok(after.some((e) => e.id === id(1) && e.saved === true), 'the Saved player stays, marked');
+  assert.ok(!after.some((e) => e.id === id(2)), 'the oldest pasted player goes instead');
+  assert.deepEqual(after.map((e) => e.at), [...after.map((e) => e.at)].sort((a, b) => b - a), 'newest first');
+  const started = touchRecent(after, [{ name: 'Player1', playerId: id(1), guest: false }, pasted(9)], NOW + 1);
+  assert.ok(started.find((e) => e.id === id(1))?.saved, 'Start\'s touch keeps the mark');
+  const allSaved = [...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => ({ ...entry(n, NOW - n), saved: true }))];
+  assert.deepEqual(recentList(allSaved, NOW).map((e) => e.id), [1, 2, 3, 4, 5, 6, 7, 8].map(id), 'nine Saved: the newest eight');
+});

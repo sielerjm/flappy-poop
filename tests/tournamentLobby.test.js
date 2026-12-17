@@ -246,7 +246,6 @@ test('Save\'s field: a name refused by Create user\'s rule, another row\'s name,
     await el('tour-save-ok-1').click();
     assert.equal(textOf(el('tour-status')), t('en', key), name);
     assert.ok(el('tour-save-input-1'), `${name}: the field stays, asking again`);
-    assert.ok(k.row(1).includes(t('en', 'tournamentGuestTag')) || el('tour-save-input-1'), `${name}: still a guest`);
   }
   assert.deepEqual(checks, ['TakenName'], 'only a name the rule passes reaches the board');
   el('tour-save-input-1').value = 'OfflineName';
@@ -319,6 +318,31 @@ test('the controller\'s ring reaches Save, the field\'s buttons and the code car
   for (let n = 0; n < 50 && !el('tour-code-1'); n += 1) await new Promise((r) => setTimeout(r, 0)); // the code is built after the board's answer
   assert.ok(el('tour-code-1'), 'the card');
   assert.ok(reach('tour-code-copy-1') && reach('tour-code-done-1'), 'Copy and Got it');
+  closeTournamentPanel();
+  delete globalThis.localStorage;
+});
+
+test('stage 2 review: a name edited while the board checks is not saved; the next Save checks the new name', async () => {
+  withStorage();
+  const answers = [];
+  const asked = [];
+  const k = await open({ name: '' }, { checkNameAvailable: (name) => (asked.push(name), new Promise((r) => answers.push(r))) });
+  const tick = () => new Promise((r) => setTimeout(r, 0));
+  await el('tour-save-1').click();
+  el('tour-save-input-1').value = 'TypoName';
+  const first = el('tour-save-ok-1').click();
+  for (let n = 0; n < 20 && !answers.length; n += 1) await tick();
+  el('tour-save-input-1').value = 'RightName';
+  answers[0](true);
+  await first;
+  assert.ok(el('tour-save-input-1'), 'still the field (a guest row: the field shows only on one)');
+  assert.equal(el('tour-code-1'), null, 'TypoName was not saved');
+  const second = el('tour-save-ok-1').click();
+  for (let n = 0; n < 20 && answers.length < 2; n += 1) await tick();
+  answers[1](true);
+  await second;
+  assert.deepEqual(asked, ['TypoName', 'RightName']);
+  assert.ok(k.row(1).startsWith('RightName') && el('tour-code-1'), k.row(1));
   closeTournamentPanel();
   delete globalThis.localStorage;
 });

@@ -292,7 +292,7 @@ more open the picker, `picking`, with each name and age, Add, ✕ to forget and 
 are the only files naming `LEADERBOARD.tournamentRecentKey` / `tournamentRosterKey`, a scan in
 `tests/tournamentRecent.test.js`): `{ id, name, at, first }` per pasted player (plus `saved: true` for a guest Saved here, 2.1), never a code, a guest or
 the host; written at Start and slid at each recorded race (`onRace`, D6), and for a Saved guest at Save (D18); dropped 24 h after `at`, 7 days after `first`,
-past 8 (`TUNING.tournament.recent`); pruned once at boot (`main.js` → `pruneRecentAtLoad`); Forget all and the save
+past 8 (`TUNING.tournament.recent`; a Saved player outlasts pasted ones at the cap, Stage 2 review); pruned once at boot (`main.js` → `pruneRecentAtLoad`); Forget all and the save
 panel's Sign out remove it (`clearRecent`). A guest's name is a button (plan 74, 1.4): it opens a text field
 (`naming`; `nameGuest` → `cleanGuestName` in `tournamentNames.js`: invisible characters out, whitespace folded,
 16 code points, no clash with another row, none of save.js's `NAME_BLOCKED`); the row stays a guest (`named: true`),

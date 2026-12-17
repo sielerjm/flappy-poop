@@ -368,6 +368,7 @@ function renderSlot(p, i) {
     // Save (2.1, D16): the row's name to start from, checked by Create user's rule, then the board.
     const input = h('input', { ...NO_AUTOFILL, id: `tour-save-input-${i}`, maxlength: '16', placeholder: tr('saveNamePlaceholder'), 'aria-label': tr('tournamentSaveAria') });
     input.value = p.name;
+    if (enrol) enrol.field = input; // onSaveGuest's typed-on check reads it after the board's answer
     const ok = h('button', { type: 'button', id: `tour-save-ok-${i}` }, tr('saveSave'));
     const cancel = h('button', { type: 'button', class: 'outline', id: `tour-save-cancel-${i}` }, '✕');
     ok.addEventListener('click', () => onSaveGuest(i, input.value));
@@ -577,6 +578,10 @@ async function onSaveGuest(i, text) {
   const verdict = await boardCheck(named.name);
   const gone = () => !ctx || !dom || players[i] !== guest || enrolling !== i || enrol?.id !== id; // −, ✕, Start or another field meanwhile
   if (gone()) return;
+  if (enrol.field && saveGuestName(players, i, enrol.field.value).name !== named.name) {
+    setStatus(''); // typed on during the check (as Create user): that change asks again at the next Save
+    return;
+  }
   if (verdict === 'taken') {
     setStatus(tr('tournamentSaveTaken'), 'error');
     return;
@@ -613,7 +618,7 @@ function savedEntry(id) {
 async function showCode(where) {
   const entry = savedEntry(where.recent ?? where.id);
   const code = entry ? await codeFor(entry) : null;
-  if (!ctx || !dom) return;
+  if (!ctx || !dom || online?.on || tournamentState(ctx.game)) return; // 🌐 or Start meanwhile: no card over that view
   codeCard = code ? { ...where, code } : null;
   setStatus('');
   renderLobby();
@@ -1636,6 +1641,9 @@ function stopOnline() {
 function toggleOnline(on) {
   if (!online || online.forced) return;
   setStatus('');
+  enrolling = -1; // a Save field or a code card belongs to the local lobby (Stage 2 review)
+  enrol = null;
+  codeCard = null;
   if (on) {
     online.on = true;
     startOnline();

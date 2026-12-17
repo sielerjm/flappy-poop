@@ -24,8 +24,8 @@ const valid = (e) =>
 /**
  * The list as the lobby may use it at `now`: malformed entries, future dates (over SKEW_MS ahead), an
  * entry 24 h or more since it last played or 7 days or more since it was first kept dropped; one entry
- * per id (the newest); newest first; at most cfg.max. Only the four fields are kept, plus `saved: true` on a
- * guest Saved on this device (2.1, D17 (d): its Code button).
+ * per id (the newest); newest first; at most cfg.max, Saved players kept before pasted ones. Only the four fields
+ * are kept, plus `saved: true` on a guest Saved on this device (2.1, D17 (d): its Code button).
  */
 export function recentList(raw, now, cfg = T.tournament.recent) {
   if (!Array.isArray(raw)) return [];
@@ -40,7 +40,10 @@ export function recentList(raw, now, cfg = T.tournament.recent) {
     seen.add(e.id);
     out.push({ id: e.id, name: e.name, at: e.at, first: e.first, ...(e.saved === true ? { saved: true } : {}) });
   }
-  return out.slice(0, cfg.max);
+  if (out.length <= cfg.max) return out;
+  // Past the cap, a Saved player outlasts the pasted ones (Stage 2 review: D17 (d)'s Code lives its 24 h); newest first still.
+  const keep = new Set([...out.filter((e) => e.saved), ...out.filter((e) => !e.saved)].slice(0, cfg.max));
+  return out.filter((e) => keep.has(e));
 }
 
 /**
