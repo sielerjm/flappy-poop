@@ -276,3 +276,15 @@ test('the two calls have both locales', () => {
   assert.equal(t('en', 'versusTooEarly'), 'Too early!');
   assert.equal(t('en', 'versusPerfectStart'), 'Perfect start!');
 });
+
+test('a pad\'s A under the match start\'s count (Play\'s versusSelect → onPadSelect) is that pad\'s flap: it books in the perfect window (found by the 1.3 smoke)', () => {
+  const { c, vs, a, m } = match({ start: true });
+  m.slots[0].device = { kind: 'pad', index: 1 };
+  vs.startCountdown();
+  c.to(GO - 20);
+  vs.onPadSelect(1);
+  vs.onPadSelect(2); // no slot holds pad 2
+  assert.equal(a.h.startMark, 'booked');
+  c.to(GO);
+  assert.equal(Boolean(a.h.boost), true);
+});

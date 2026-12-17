@@ -682,7 +682,7 @@ export class Versus extends Phaser.Scene {
 
   /** The pad's A with no ring (Play.onPadAction → padIntent 'versusSelect'): a claim on the join screen, Continue on the panel. */
   onPadSelect(padIndex = 0) {
-    if (this.match.status === 'join') this.onJoinInput({ kind: 'pad', index: padIndex });
+    if (this.match.status === 'join' || this.match.status === 'countdown') this.onJoinInput({ kind: 'pad', index: padIndex }, 'flap'); // under the count: a start call (plan 74, 1.1)
     else if (this.match.status === 'over' && this.buttons && canRestart(this.openedAt, this.game.loop.time, T.retryLockoutMs)) this.primary();
   }
 
