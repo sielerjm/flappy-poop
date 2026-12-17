@@ -3,7 +3,10 @@
 // Play.openVersusWindow, where two halves do not fit; ✕ then closes back to Play). Every two-player
 // session is a tournament for minPlayers–maxPlayers (2–8): the 👥 start opens the lobby here. Views:
 //   lobby   — the player count and one row per player (a new row starts as a Guest): Paste code,
-//             Guest, Use my player, ✕. ? opens the help card, ✕ / Esc leaves for single player.
+//             Guest, Use my player, Recent (plan 74: when a pasted player of the last 24 h is not seated;
+//             one seats at once, more open the picker), ✕. ? opens the help card, ✕ / Esc leaves for single player.
+//   recent  — the Recent picker for one row (src/tournamentRecent.js): name and age, Add, ✕ (forget),
+//             Forget all; ✕ / Esc back to the lobby.
 //   seeding — the bracket until its first race (canReseed): each first-round pair, every player
 //             with a drag handle and ↑ / ↓ (reseed swaps two seeds), 🎲 Shuffle, Abandon | Play.
 //   bracket — every match so far and the next one, once a race is in: Abandon | Play.
@@ -38,7 +41,8 @@ import { createOnlineLobby } from '../onlineLobby.js';
 import { parseCode } from '../online.js';
 import { ONLINE_HOST_KEY, raceStartPlan, resumePlan } from '../onlineRace.js';
 import { createMatch } from '../versus.js';
-import { createTournament, nextMatch, recordResult, matchPlayers, placings, claimFromCode, claimHost, tournamentPayload, postable, seedSlots, canReseed, reseed, reshuffle } from '../tournament.js';
+import { createTournament, nextMatch, recordResult, matchPlayers, placings, claimFromCode, claimFromRecent, claimHost, tournamentPayload, postable, seedSlots, canReseed, reseed, reshuffle } from '../tournament.js';
+import { clearRecent, recentAge, recentOffer, recentStore } from '../tournamentRecent.js';
 import { ensureId, newId } from '../save.js';
 import { rollGuestName } from '../tournamentNames.js';
 import { panelFrameCss } from './panelFrame.js';
@@ -98,6 +102,7 @@ ${panelFrameCss(PANEL_ID, { width: 560 })}
 #${PANEL_ID} .help p { margin: 0 0 10px; font-size: 16px; line-height: 1.4; }
 #${PANEL_ID} .status { min-height: 1.4em; margin: 10px 0 0; font-size: 14px; color: #c9b8dc; }
 #${PANEL_ID} .status.error { color: #ff8da8; }
+#${PANEL_ID} .slot .age { flex: 0 0 auto; color: #c9b8dc; font-size: 13px; white-space: nowrap; }
 ${accountCss(PANEL_ID)}${lobbyCss(PANEL_ID)}${friendsCss(PANEL_ID)}`;
 
 /** How often the 🌐 lobby reads what the transport received (a DOM panel, not a frame). */
@@ -108,6 +113,7 @@ let ctx = null; // { game, locale, play } while open
 let keyboardWasEnabled = true;
 let players = []; // lobby rows: { name, playerId, guest, host? } or null (empty)
 let pasting = -1; // the row showing a paste field, or -1
+let picking = -1; // the row the Recent picker seats into, or -1 (plan 74, 1.2)
 let abandonArmedAt = 0;
 let hooked = false; // the 'tournament-race' listener is on game.events
 let view = null; // 'help' | 'peek' while one of those shows, else null (lobby / seeding / bracket / podium)
@@ -209,6 +215,16 @@ function label(p) {
   return p.guest ? `${p.name} ${tr('tournamentGuestTag')}` : p.name;
 }
 
+/** This device's player id (the host's), or null: Recent never keeps or offers it. */
+function hostId() {
+  return ctx?.play?.getSaveState?.()?.id ?? null;
+}
+
+/** The Recent players this lobby may seat now: live, not seated, not the host. */
+function recentOffered() {
+  return recentOffer(recentStore().list(Date.now()), players, hostId());
+}
+
 /** A fresh guest whose name no other row has. */
 function newGuest() {
   return { name: rollGuestName(Math.random, players.filter(Boolean).map((q) => q.name)), playerId: null, guest: true };
@@ -238,6 +254,10 @@ function renderLobby() {
   view = null;
   if (online?.on) {
     renderOnline();
+    return;
+  }
+  if (picking >= 0) {
+    renderRecent();
     return;
   }
   const { minPlayers, maxPlayers } = T.tournament;
@@ -291,6 +311,16 @@ function renderSlot(p, i) {
   const guest = h('button', { type: 'button', class: 'outline', id: `tour-guest-${i}` }, tr('tournamentGuest'));
   const me = h('button', { type: 'button', class: 'outline', id: `tour-me-${i}` }, tr('tournamentMe'));
   me.disabled = players.some((q) => q?.host);
+  const offered = recentOffered();
+  const recent = offered.length ? h('button', { type: 'button', class: 'outline', id: `tour-recent-${i}` }, tr('tournamentRecent')) : null;
+  recent?.addEventListener('click', () => {
+    setStatus('');
+    if (offered.length === 1) seatRecent(i, offered[0]);
+    else {
+      picking = i;
+      renderLobby();
+    }
+  });
   paste.addEventListener('click', () => {
     pasting = i;
     setStatus('');
@@ -314,8 +344,57 @@ function renderSlot(p, i) {
     setStatus('');
     renderLobby();
   });
-  row.append(h('span', { class: 'who empty' }, '—'), paste, guest, me);
+  row.append(h('span', { class: 'who empty' }, '—'), paste, guest, me, ...(recent ? [recent] : []));
   return row;
+}
+
+/** Seat a Recent entry in row i by the paste's duplicate rule (claimFromRecent). */
+function seatRecent(i, entry) {
+  const res = claimFromRecent(entry, players.filter((p, j) => p && j !== i));
+  if (!res.ok) {
+    setStatus(tr('tournamentDuplicate'), 'error');
+    return;
+  }
+  players[i] = res.player;
+  picking = -1;
+  setStatus('');
+  renderLobby();
+}
+
+/** The Recent picker for row `picking`: each offered player with their age, Add and ✕ (forget); Forget all. */
+function renderRecent() {
+  const now = Date.now();
+  const offered = recentOffered();
+  if (!offered.length || picking >= players.length || players[picking]) {
+    picking = -1;
+    renderLobby();
+    return;
+  }
+  const rows = offered.map((e, k) => {
+    const age = recentAge(e.at, now);
+    const add = h('button', { type: 'button', id: `tour-recent-add-${k}`, ...(k === 0 ? { 'data-primary': '' } : {}) }, tr('tournamentAdd'));
+    const forget = h('button', { type: 'button', class: 'outline', id: `tour-recent-forget-${k}`, 'aria-label': tr('tournamentRecentForget') }, '✕');
+    add.addEventListener('click', () => seatRecent(picking, e));
+    forget.addEventListener('click', () => {
+      recentStore().forget(e.id, Date.now());
+      renderLobby();
+    });
+    const ago = tr(age.unit === 'min' ? 'tournamentRecentMin' : 'tournamentRecentHours').replace('{n}', String(age.n));
+    return h('div', { class: 'slot', id: `tour-recent-row-${k}` }, h('span', { class: 'who' }, e.name), h('span', { class: 'age' }, ago), add, forget);
+  });
+  const all = h('button', { type: 'button', class: 'outline', id: 'tour-recent-forget-all' }, tr('tournamentRecentForgetAll'));
+  all.addEventListener('click', () => {
+    clearRecent();
+    picking = -1;
+    setStatus('');
+    renderLobby();
+  });
+  show(tr('tournamentRecentTitle'), { close: true }, h('p', { class: 'hint', id: 'tour-recent-note' }, tr('tournamentRecentNote')), ...rows, h('div', { class: 'actions' }, all));
+}
+
+function closeRecent() {
+  picking = -1;
+  renderLobby();
 }
 
 function cancelPaste() {
@@ -350,6 +429,7 @@ async function onAdd(i, text) {
 
 function onStart() {
   if (players.some((p) => !p)) return;
+  recentStore().touch(players, Date.now(), hostId()); // D6: pasted players are kept (or slid) at Start
   const tour = createTournament(players, createRng(Date.now() & 0xffffffff));
   setState({ tour, matchId: null });
   setStatus('');
@@ -594,6 +674,8 @@ function onRace(detail) {
   const play = game.scene.getScene('Play');
   let next = state;
   if (state.matchId) {
+    const raced = state.tour.matches.find((m) => m.id === state.matchId);
+    if (raced) recentStore().touch(matchPlayers(state.tour, raced).map((k) => state.tour.players[k]), Date.now(), play?.getSaveState?.()?.id ?? null); // D6: each recorded race slides them
     recordResult(state.tour, state.matchId, detail.outcome.winner, { by: detail.outcome.by, slots: detail.slots });
     next = { ...state, matchId: null };
     if (placings(state.tour) && !state.posted) next = { ...next, ...queueFinished(state.tour, play) };
@@ -1346,6 +1428,10 @@ function onClose() {
     cancelPaste();
     return;
   }
+  if (picking >= 0) {
+    closeRecent();
+    return;
+  }
   if (tournamentState(ctx?.game)) return;
   if (online?.on && onlineBack()) return;
   if (online?.forced) {
@@ -1387,6 +1473,7 @@ export function openTournamentPanel(options) {
   setGameKeyboard(false);
   setStatus('');
   pasting = -1;
+  picking = -1;
   view = options.view === 'help' || options.view === 'peek' ? options.view : null;
   ctx.timers = options.timers ?? globalThis;
   if (!online && !tournamentState(ctx.game) && !view) {

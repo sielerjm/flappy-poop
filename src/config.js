@@ -447,6 +447,9 @@ export const TUNING = {
     minPostPlayers: 2, // the 🏅 board's floor (submit_tournament): two players race the Final alone, gold and silver (plan 39, 2.4b and 2.5)
     maxPlayers: 8,
     levelPipes: [10, 25, 35, 35, 35, 35, 50], // pipe pairs per level in a tournament race (225 in all; a normal run's levels.pipes makes 285)
+    // Recent players (plan 74, D5; src/tournamentRecent.js): a pasted player is kept on this device for ttlMs
+    // after they last played (sliding), maxAgeMs after they were first kept at most, max entries at most.
+    recent: { ttlMs: 86400000, maxAgeMs: 604800000, max: 8 },
   },
   // Daily Dump (🌞): once per UTC day, every player flies the same date-seeded endless course at one
   // level from minLevel–maxLevel (dailyLevel in logic.js; db/schema.sql's daily_level and its level
@@ -803,6 +806,8 @@ export const LEADERBOARD = {
   trialsSeenKey: 'flappyPoop.trialsSeen', // localStorage key for the 💪 glow (plan 72): { <player id, '' with none>: how many trials were open when they last opened the Trials overlay }
   trialCarryKey: 'flappyPoop.trialCarry', // localStorage key for the rename { id, name } a 💪 post has carried to this player's trial rows (plan 71), so the next sync does not post it again
   renameKey: 'flappyPoop.rename', // localStorage key for a rename typed on this device, until a post carries it to the board (else the device adopts the board's name)
+  tournamentRecentKey: 'flappyPoop.tournamentRecent', // localStorage key for Recent players (plan 74, D5): [{ id, name, at, first }] per pasted tournament player, 24 h sliding, 7 days and 8 at most; this device only, pruned at load, cleared by Forget all and Sign out (src/tournamentRecent.js alone reads it)
+  tournamentRosterKey: 'flappyPoop.tournamentRoster', // localStorage key for the last tournament roster (plan 74, 1.6): named guests, the host as a flag and pasted players as Recent ids only; 24 h, cleared with Recent
   tournamentsKey: 'flappyPoop.tournaments', // localStorage key for finished tournaments (🏅) the board has not confirmed yet (submit_tournament)
   tournamentQueueMax: 20, // finished tournaments kept for a later post; the oldest goes first when full
   racePostsKey: 'flappyPoop.racePosts', // an older client's queue of split-screen race scores for 🏆 (plan 39 2.5): cleared unsent on load (clearRacePosts; plan 61: races count on 🏅 only)

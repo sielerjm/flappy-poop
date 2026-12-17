@@ -453,3 +453,25 @@ test('no string still names the old Load user button', () => {
   const stale = readFileSync(new URL('../src/i18n.js', import.meta.url), 'utf8').split('\n').filter((l) => /Load user|load your user code|载入用户/.test(l));
   assert.deepEqual(stale.map((l) => l.trim().slice(0, 60)), []);
 });
+
+test('Sign out forgets Recent players and the last roster on this device (plan 74, D5); Cancel keeps them', async () => {
+  const { LEADERBOARD } = await import('../src/config.js');
+  const mem = new Map();
+  globalThis.localStorage = fakeStorage(mem);
+  const seed = () => {
+    mem.set(LEADERBOARD.tournamentRecentKey, JSON.stringify([{ id: OTHER, name: 'Pal', at: Date.now(), first: Date.now() }]));
+    mem.set(LEADERBOARD.tournamentRosterKey, JSON.stringify({ at: Date.now(), rows: [{ host: true }] }));
+  };
+  seed();
+  const play = fakePlay({ save: { id: ME, name: 'Mike', top: [], exportedAt: null } });
+  open(play);
+  await tick();
+  await el('save-clear-btn').click();
+  await el('save-logout-cancel').click();
+  assert.deepEqual([mem.has(LEADERBOARD.tournamentRecentKey), mem.has(LEADERBOARD.tournamentRosterKey)], [true, true], 'Cancel forgets nothing');
+  await el('save-clear-btn').click();
+  await el('save-logout-confirm').click();
+  await tick();
+  assert.deepEqual([mem.has(LEADERBOARD.tournamentRecentKey), mem.has(LEADERBOARD.tournamentRosterKey)], [false, false]);
+  closeSavePanel();
+});

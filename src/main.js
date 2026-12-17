@@ -25,6 +25,7 @@ import { SantaPicker } from './scenes/SantaPicker.js';
 import { Trials } from './scenes/Trials.js';
 import { trialsDevSwitch } from './trials.js';
 import { stopWorkerIfAsked } from './swClient.js';
+import { pruneRecentAtLoad } from './tournamentRecent.js';
 
 // The service worker (plan 35, Stage 3): ?nosw, or a local host without ?sw, removes it and its caches
 // first thing; Play registers it once its lazy sounds are in (src/swClient.js).
@@ -34,6 +35,9 @@ stopWorkerIfAsked(globalThis);
 // (?board=live for this tab, or the test project from ?onlinetest=), before anything can post.
 // src/onlineNet.js devBoardProject; a public host keeps the live board.
 applyDevBoard(globalThis);
+
+// Recent tournament players (plan 74, D5): expired entries leave this device at every load, used or not.
+pruneRecentAtLoad();
 
 // ?perf shows the frame meter (src/ui/perfMeter.js); ?perf=var also lets Arcade step by each
 // frame's delta instead of its fixed 60 Hz, to A/B the physics step on a phone. Debug only.

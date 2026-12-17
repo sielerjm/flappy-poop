@@ -290,6 +290,17 @@ export async function claimFromCode(text, players = []) {
 }
 
 /**
+ * A Recent entry ({ id, name }, src/tournamentRecent.js) seated in a slot (plan 74, 1.2), by the paste's
+ * duplicate rule: { ok: true, player: { name, playerId, guest: false } } or { ok: false, error: 'duplicate' |
+ * 'unrecognised' }.
+ */
+export function claimFromRecent(entry, players = []) {
+  if (!entry?.id || !entry?.name) return { ok: false, error: 'unrecognised' };
+  if (players.some((p) => p?.playerId === entry.id)) return { ok: false, error: 'duplicate' };
+  return { ok: true, player: { name: entry.name, playerId: entry.id, guest: false } };
+}
+
+/**
  * The host's own player for a slot ("Use my player"): { ok: true, player: { name, playerId,
  * guest: false, host: true } }, or { ok: false, error: 'noName' (no username yet) | 'duplicate'
  * (already in a slot) }.

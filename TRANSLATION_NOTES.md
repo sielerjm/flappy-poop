@@ -549,6 +549,13 @@ Short, playful, clear. Fit a 720×1280 logical field; How to play / About body w
 | tournamentGuest | Guest | 访客 |
 | tournamentMe | Use my player | 用我的玩家 |
 | tournamentAdd | Add | 添加 |
+| tournamentRecent | Recent | 最近 |
+| tournamentRecentTitle | RECENT PLAYERS | 最近的玩家 |
+| tournamentRecentNote | Players pasted on this device in the last 24 h. Only their names are kept. | 过去 24 小时内在这台设备上粘贴过的玩家。只保存他们的名字。 |
+| tournamentRecentMin | {n} min ago | {n} 分钟前 |
+| tournamentRecentHours | {n} h ago | {n} 小时前 |
+| tournamentRecentForget | Forget | 忘记 |
+| tournamentRecentForgetAll | Forget all | 全部忘记 |
 | tournamentStart | Start | 开始 |
 | tournamentDuplicate | That player already has a spot | 这位玩家已经在名单里了 |
 | tournamentNeedName | Set a username first (Sign in on the home screen) | 请先设置用户名（首页的“登录”） |

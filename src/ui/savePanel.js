@@ -13,6 +13,7 @@ import { t, welcomeText } from '../i18n.js';
 import { isTestWord, adventTreeGlyph } from '../logic.js';
 import { loadLocal, saveLocal, ensureId, validateName, checkNewName, exportCode, importCode, merge } from '../save.js';
 import { panelFrameCss } from './panelFrame.js';
+import { clearRecent } from '../tournamentRecent.js';
 
 const PANEL_ID = 'save-panel';
 const COPIED_MS = 2000;
@@ -725,6 +726,7 @@ function onLogOut() {
   if (ctx.play?.onlineSessionHeld?.()) Promise.resolve(ctx.play.onlineLeave?.()).catch(() => {});
   if (ctx.play?.signOut) ctx.play.signOut();
   else setState(saveLocal({}));
+  clearRecent(); // Recent tournament players and the last roster go with the player (plan 74, D5)
   claim = null;
   loaded = null;
   dom.name.value = '';

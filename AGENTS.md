@@ -285,7 +285,15 @@ tick, no claims); the panel is plain DOM over Versus, and the race's join screen
 count (− / +, new rows rolled as Guests, so Start is one tap) and a row per player: a pasted user code
 (`claimFromCode`: `importCode` with a storage that keeps nothing and an empty local player, so the host's
 save is never read or written; one row per player id), a **Guest** (`rollGuestName`: AdjectiveNoun###,
-≤ 16 code points, clean words) or **Use my player** (`claimHost`, once, needs a username); a player with a username opens the lobby already
+≤ 16 code points, clean words), **Use my player** (`claimHost`, once, needs a username) or **Recent** (plan 74, 1.2, D5
+to D7: shown only when a pasted player of the last 24 h is not seated and is not the host; one entry seats at once,
+more open the picker, `picking`, with each name and age, Add, ✕ to forget and Forget all; seating goes through
+`claimFromRecent`, the paste's duplicate rule). Recent lives in `src/tournamentRecent.js` alone (it and `config.js`
+are the only files naming `LEADERBOARD.tournamentRecentKey` / `tournamentRosterKey`, a scan in
+`tests/tournamentRecent.test.js`): `{ id, name, at, first }` per pasted player, never a code, a guest or the host;
+written at Start and slid at each recorded race (`onRace`, D6); dropped 24 h after `at`, 7 days after `first`,
+past 8 (`TUNING.tournament.recent`); pruned once at boot (`main.js` → `pruneRecentAtLoad`); Forget all and the save
+panel's Sign out remove it (`clearRecent`). A player with a username opens the lobby already
 as row 1 (`tournamentPanel.js` makes it as that button does), else two Guests; the card's **?**
 opens the help card (`view: 'help'`, Got it back to the lobby; with 🌐 on it reads `onlineHowTitle` / `onlineHowBody`, how to invite and join first, then a line on tournaments, else `tournamentHowTitle` / `tournamentHowBody`; the online home shows **?** too, a room screen does not, since the help view holds the poll's re-render), its ✕ / Esc / the pad's B leaves for
 single player (a paste field closes first). The lobby rows outlive the panel (module state), so the next
