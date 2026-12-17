@@ -3797,19 +3797,22 @@ export async function run(url = DEFAULT_URL, { only = null, date = null } = {}) 
         ok(lobbyR && oneTap && seated.join() === 'Grandma,Linked' && JSON.stringify(rosterR?.rows) === JSON.stringify([{ guest: true, name: 'Grandma' }, { id: 'LLLLLLLLLLLLLLLLLLLLLL' }]), `a lobby row's Recent seats Linked with one tap, a guest renamed Grandma (${seated.join(', ')}); Start writes the roster ${JSON.stringify(rosterR?.rows)}`);
         await leaveVersus();
         await evaluate(`(() => { const k = 'flappyPoop.tournamentRecent'; const l = JSON.parse(localStorage.getItem(k) ?? '[]'); const now = Date.now(); l.push({ id: 'Synthetic0000000000002', name: 'Priya', at: now - 60000, first: now - 60000 }); localStorage.setItem(k, JSON.stringify(l)); return true; })()`);
-        await cdp.send('Page.navigate', { url: `${url}/?r=${Date.now()}` });
-        await cdp.send('Page.bringToFront');
-        let sp = null;
-        for (let i = 0; i < 120 && !sp?.enabled; i += 1) {
-          await sleep(500);
-          sp = await splashNow().catch(() => null);
-        }
-        if (sp?.enabled) {
-          await splashKey('keydown', ' ');
-          await splashKey('keyup', ' ');
-        }
-        for (let i = 0; i < 120 && (await playState().catch(() => null)) !== 'ready'; i += 1) await sleep(500);
-        await hermetic(); // the reload dropped the boot's stubs on Play
+        const reloadPage = async () => {
+          await cdp.send('Page.navigate', { url: `${url}/?r=${Date.now()}` });
+          await cdp.send('Page.bringToFront');
+          let sp = null;
+          for (let i = 0; i < 120 && !sp?.enabled; i += 1) {
+            await sleep(500);
+            sp = await splashNow().catch(() => null);
+          }
+          if (sp?.enabled) {
+            await splashKey('keydown', ' ');
+            await splashKey('keyup', ' ');
+          }
+          for (let i = 0; i < 120 && (await playState().catch(() => null)) !== 'ready'; i += 1) await sleep(500);
+          await hermetic(); // the reload dropped the boot's stubs on Play
+        };
+        await reloadPage();
         const lobbyF = await toLobby2();
         const sameLabel = await text('tour-same-players');
         if (sameLabel) await click('tour-same-players');
@@ -3825,6 +3828,36 @@ export async function run(url = DEFAULT_URL, { only = null, date = null } = {}) 
         await click('tour-recent-add-0');
         const reseated = await names();
         ok(picked.length === 2 && priya >= 0 && kept.recent.join() === 'Linked' && kept.roster === null && reseated.join() === 'Grandma,Linked', `the picker lists ${picked.join(', ')}; ✕ forgets Priya (Recent: ${kept.recent.join(', ')}; the roster cleared with it); Add seats Linked again after the reload`);
+        // Plan 74, 2.3: guest Save (D16 to D21). The board's name check is stubbed here (hermetic() stubs none), so
+        // nothing reaches the live board: Save a new guest, the shown code imports back to the id the board was
+        // asked about and the tournament seats under; Start, a reload: Recent keeps the Saved player (D18) with
+        // its Code (D17); the host's save untouched throughout.
+        const SAVE = `import('./src/save.js')`;
+        const hostSave = () => evaluate(`${SAVE}.then((m) => localStorage.getItem(m.SAVE_KEY))`);
+        const hostBefore = await hostSave();
+        await evaluate(`(globalThis.__nameChecks = [], ${P1}.checkNameAvailable = (name, id) => (__nameChecks.push([name, id]), Promise.resolve(true)), true)`);
+        await click('tour-clear-0');
+        await click('tour-guest-0');
+        const saveBtn = await evaluate(`Boolean(document.getElementById('tour-save-0')) && !document.getElementById('tour-save-1')`);
+        await click('tour-save-0');
+        await evaluate(`(document.getElementById('tour-save-input-0').value = 'SmokeSaver', document.getElementById('tour-save-ok-0').click(), true)`);
+        const carded = await until(`Boolean(document.getElementById('tour-code-text-0'))`);
+        const shown = await text('tour-code-text-0');
+        const codeId = await evaluate(`${SAVE}.then((m) => m.importCode(${JSON.stringify(shown ?? '')}, { storage: { getItem: () => null, setItem() {}, removeItem() {} }, local: { id: null, name: '', top: [], exportedAt: null } })).then((r) => r.state?.id ?? null).catch(() => null)`);
+        const checked = await evaluate(`JSON.stringify(globalThis.__nameChecks)`).then(JSON.parse);
+        await click('tour-code-done-0');
+        await click('tour-start');
+        const savedRow = await evaluate(`JSON.stringify(__flappy.registry.get('tournament')?.tour.players.find((p) => p.name === 'SmokeSaver') ?? null)`).then(JSON.parse);
+        ok(saveBtn && carded && codeId && checked.length === 1 && checked[0][0] === 'SmokeSaver' && checked[0][1] === codeId && savedRow?.playerId === codeId && savedRow.guest === false, `Save on a guest row (only there): the board asked once about SmokeSaver under ${checked[0]?.[1]}; the code imports back to ${codeId}; Start seats ${JSON.stringify(savedRow)}`);
+        await leaveVersus();
+        await reloadPage();
+        const lobbyS = await toLobby2();
+        const recentS = await evaluate(`JSON.stringify(JSON.parse(localStorage.getItem('flappyPoop.tournamentRecent') ?? '[]').filter((e) => e.saved).map((e) => [e.id, e.name]))`).then(JSON.parse);
+        await click('tour-clear-1');
+        await click('tour-recent-1');
+        const pickedS = await evaluate(`JSON.stringify([...document.querySelectorAll('[id^="tour-recent-row-"]')].map((r) => [r.querySelector('.who')?.textContent, Boolean(r.querySelector('[id^="tour-recent-code-"]'))]))`).then(JSON.parse);
+        const hostAfter = await hostSave();
+        ok(lobbyS && JSON.stringify(recentS) === JSON.stringify([[codeId, 'SmokeSaver']]) && pickedS.some(([n, c]) => n === 'SmokeSaver' && c) && hostAfter === hostBefore, `after a reload Recent keeps the Saved player ${JSON.stringify(recentS)}; the picker lists ${JSON.stringify(pickedS)} (Code on SmokeSaver); the host's save key unchanged (${hostAfter === hostBefore})`);
         await leaveVersus();
         await evaluate(`__flappy.registry.set('versus', false), true`);
         await metrics(720, 1280);
