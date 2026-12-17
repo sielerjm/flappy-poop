@@ -453,32 +453,37 @@ export async function run(url = DEFAULT_URL, { only = null, date = null } = {}) 
     ok((await evaluate(`__flappy.scene.getScene('Play').state`)) === 'ready', 'splash: the Continue key did not reach the ready screen (no run started)');
     // Hermetic career (plan 08): the counters, the claims and the profile never reach the live board.
     // Each stub answers as globalThis.__careerAnswer says ('keep' / offline by default) and records the call.
-    await evaluate(`(() => { const p = __flappy.scene.getScene('Play'); globalThis.__career = { posts: [], claims: [], profiles: [] }; globalThis.__careerAnswer = 'keep'; globalThis.__profile = null;
-      p.postCounters = (id, batch, counters) => (__career.posts.push({ id, batch, counters }), Promise.resolve(globalThis.__careerAnswer === 'ok' ? { status: 'ok', totals: counters } : { status: 'keep' }));
-      p.claimBadges = (id, ids) => (__career.claims.push(ids), Promise.resolve(globalThis.__careerAnswer === 'ok' ? { stored: ids, closed: [] } : null));
-      p.fetchProfile = (who) => (__career.profiles.push(who), Promise.resolve(globalThis.__profile));
-      return true; })()`);
-    // Hermetic 📚 board (plan 21, B2) too: share, rename, unshare and the grade batches never reach the
-    // live board. Each stub records its call in globalThis.__edu and answers as globalThis.__eduAnswer
-    // says (offline by default); `grades` and `probe` may be functions of the batch. A batch with no
-    // runs and no badges is drainEduShare's round probe (plan 24): it goes to __edu.probes, so the
-    // grade-call counts below stay counts of real batches.
-    await evaluate(`(() => { const p = __flappy.scene.getScene('Play'); globalThis.__edu = { shares: [], renames: [], unshares: [], grades: [], probes: [] }; globalThis.__eduAnswer = { share: { status: 'offline' }, rename: null, unshare: null, grades: { status: 'keep' }, probe: { status: 'keep' } };
-      p.postEduShare = (id, name, adult, invite = null) => (__edu.shares.push({ id, name, adult, invite }), Promise.resolve(globalThis.__eduAnswer.share));
-      p.postEduRename = (id, name) => (__edu.renames.push({ id, name }), Promise.resolve(globalThis.__eduAnswer.rename));
-      p.postEduUnshare = (id) => (__edu.unshares.push(id), Promise.resolve(globalThis.__eduAnswer.unshare));
-      p.postEduGrades = (id, batch, body) => {
-        const probe = !body.runs && !Object.keys(body.badges ?? {}).length;
-        const answer = probe ? globalThis.__eduAnswer.probe : globalThis.__eduAnswer.grades;
-        (probe ? __edu.probes : __edu.grades).push({ id, batch, ...body });
-        return Promise.resolve(typeof answer === 'function' ? answer(body) : answer);
-      };
-      // The tester pilot's calls (plan 21, R2): join, the answer events, withdraw. Offline unless __eduAnswer says otherwise.
-      for (const k of ['enrols', 'events', 'withdrawals']) __edu[k] = [];
-      p.postResearchEnrol = (id, invite, adult, consent) => (__edu.enrols.push({ id, invite, adult, consent }), Promise.resolve(globalThis.__eduAnswer.enrol ?? { status: 'offline' }));
-      p.postResearch = (id, batch, events, since) => (__edu.events.push({ id, batch, events, since }), Promise.resolve(globalThis.__eduAnswer.events ?? { status: 'keep' }));
-      p.postResearchDelete = (id) => (__edu.withdrawals.push(id), Promise.resolve(globalThis.__eduAnswer.withdraw ?? null));
-      return true; })()`);
+    // The stubs live on this page's Play: a section that reloads the page (the tournament's Recent check)
+    // calls hermetic() again, so the sections after it still find __career and __edu (plan 74, 1.10).
+    const hermetic = async () => {
+      await evaluate(`(() => { const p = __flappy.scene.getScene('Play'); globalThis.__career = { posts: [], claims: [], profiles: [] }; globalThis.__careerAnswer = 'keep'; globalThis.__profile = null;
+        p.postCounters = (id, batch, counters) => (__career.posts.push({ id, batch, counters }), Promise.resolve(globalThis.__careerAnswer === 'ok' ? { status: 'ok', totals: counters } : { status: 'keep' }));
+        p.claimBadges = (id, ids) => (__career.claims.push(ids), Promise.resolve(globalThis.__careerAnswer === 'ok' ? { stored: ids, closed: [] } : null));
+        p.fetchProfile = (who) => (__career.profiles.push(who), Promise.resolve(globalThis.__profile));
+        return true; })()`);
+      // Hermetic 📚 board (plan 21, B2) too: share, rename, unshare and the grade batches never reach the
+      // live board. Each stub records its call in globalThis.__edu and answers as globalThis.__eduAnswer
+      // says (offline by default); `grades` and `probe` may be functions of the batch. A batch with no
+      // runs and no badges is drainEduShare's round probe (plan 24): it goes to __edu.probes, so the
+      // grade-call counts below stay counts of real batches.
+      await evaluate(`(() => { const p = __flappy.scene.getScene('Play'); globalThis.__edu = { shares: [], renames: [], unshares: [], grades: [], probes: [] }; globalThis.__eduAnswer = { share: { status: 'offline' }, rename: null, unshare: null, grades: { status: 'keep' }, probe: { status: 'keep' } };
+        p.postEduShare = (id, name, adult, invite = null) => (__edu.shares.push({ id, name, adult, invite }), Promise.resolve(globalThis.__eduAnswer.share));
+        p.postEduRename = (id, name) => (__edu.renames.push({ id, name }), Promise.resolve(globalThis.__eduAnswer.rename));
+        p.postEduUnshare = (id) => (__edu.unshares.push(id), Promise.resolve(globalThis.__eduAnswer.unshare));
+        p.postEduGrades = (id, batch, body) => {
+          const probe = !body.runs && !Object.keys(body.badges ?? {}).length;
+          const answer = probe ? globalThis.__eduAnswer.probe : globalThis.__eduAnswer.grades;
+          (probe ? __edu.probes : __edu.grades).push({ id, batch, ...body });
+          return Promise.resolve(typeof answer === 'function' ? answer(body) : answer);
+        };
+        // The tester pilot's calls (plan 21, R2): join, the answer events, withdraw. Offline unless __eduAnswer says otherwise.
+        for (const k of ['enrols', 'events', 'withdrawals']) __edu[k] = [];
+        p.postResearchEnrol = (id, invite, adult, consent) => (__edu.enrols.push({ id, invite, adult, consent }), Promise.resolve(globalThis.__eduAnswer.enrol ?? { status: 'offline' }));
+        p.postResearch = (id, batch, events, since) => (__edu.events.push({ id, batch, events, since }), Promise.resolve(globalThis.__eduAnswer.events ?? { status: 'keep' }));
+        p.postResearchDelete = (id) => (__edu.withdrawals.push(id), Promise.resolve(globalThis.__eduAnswer.withdraw ?? null));
+        return true; })()`);
+    };
+    await hermetic();
     ok((await evaluate(`__flappy.scene.getScene('Play').diff.gapHeight`)) === 374, 'level 1 pipe gap is 10 % wider (374 px)');
     const field0 = await evaluate(`JSON.stringify({ W: __flappy.scale.width, H: __flappy.scale.height, inner: [innerWidth, innerHeight], poopX: __flappy.scene.getScene('Play').poopX })`).then(JSON.parse);
     ok(field0.W === 720 && field0.H === 1280 && field0.poopX === 180, `a portrait viewport (${field0.inner.join('×')}) gets the ${field0.W}×${field0.H} phone field, poop at ${field0.poopX}`);
@@ -3804,6 +3809,7 @@ export async function run(url = DEFAULT_URL, { only = null, date = null } = {}) 
           await splashKey('keyup', ' ');
         }
         for (let i = 0; i < 120 && (await playState().catch(() => null)) !== 'ready'; i += 1) await sleep(500);
+        await hermetic(); // the reload dropped the boot's stubs on Play
         const lobbyF = await toLobby2();
         const sameLabel = await text('tour-same-players');
         if (sameLabel) await click('tour-same-players');
