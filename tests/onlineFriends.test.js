@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { TUNING } from '../src/config.js';
 import { t } from '../src/i18n.js';
-import { createOnlineFriends, createStatusBeat, friendErrorKey, friendLists, friendsView, opponentRows, racePeer, relation, sortFriends, stateLook, stateMap } from '../src/onlineFriends.js';
+import { codeLeftMs, codeLive, codeMinutesLeft, createOnlineFriends, createStatusBeat, friendCodeErrorKey, friendErrorKey, redeemKey, spacedCode, friendLists, friendsView, opponentRows, racePeer, relation, sortFriends, stateLook, stateMap } from '../src/onlineFriends.js';
 
 const P = (n) => n.toString(16).padStart(2, '0').repeat(16);
 const NOW = 1_800_000_000_000;
@@ -259,4 +259,75 @@ test('the beat starts only from the 🌐 window (presence only while in online m
     .filter((f) => /(statusBeat\(\)|onlineStatusBeatRef|onlineStatusBeat\(\))\s*(\?\.|\.)\s*start\(/.test(readFileSync(f, 'utf8').replace(/^\s*\/\/.*$/gm, '')))
     .map((f) => f.pathname.split('/src/')[1]);
   assert.deepEqual(starters, ['ui/tournamentPanel.js'], 'only the 🌐 window starts the beat');
+});
+
+// Plan 74, 4.1: the friend code (mint_friend_code, redeem_friend_code: db/schema.sql, Stage 3).
+
+test('mintCode: the code and its end on this device\'s clock (the server\'s expires_ms less its server_ms), whatever the clocks disagree by', async () => {
+  const k = rpcFake({ mint_friend_code: { ok: true, data: { ok: true, code: '482913', expires_ms: 9_000_900_000, server_ms: 9_000_000_000 } } });
+  const r = await createOnlineFriends({ rpc: k.rpc, now: () => NOW }).mintCode();
+  assert.deepEqual(r, { ok: true, code: '482913', expiresAt: NOW + 900_000 });
+  assert.deepEqual(k.calls, [['mint_friend_code', undefined]], 'no arguments');
+});
+
+test('mintCode refusals: the hour\'s cap, busy, a device not paired (pending), a malformed answer generic', async () => {
+  const as = (answer) => createOnlineFriends({ rpc: rpcFake({ mint_friend_code: answer }).rpc }).mintCode();
+  assert.deepEqual(await as({ ok: true, data: { ok: false, error: 'rate limited' } }), { ok: false, errorKey: 'friendCodeMintLimited' });
+  assert.deepEqual(await as({ ok: true, data: { ok: false, error: 'busy' } }), { ok: false, errorKey: 'friendCodeBusy' });
+  assert.deepEqual(await as({ ok: false, error: 'not trusted' }), { ok: false, pending: true });
+  assert.deepEqual(await as({ ok: false, error: 'offline' }), { ok: false, errorKey: 'onlineErrOffline' });
+  for (const data of [{ ok: true, code: '012345', expires_ms: 2, server_ms: 1 }, { ok: true, code: '1234567', expires_ms: 2, server_ms: 1 }, { ok: true, code: '123456' }, null]) {
+    assert.deepEqual(await as({ ok: true, data }), { ok: false, errorKey: 'onlineErrGeneric' }, JSON.stringify(data));
+  }
+});
+
+test('redeemCode sends the six digits; pending, accepted and already each carry the owner\'s name and their own line', async () => {
+  for (const status of ['pending', 'accepted', 'already']) {
+    const k = rpcFake({ redeem_friend_code: { ok: true, data: { ok: true, status, name: 'Gran' } } });
+    assert.deepEqual(await createOnlineFriends({ rpc: k.rpc }).redeemCode('482913'), { ok: true, status, name: 'Gran' });
+    assert.deepEqual(k.calls, [['redeem_friend_code', { p_code: '482913' }]]);
+  }
+  assert.equal(redeemKey('pending'), 'friendAddedSent');
+  assert.equal(redeemKey('accepted'), 'friendNowFriends');
+  assert.equal(redeemKey('already'), 'friendResultIsFriend');
+  assert.equal(redeemKey('nonsense'), 'friendAddedSent');
+});
+
+test('redeemCode refusals: no code, bad code, one line for both throttles (Stage 3 review (b)), busy, pending', async () => {
+  const as = (answer) => createOnlineFriends({ rpc: rpcFake({ redeem_friend_code: answer }).rpc }).redeemCode('482913');
+  assert.deepEqual(await as({ ok: true, data: { ok: false, error: 'no code' } }), { ok: false, errorKey: 'friendCodeNone' });
+  assert.deepEqual(await as({ ok: true, data: { ok: false, error: 'bad code' } }), { ok: false, errorKey: 'friendCodeBad' });
+  assert.deepEqual(await as({ ok: true, data: { ok: false, error: 'rate limited' } }), { ok: false, errorKey: 'friendCodeTooMany' });
+  assert.deepEqual(await as({ ok: true, data: { ok: false, error: 'busy' } }), { ok: false, errorKey: 'friendCodeBusy' });
+  assert.deepEqual(await as({ ok: false, error: 'not trusted' }), { ok: false, pending: true });
+  assert.equal(friendCodeErrorKey('no code'), 'friendCodeNone');
+  assert.equal(friendCodeErrorKey('not eligible'), 'friendNotEligible', 'anything else as the friend errors');
+});
+
+test('a code that is not six digits from 1 is refused here and costs no call', async () => {
+  for (const code of ['012345', '12345', '1234567', 'abcdef', '', null]) {
+    const k = rpcFake({});
+    assert.deepEqual(await createOnlineFriends({ rpc: k.rpc }).redeemCode(code), { ok: false, errorKey: 'friendCodeBad' }, String(code));
+    assert.deepEqual(k.calls, []);
+  }
+});
+
+test('a code\'s time: ms and whole minutes left (rounded up), live until its end; spaced 3 + 3 as the pairing code', () => {
+  const code = { code: '482913', expiresAt: NOW + 14 * 60e3 + 1 };
+  assert.equal(codeLeftMs(code, NOW), 14 * 60e3 + 1);
+  assert.equal(codeMinutesLeft(code, NOW), 15);
+  assert.equal(codeMinutesLeft(code, NOW + 14 * 60e3), 1);
+  assert.equal(codeLive(code, NOW + 14 * 60e3), true);
+  assert.equal(codeLive(code, NOW + 14 * 60e3 + 1), false);
+  assert.equal(codeLeftMs(code, NOW + DAY), 0);
+  assert.equal(codeMinutesLeft(code, NOW + DAY), 0);
+  assert.equal(codeLive(null, NOW), false);
+  assert.equal(spacedCode('482913'), '482 913');
+});
+
+test('every friend-code line exists in both locales, translated', () => {
+  for (const key of ['friendCodeMintLimited', 'friendCodeBusy', 'friendCodeNone', 'friendCodeBad', 'friendCodeTooMany', 'friendsMyCode', 'friendCodeGet', 'friendCodeNew', 'friendCodeLeft', 'friendCodeHow', 'friendCodeExpired', 'friendsAddByCode', 'friendCodeAddHow', 'friendCodeGo', 'friendCodeCopied']) {
+    assert.notEqual(t('en', key), key, key);
+    assert.notEqual(t('zh-Hans', key), t('en', key), key);
+  }
 });

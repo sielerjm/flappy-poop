@@ -43,6 +43,46 @@ export function friendErrorKey(error) {
   return ASK_KEYS[error] ?? linkKey(error);
 }
 
+// Friend codes (plan 74, D8, D13): mint_friend_code's refusals, and redeem_friend_code's. Both of
+// redeem's throttles (wrong codes per device or IP, and send_friend_request's ask caps) answer 'rate
+// limited', so one line covers them (the Stage 3 review's (b)).
+const MINT_KEYS = Object.freeze({ 'rate limited': 'friendCodeMintLimited', busy: 'friendCodeBusy' });
+const REDEEM_ERROR_KEYS = Object.freeze({ 'no code': 'friendCodeNone', 'bad code': 'friendCodeBad', 'rate limited': 'friendCodeTooMany', busy: 'friendCodeBusy' });
+const REDEEM_KEYS = Object.freeze({ pending: 'friendAddedSent', accepted: 'friendNowFriends', already: 'friendResultIsFriend' });
+
+/** A friend code as the server takes it: six digits, never a leading 0 (100000-999999). */
+export const FRIEND_CODE = /^[1-9][0-9]{5}$/;
+
+/** A redeem_friend_code error → its message key; anything else as the friend errors. */
+export function friendCodeErrorKey(error) {
+  return REDEEM_ERROR_KEYS[error] ?? friendErrorKey(error);
+}
+
+/** A redeem's status ('pending' | 'accepted' | 'already') → its line ({name}: the code's owner). */
+export function redeemKey(status) {
+  return REDEEM_KEYS[status] ?? REDEEM_KEYS.pending;
+}
+
+/** A minted code's time left on this device's clock, in ms (0 once it ended). */
+export function codeLeftMs(code, now) {
+  return Number.isFinite(code?.expiresAt) ? Math.max(0, code.expiresAt - now) : 0;
+}
+
+/** Whole minutes left, rounded up (the screen's "{n} min left"). */
+export function codeMinutesLeft(code, now) {
+  return Math.ceil(codeLeftMs(code, now) / 60000);
+}
+
+/** True while a minted code still works (its 5 uses are the server's to count). */
+export function codeLive(code, now) {
+  return codeLeftMs(code, now) > 0;
+}
+
+/** Six digits shown 3 + 3, as the pairing code. */
+export function spacedCode(code) {
+  return `${code.slice(0, 3)} ${code.slice(3)}`;
+}
+
 const handle = (x) => (typeof x?.peer === 'string' && PEER.test(x.peer) ? x.peer : null);
 const named = (x) => typeof x?.name === 'string' && x.name.length > 0;
 const rows = (list, more = () => ({})) =>
@@ -167,8 +207,34 @@ export function createOnlineFriends({ rpc, now = () => Date.now(), max = 5 }) {
     return { ok: true, status: typeof d.status === 'string' ? d.status : null };
   }
 
+  /**
+   * A new friend code (the last one ends): { code, expiresAt } with expiresAt on this device's clock,
+   * from the server's own span (expires_ms - server_ms), so a wrong device clock still counts 15 minutes.
+   */
+  async function mintCode() {
+    const r = await rpc('mint_friend_code');
+    if (!r?.ok) return fail(r);
+    const d = r.data ?? {};
+    if (d.ok === false) return { ok: false, errorKey: MINT_KEYS[d.error] ?? friendErrorKey(d.error) };
+    if (typeof d.code !== 'string' || !FRIEND_CODE.test(d.code) || !Number.isFinite(d.expires_ms) || !Number.isFinite(d.server_ms)) return { ok: false, errorKey: friendErrorKey(null) };
+    return { ok: true, code: d.code, expiresAt: now() + Math.max(0, d.expires_ms - d.server_ms) };
+  }
+
+  /** Another player's code: a friend request to its owner (status 'pending' | 'accepted' | 'already', and their name). */
+  async function redeemCode(code) {
+    const digits = typeof code === 'string' ? code : '';
+    if (!FRIEND_CODE.test(digits)) return { ok: false, errorKey: REDEEM_ERROR_KEYS['bad code'] }; // costs no call, as the server's own 'bad code' costs no try
+    const r = await rpc('redeem_friend_code', { p_code: digits });
+    if (!r?.ok) return fail(r);
+    const d = r.data ?? {};
+    if (d.ok === false) return { ok: false, errorKey: friendCodeErrorKey(d.error) };
+    return { ok: true, status: typeof d.status === 'string' ? d.status : 'pending', name: typeof d.name === 'string' ? d.name : '' };
+  }
+
   return {
     load,
+    mintCode,
+    redeemCode,
     statuses,
     waiting,
     offer,

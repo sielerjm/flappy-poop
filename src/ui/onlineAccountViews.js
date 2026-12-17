@@ -45,7 +45,7 @@ export function h(tag, attrs = {}, ...children) {
 
 /** The sign-in side's view state. */
 export function createAccountState() {
-  return { view: 'linking', nameDraft: '', typed: '', rows: [], history: null, name: '', trusted: false, demoted: false, removed: false, blocked: false, code: '', expiresAt: 0, removeArmed: null, removeArmedAt: 0, busy: false, friends: null, badge: 0, friendOpen: null, friendArmed: null, friendArmedAt: 0, blockedOpen: false };
+  return { view: 'linking', nameDraft: '', typed: '', rows: [], history: null, name: '', trusted: false, demoted: false, removed: false, blocked: false, code: '', expiresAt: 0, removeArmed: null, removeArmedAt: 0, busy: false, friends: null, badge: 0, friendOpen: null, friendArmed: null, friendArmedAt: 0, blockedOpen: false, myCode: null, codeAdd: false, codeErr: null };
 }
 
 const mmss = (ms) => {

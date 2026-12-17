@@ -9,10 +9,18 @@
 // `ui` is the sign-in side's (onlineAccountViews.js): { tr, rerender, setStatus(text, kind), now, confirmMs }.
 // `st` is its view state (createAccountState): the screen keeps `friends` (the last load), `badge`,
 // `friendOpen` (the handle whose actions show), `friendArmed` / `friendArmedAt` and `blockedOpen` there.
+//
+// Plan 74 (D13 (a), 4.1): the screen's top is the friend code. My friend code: Get my code mints one
+// (mint_friend_code), shown large with its minutes left, Copy and New code; Add by code opens the
+// pairing keypad (onlineAccountViews.js) and redeems what is typed (redeem_friend_code), which files a
+// friend request the owner answers here as any other. The owner gets no live push (Stage 3, D0078), so
+// while a code is live the screen's poll reads friend_list again, not only the dots. `st.myCode`
+// ({ code, expiresAt }) and `st.codeAdd` (the keypad shows) live in the same view state; the keypad's
+// digits in `st.typed`, as on 📱 Devices.
 
-import { stateLook } from '../onlineFriends.js';
+import { codeLive, codeMinutesLeft, redeemKey, spacedCode, stateLook } from '../onlineFriends.js';
 import { inviteLeftMs, mmss, ringShare } from '../onlineInvites.js';
-import { h } from './onlineAccountViews.js';
+import { h, keypad } from './onlineAccountViews.js';
 
 /** The CSS the Friends screen adds to the panel whose root is `#id`. */
 export function friendsCss(id) {
@@ -34,6 +42,10 @@ export function friendsCss(id) {
 #${id} .slot.fr { flex-wrap: wrap; }
 #${id} .slot.fr .who { flex: 1 0 auto; max-width: 100%; }
 #${id} .slot.fr .acts { margin-left: auto; }
+#${id} .fcode { margin: 0 0 6px; text-align: center; }
+#${id} .fcode .code { margin: 0; }
+#${id} .fcode .ttl { margin: 0 0 8px; }
+#${id} .fcode .note { margin: 0 0 4px; }
 `;
 }
 
@@ -95,15 +107,22 @@ export async function openFriends(ui, st, friends, { keepStatus = false } = {}) 
   if (!keepStatus) {
     st.friendOpen = null;
     st.friendArmed = null;
+    st.codeAdd = false; // plan 74: the keypad closed on the way in; a live code still shows
+    st.codeErr = null;
+    st.typed = '';
     ui.setStatus('');
   }
   ui.rerender();
   return true;
 }
 
-/** The screen's poll: the dots again, redrawn only when one changed. */
+/** The screen's poll: the dots again, redrawn only when one changed; the whole lists while a friend code is live. */
 export async function pollFriends(ui, st, friends) {
   if (st.view !== 'friends' || !st.friends) return;
+  if (codeLive(st.myCode, ui.now())) {
+    await pollLists(ui, st, friends);
+    return;
+  }
   const r = await friends.statuses();
   if (!r.ok || st.view !== 'friends' || !st.friends) return;
   let changed = false;
@@ -118,6 +137,134 @@ export async function pollFriends(ui, st, friends) {
   const rank = (s) => ['online', 'in_game', 'offline'].indexOf(s);
   st.friends.friends.sort((a, b) => rank(a.state) - rank(b.state) || a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
   ui.rerender();
+}
+
+/**
+ * Plan 74 (the Stage 3 review's (a)): no push tells the owner that a code was redeemed, so while one is
+ * live the poll reads friend_list again and redraws when a request came in (or went) or the friends changed.
+ */
+async function pollLists(ui, st, friends) {
+  const still = ui.mark?.() ?? (() => true);
+  const r = await friends.load();
+  if (!r.ok || !still() || st.view !== 'friends' || !st.friends || st.busy) return;
+  const sig = (v) => [v.incoming, v.friends, v.outgoing].map((l) => l.map((x) => `${x.peer}:${x.state ?? ''}`).join(',')).join('|');
+  if (sig(r) === sig(st.friends)) return;
+  st.friends = r;
+  st.badge = r.incoming.length;
+  ui.rerender();
+}
+
+/** Plan 74: the code's minutes redrawn in place once a second; the screen again when it runs out. */
+export function codeTick(ui, st) {
+  if (st.view !== 'friends' || !st.myCode) return;
+  const doc = globalThis.document;
+  const left = doc?.getElementById?.('tour-fr-code-left');
+  if (!codeLive(st.myCode, ui.now())) {
+    if (doc?.getElementById?.('tour-fr-code')) ui.rerender();
+    return;
+  }
+  if (left) left.textContent = ui.tr('friendCodeLeft').replace('{n}', String(codeMinutesLeft(st.myCode, ui.now())));
+}
+
+/**
+ * A friend-code call's refusal: a device that lost its pairing sees the pending screen; else its words
+ * inline, beside what was tapped (the status line sits below the keypad, out of sight on a phone).
+ * A redeem's words stay while the refused digits are still typed (they stay, to fix one).
+ */
+function codeRefused(ui, st, r, where, typed = '') {
+  if (r.pending) {
+    st.trusted = false;
+    st.friends = null;
+    ui.rerender();
+    return;
+  }
+  st.codeErr = { where, key: r.errorKey, typed };
+  ui.setStatus('');
+  ui.rerender();
+}
+
+/** The inline refusal for `where` ('mint' | 'add'), or null. */
+function codeErrLine(ui, st, where) {
+  const e = st.codeErr;
+  if (!e || e.where !== where || (where === 'add' && e.typed !== st.typed)) return null;
+  return h('p', { class: 'hint warn', id: `tour-fr-code-err-${where}` }, ui.tr(e.key));
+}
+
+/** Get my code / New code: mint_friend_code (the last code ends with it). */
+async function onMint(ui, st, friends) {
+  if (st.busy) return;
+  st.busy = true;
+  const still = ui.mark?.() ?? (() => true);
+  const r = await friends.mintCode();
+  st.busy = false;
+  if (!still()) return; // a late answer draws nothing (AUD-115)
+  if (!r.ok) {
+    codeRefused(ui, st, r, 'mint');
+    return;
+  }
+  st.codeErr = null;
+  st.myCode = { code: r.code, expiresAt: r.expiresAt };
+  ui.setStatus('');
+  ui.rerender();
+}
+
+/** Add by code's go key: redeem_friend_code, then the lists again with its line ({name}: the code's owner). */
+async function onRedeem(ui, st, friends) {
+  if (st.busy) return;
+  const code = st.typed;
+  st.busy = true;
+  const still = ui.mark?.() ?? (() => true);
+  const r = await friends.redeemCode(code);
+  st.busy = false;
+  if (!still()) return;
+  if (!r.ok) {
+    codeRefused(ui, st, r, 'add', code);
+    return;
+  }
+  st.typed = '';
+  st.codeErr = null;
+  st.codeAdd = false;
+  await openFriends(ui, st, friends, { keepStatus: true });
+  ui.setStatus(ui.tr(redeemKey(r.status)).replace('{name}', r.name), 'ok');
+}
+
+/** The screen's top (plan 74, D13 (a)): My friend code, then Add by code (a keypad under it while open). */
+function codeSection(ui, st, friends) {
+  const { tr } = ui;
+  const out = [h('p', { class: 'sect' }, tr('friendsMyCode'))];
+  if (codeLive(st.myCode, ui.now())) {
+    const code = st.myCode.code;
+    const copy = button('tour-fr-code-copy', tr('onlineCopy'), 'small', () => ui.copy?.(code, 'friendCodeCopied'), true);
+    out.push(
+      h(
+        'div',
+        { class: 'fcode' },
+        h('p', { class: 'code', id: 'tour-fr-code' }, spacedCode(code)),
+        h('p', { class: 'ttl', id: 'tour-fr-code-left' }, tr('friendCodeLeft').replace('{n}', String(codeMinutesLeft(st.myCode, ui.now())))),
+        h('div', { class: 'share' }, copy, button('tour-fr-code-new', tr('friendCodeNew'), 'outline small', () => onMint(ui, st, friends))),
+        codeErrLine(ui, st, 'mint'),
+        h('p', { class: 'note' }, tr('friendCodeHow')),
+      ),
+    );
+  } else {
+    if (st.myCode) out.push(h('p', { class: 'hint', id: 'tour-fr-code-expired' }, tr('friendCodeExpired')));
+    out.push(button('tour-fr-code-get', tr('friendCodeGet'), 'wide', () => onMint(ui, st, friends)));
+    const err = codeErrLine(ui, st, 'mint');
+    if (err) out.push(err);
+  }
+  out.push(
+    button('tour-fr-code-add', `${tr('friendsAddByCode')} ${st.codeAdd ? '▴' : '▾'}`, 'outline wide', () => {
+      st.codeAdd = !st.codeAdd;
+      st.typed = '';
+      st.codeErr = null;
+      ui.setStatus('');
+      ui.rerender();
+    }),
+  );
+  if (st.codeAdd) {
+    out.push(codeErrLine(ui, st, 'add') ?? h('p', { class: 'hint', id: 'tour-fr-code-how' }, tr('friendCodeAddHow')), ...keypad(ui, st, tr('friendCodeGo'), () => onRedeem(ui, st, friends)));
+  }
+  return out;
 }
 
 /** One call, its line on the status bar ({name} filled in), then the lists again. */
@@ -240,7 +387,7 @@ export function friendsBody(ui, st, friends, back) {
   const home = button('tour-fr-back', tr('onlineBack'), '', back, true);
   if (!st.trusted || !st.friends) return [h('p', { class: 'lead' }, tr('friendsLead')), h('p', { class: 'hint warn', id: 'tour-fr-pending' }, tr('friendsPending')), h('div', { class: 'actions' }, home)];
   const { friends: list, incoming, outgoing, opponents, blocked } = st.friends;
-  const out = [h('p', { class: 'lead' }, tr('friendsLead'))];
+  const out = [h('p', { class: 'lead' }, tr('friendsLead')), ...codeSection(ui, st, friends)];
   if (incoming.length) {
     out.push(h('p', { class: 'sect' }, tr('friendsAskedYou')));
     incoming.forEach((x, i) => {

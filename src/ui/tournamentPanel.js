@@ -51,7 +51,7 @@ import { rollGuestName } from '../tournamentNames.js';
 import { panelFrameCss } from './panelFrame.js';
 import { accountBody, accountCss, accountNotes, createAccountState, devicesButton, enterOnline, h as viewH, pairCodeLeft } from './onlineAccountViews.js';
 import { lobbyBody, lobbyCss, lobbyMessage, lobbyTick, netSwitch } from './onlineLobbyViews.js';
-import { friendsBody, friendsButton, friendsCss, inviteTick, openFriends, pollFriends, refreshBadge } from './onlineFriendsViews.js';
+import { codeTick, friendsBody, friendsButton, friendsCss, inviteTick, openFriends, pollFriends, refreshBadge } from './onlineFriendsViews.js';
 import { createOnlineFriends } from '../onlineFriends.js';
 import { createInvites } from '../onlineInvites.js';
 
@@ -998,6 +998,7 @@ function accountUi() {
     invite: (x) => sendInvite(online, x),
     acceptInvite: (inv) => acceptInvite(online, inv),
     declineInvite: (inv) => declineInvite(online, inv),
+    copy: (code, copiedKey) => shareCode(null, code, copiedKey), // plan 74: Copy on the friend code, inside the tap
   };
 }
 
@@ -1018,10 +1019,10 @@ function lobbyUi() {
  * Share (with the share sheet's text) or Copy (null): both inside the tap, as iOS needs. A share
  * that cannot open copies instead; a refusal says nothing (the code is on screen either way).
  */
-function shareCode(text, code) {
+function shareCode(text, code, copiedKey = null) {
   const nav = globalThis.navigator;
   const value = text || code;
-  const done = () => online && setStatus(tr(text ? 'onlineLinkCopied' : 'onlineCopied'), 'ok');
+  const done = () => online && setStatus(tr(copiedKey ?? (text ? 'onlineLinkCopied' : 'onlineCopied')), 'ok');
   // Michael, 22 Nov: with no share sheet and no clipboard API (a page that is not a secure context,
   // such as a phone on the Mac's LAN address), copy the old way, inside the tap; with no way to copy
   // at all, show the text itself so it can be copied by hand. Never a silent button.
@@ -1351,6 +1352,7 @@ function pollOnline(o) {
   if (o.on && !view && o.ticks % Math.round(1000 / ONLINE_POLL_MS) === 0 && o.invites) {
     if (o.invites.prune()) redrawInvites(o);
     else if (o.st.view === 'friends') inviteTick(accountUi());
+    if (o.st.view === 'friends') codeTick(accountUi(), o.st); // plan 74: the friend code's minutes, and its end
   }
   const changed = o.lobby.poll();
   if (o.lobby.state.room.phase === 'playing' && handOffRace(o)) return;
