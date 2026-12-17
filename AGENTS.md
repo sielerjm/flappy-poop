@@ -731,7 +731,7 @@ and Esc: Play's `onlineRepeat(event)`, plan 39 5.2b, AUD-149 / AUD-144), tests/r
 **Service worker** (plan 35, Stage 3, 0.29.0): `sw.js` at the root, scope the game's folder
 (`registration.scope`). It gives an offline launch, and a launch more than 10 minutes after the last
 (GitHub Pages' `max-age=600`) no longer revalidates every module and asset one by one; only index.html
-goes to the network. About 6.45 MB per build in Cache Storage (152 files, 6,447,501 bytes in 0.39.1, 52 KB under the cap; December's 0.47 MB jigsaw picture, the 57 KB fairy lights, plan 59's three files (about 118 KB: the ornaments and the two floor-snow tiles) and sounds are in it, and `tests/swStamp.test.js` caps a build at 6.6 MB, raised from 6.5 MB at plan 33, step 2.3c for 💪 Trials' scene, strings and rules (my call at the Stage 2 stop, his to overrule; unanswered, so the default stands); the cap was raised from 6 MB in 0.36.0). Its page side is `src/swClient.js`.
+goes to the network. About 6.56 MB per build in Cache Storage (154 files, 6,561,081 bytes in 0.41.2, 39 KB under the cap; December's 0.47 MB jigsaw picture, the 57 KB fairy lights, plan 59's three files (about 118 KB: the ornaments and the two floor-snow tiles) and sounds are in it, and `tests/swStamp.test.js` caps a build at 6.6 MB: raised from 6.5 MB for 💪 Trials' scene, strings and rules (plan 33, step 2.3c), and from 6 MB in 0.36.0). Its page side is `src/swClient.js`.
 - **Stamp.** `npm run push` writes `BUILD` and `FILES` into `sw.js` (`tools/sw_stamp.mjs`): `FILES` pairs
   every URL exactly as the page asks for it with the SHA-256 of its bytes: index.html, every module
   (`?h=<content hash>`, through the import map `index.html` also gets), art and sounds (`?v=<VERSION>`),
