@@ -225,23 +225,76 @@ const CHROME_CANDIDATES = [
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /*
- * Timing classes (plan 75, 75.5). Every load-sensitive limit or wait the smoke knows of goes through
- * one of these, so a busy machine is handled in one place (75.6, D1 (a)) and a reader can see which
- * kind of timing a check leans on. The inventory, site by site, is in plan 75's log.
- *   tBudget(n)   upper budget: something must happen within n ms (or n polls)
- *   tLower(ms)   lower bound: at least ms must pass (never stretched by load)
- *   tWindow(ms)  a bound of a window in a one-shot flow
- *   tAbsdiff(ms) how far two measured times may differ
- *   tFrames(n)   a count of frames expected in a stretch of time
- *   tSettle(ms)  a fixed wait before a read
- * In 75.5 they return their input unchanged (tSettle sleeps it).
+ * Timing classes (plan 75, 75.5 and 75.6, D1 (a)). Every load-sensitive limit or wait the smoke knows of
+ * goes through one of these, so a busy machine is handled here and a reader can see which kind of
+ * timing a check leans on. The inventory, site by site, is in plan 75's log.
+ *   tBudget(n)   upper budget: something must happen within n ms (or n polls). Grows with the load factor.
+ *   tLower(ms)   lower bound: at least ms must pass. Load only lengthens what it measures: unchanged.
+ *   tWindow(ms)  a bound of a window in a one-shot flow, on the game's own timer: unchanged (moving it
+ *                would test another window); its failures under load are starved frames, met by the
+ *                budgets and settles around it.
+ *   tAbsdiff(ms) how far two measured times may differ. Grows with the factor (a frame lasts longer).
+ *   tFrames(n)   frames expected in a stretch of time. Shrinks with the factor (frames per measured second).
+ *   tSettle(ms)  a fixed wait before a read: waits ms of wall time, then on until the game's own clock
+ *                (loop.time) has moved ms too, so "a frame later" or "past the lockout" holds in game time.
+ * The load factor is the median frame interval of the page's last ~60 frames over 1/60 s, between 1 and
+ * 3 (D1: capped, so a game that is slow on an idle machine still fails), sampled once a second. No retry.
  */
-const tBudget = (n) => n;
-const tLower = (ms) => ms;
-const tWindow = (ms) => ms;
-const tAbsdiff = (ms) => ms;
-const tFrames = (n) => n;
-const tSettle = (ms) => sleep(ms);
+export function loadFactorFrom(intervals, { idealMs = 1000 / 60, cap = 3 } = {}) {
+  if (!intervals.length) return 1;
+  const s = [...intervals].sort((a, b) => a - b);
+  const mid = s.length >> 1;
+  const median = s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
+  return Math.min(cap, Math.max(1, Math.round((median / idealMs) * 10) / 10));
+}
+
+/** A timing class's value under a load factor (see above). */
+export function scaleTiming(cls, n, factor) {
+  if (cls === 'budget' || cls === 'absdiff') return Math.ceil(n * factor);
+  if (cls === 'frames') return Math.floor(n / factor);
+  if (cls === 'lower' || cls === 'window') return n;
+  throw new Error(`scaleTiming: no timing class ${cls}`);
+}
+
+const timing = { factor: 1, intervals: [], samples: 0, max: 1, sum: 0, readClock: null, timer: null };
+/** Sample the page's frame intervals once a second (Phaser's loop.deltaHistory) into timing.factor. */
+function startLoadSampler(evaluate) {
+  timing.readClock = () => evaluate('globalThis.__flappy?.loop?.time ?? null').catch(() => null);
+  const sample = async () => {
+    const d = await evaluate('JSON.stringify(globalThis.__flappy?.loop?.deltaHistory ?? [])').then(JSON.parse).catch(() => []);
+    const fresh = d.filter((x) => Number.isFinite(x) && x > 0);
+    if (!fresh.length) return;
+    timing.intervals = [...timing.intervals, ...fresh].slice(-60);
+    timing.factor = loadFactorFrom(timing.intervals);
+    timing.samples += 1;
+    timing.sum += timing.factor;
+    timing.max = Math.max(timing.max, timing.factor);
+  };
+  timing.timer = setInterval(() => { sample(); }, 1000);
+}
+function stopLoadSampler() {
+  clearInterval(timing.timer);
+  timing.timer = null;
+  timing.readClock = null;
+}
+
+const tBudget = (n) => scaleTiming('budget', n, timing.factor);
+const tLower = (ms) => scaleTiming('lower', ms, timing.factor);
+const tWindow = (ms) => scaleTiming('window', ms, timing.factor);
+const tAbsdiff = (ms) => scaleTiming('absdiff', ms, timing.factor);
+const tFrames = (n) => scaleTiming('frames', n, timing.factor);
+const tSettle = async (ms) => {
+  const read = timing.readClock;
+  const t0 = read ? await read() : null;
+  await sleep(ms); // the wall time asked, as before: on an idle machine nothing more
+  if (t0 === null) return;
+  const wallEnd = Date.now() + 3 * ms + 1000;
+  while (Date.now() < wallEnd) {
+    const t = await read();
+    if (t === null || t - t0 >= ms) return;
+    await sleep(Math.min(50, ms));
+  }
+};
 
 function findChrome() {
   const found = CHROME_CANDIDATES.find((p) => existsSync(p));
@@ -468,6 +521,7 @@ export async function run(url = DEFAULT_URL, { only = null, date = null, artifac
   };
   try {
     cdp = await connect(port, { sectionName: () => cur.name });
+    startLoadSampler(cdp.evaluate); // the load factor for the timing classes (plan 75, 75.6)
     const { evaluate, exceptions } = cdp;
     // Hermetic input: a controller paired to this machine is visible to headless Chrome too, and
     // its presses would reach the game mid-check. The page sees no pads; the pad checks below go
@@ -2024,7 +2078,7 @@ export async function run(url = DEFAULT_URL, { only = null, date = null, artifac
         const texts = await evaluate(`${over}.children.list.filter((c) => c.type === 'Text').map((c) => c.text)`);
         ok(!texts.some((x) => /Save \/ Load|newTopHint/.test(x)), 'game over no longer shows the save / load hint');
         let file = null;
-        for (let i = 0; i < tBudget(30) && !file; i += 1) {
+        for (let i = 0; i < tBudget(100) && !file; i += 1) { // the share card renders off the frame loop: 10 s (75.6)
           await sleep(100);
           file = await evaluate(`(async () => { const o = ${over}; const f = o.shareFile; if (!f) return null; const head = new DataView(await f.slice(16, 24).arrayBuffer()); return JSON.stringify({ name: f.name, type: f.type, size: f.size, w: head.getUint32(0), h: head.getUint32(4), mode: o.shareMode, visible: o.shareButton.getText() === '${shareLabel}' && o.children.list.some((c) => c.type === 'Text' && c.text === '${shareLabel}' && c.visible) }); })()`).then((v) => (v ? JSON.parse(v) : null));
         }
@@ -2723,7 +2777,9 @@ export async function run(url = DEFAULT_URL, { only = null, date = null, artifac
           ok(r0.shown && r0.id === 'again', `the game-over ring lands on the glowing Play again by itself under a controller (${r0.id})`);
           await evaluate(`${over}.focus.setIndex(${over}.focus.indexOf('home')), true`); // the walk below starts from Home
           let file = null;
-          for (let i = 0; i < tBudget(30) && !file; i += 1) {
+          // The share card renders off the frame loop (a canvas to a file), so a busy CPU slows it while the
+          // frames, and so the load factor, look fine: its own budget is 10 s, scaled as any (75.6).
+          for (let i = 0; i < tBudget(100) && !file; i += 1) {
             await sleep(100);
             file = await evaluate(`Boolean(${over}.shareFile)`);
           }
@@ -2795,8 +2851,12 @@ export async function run(url = DEFAULT_URL, { only = null, date = null, artifac
           const pre0 = (_b, f) => want.poopX + f.lead;
           ok(same(begun.base, fill.xs) && begun.d === fill.distanceSinceSpawn && begun.base[0] === pre0(begun, fill), `a run start pre-fills the wide field: bases at ${begun.base.join(', ')} (first ${fill.lead} px ahead of the poop), cadence from ${begun.d}`);
           ok(begun.xs[0] === edge && begun.xs.every((x, i) => x === begun.base[i] + begun.sweep.o0) && begun.alpha.every((a) => a === 0) && begun.vx.every((v) => v === 0) && begun.tagged && begun.sweep.o0 === edge - fill.xs[0] && begun.sweep.ms === TT.prefill.sweepMs, `the sweep starts with the first pair at the edge (${begun.xs.join(', ')}), invisible and unpowered, o0 ${begun.sweep?.o0} over ${begun.sweep?.ms} ms`);
-          await tSettle(TT.prefill.sweepMs / 2); // a fixed wait into a one-shot sweep (75.0 try 1: read after it ended)
-          const half = await evaluate(`(() => { const p = ${play}; const t = p.pipes.getChildren().filter((c) => c.getData('scoring')).sort((a, b) => a.getData('sweep').baseX - b.getData('sweep').baseX); return JSON.stringify({ x: t[0].x, alpha: t[0].alpha, elapsed: p.sweep?.elapsed }); })()`).then(JSON.parse);
+          // Halfway on the sweep's own clock, not a wall-clock sleep (75.0 try 1, 75.6: a sleep read after the
+          // sweep had ended); polled finely, so it reads close to the half however slow the frames are.
+          for (let i = 0; i < tBudget(400) && !(await evaluate(`(() => { const w = ${play}.sweep; return !w || w.elapsed >= ${TT.prefill.sweepMs / 2}; })()`)); i += 1) await sleep(5);
+          // Only the swept pairs: under slow frames a fresh pair (normal spawning runs through the sweep) can
+          // already stand at the edge untagged (75.6).
+          const half = await evaluate(`(() => { const p = ${play}; const t = p.pipes.getChildren().filter((c) => c.getData('scoring') && c.getData('sweep')).sort((a, b) => a.getData('sweep').baseX - b.getData('sweep').baseX); return JSON.stringify({ x: t[0].x, alpha: t[0].alpha, elapsed: p.sweep?.elapsed }); })()`).then(JSON.parse);
           ok(half.x < edge && half.x > fill.xs[0] - 400 && half.alpha > 0.05 && half.alpha < 0.95 && half.x > want.W / 2, `mid-sweep (${half.elapsed?.toFixed(0)} ms) the first pair is on its way (x ${half.x.toFixed(0)}, alpha ${half.alpha.toFixed(2)})`);
           await tSettle(TT.prefill.sweepMs / 2 + 300);
           const settled = await evaluate(`(() => { const p = ${play}; const t = p.pipes.getChildren().filter((c) => c.getData('scoring')).sort((a, b) => a.x - b.x); return JSON.stringify({ xs: t.map((c) => c.x), alpha: t.map((c) => c.alpha), vx: t.map((c) => c.body.velocity.x), sweep: p.sweep, tagged: p.worldObjects().some((c) => c.getData('sweep')), speed: p.scrollSpeed() }); })()`).then(JSON.parse);
@@ -9674,6 +9734,8 @@ export async function run(url = DEFAULT_URL, { only = null, date = null, artifac
       console.log(`artifacts: ${art.dir}`);
       if (art.managed) pruneRuns(tmpdir(), 5);
     }
+    stopLoadSampler();
+    console.log(`timing: load factor mean ${timing.samples ? (timing.sum / timing.samples).toFixed(2) : '1.00'}, max ${timing.max.toFixed(1)} over ${timing.samples} samples`);
     Date.now = realNow;
     console.log(`\n${checks} checks; by section: ${ran.map((s) => `${s.name} ${s.checks}`).join(' · ') || 'none ran'}`);
     cdp?.close();

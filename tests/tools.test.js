@@ -152,3 +152,26 @@ test('headless_check launches Chrome on DevTools port 0 with a profile named by 
   assert.match(smokeSrc, /--remote-debugging-port=0/);
   assert.ok(!/9300 \+ Math\.floor\(Math\.random/.test(smokeSrc), 'no random fixed port: two runs could pick the same one');
 });
+
+test('smoke timing (plan 75, 75.6): the load factor is the median frame interval over 60 fps, between 1 and 3', async () => {
+  const { loadFactorFrom } = await import('../tools/headless_check.mjs');
+  assert.equal(loadFactorFrom([]), 1); // nothing measured yet
+  assert.equal(loadFactorFrom([16.7, 16.6, 16.8]), 1); // a full frame rate is never below 1
+  assert.equal(loadFactorFrom([33.3, 33.4, 33.4, 200]), 2); // the median, so one long stall does not set it
+  assert.equal(loadFactorFrom([100, 120, 140]), 3); // capped at 3
+  assert.equal(loadFactorFrom([25, 25, 25]), 1.5);
+});
+
+test('smoke timing (plan 75, 75.6): budgets and differences grow with the factor, frame counts shrink, bounds and windows stay', async () => {
+  const { scaleTiming } = await import('../tools/headless_check.mjs');
+  assert.equal(scaleTiming('budget', 5000, 1), 5000);
+  assert.equal(scaleTiming('budget', 5000, 2.5), 12500);
+  assert.equal(scaleTiming('budget', 30, 1.5), 45); // a poll count
+  assert.equal(scaleTiming('budget', 7, 1.5), 11); // rounded up: never fewer polls than asked
+  assert.equal(scaleTiming('absdiff', 50, 2), 100);
+  assert.equal(scaleTiming('frames', 60, 2), 30);
+  assert.equal(scaleTiming('frames', 30, 1.5), 20);
+  assert.equal(scaleTiming('lower', 900, 3), 900);
+  assert.equal(scaleTiming('window', 100, 3), 100);
+  assert.throws(() => scaleTiming('nap', 1, 1), /class/);
+});
