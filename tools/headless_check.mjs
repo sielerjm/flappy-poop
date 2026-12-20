@@ -3167,6 +3167,10 @@ export async function run(url = DEFAULT_URL, { only = null, date = null, artifac
           await pin();
           return racing;
         };
+        // Its own start (75.13): a shard can reach this section straight after one that leaves a game over or a
+        // live run (final, farts), where the serial order had versus-join's ready screen before it.
+        await evaluate(`__flappy.scene.stop('Over'), ${P1}.scene.restart(), true`);
+        for (let i = 0; i < tBudget(40) && (await playState()) !== 'ready'; i += 1) await sleep(100);
         await metrics(1800, 1000);
         await settle(want.W);
         const saveBefore = await evaluate(`localStorage.getItem('flappyPoop.save')`);
