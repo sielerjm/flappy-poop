@@ -175,3 +175,13 @@ test('smoke timing (plan 75, 75.6): budgets and differences grow with the factor
   assert.equal(scaleTiming('window', 100, 3), 100);
   assert.throws(() => scaleTiming('nap', 1, 1), /class/);
 });
+
+test('smoke timing (Stage 2 review): a sample is the mean frame interval over a wall second, from loop.frame', async () => {
+  const { frameIntervalFrom } = await import('../tools/headless_check.mjs');
+  assert.equal(frameIntervalFrom({ frame: 100, at: 0 }, { frame: 160, at: 1000 }), 1000 / 60);
+  assert.equal(frameIntervalFrom({ frame: 100, at: 0 }, { frame: 130, at: 1000 }), 1000 / 30);
+  assert.equal(frameIntervalFrom({ frame: 100, at: 0 }, { frame: 100, at: 1000 }), 1000, 'no frame in a second: the whole second');
+  assert.equal(frameIntervalFrom({ frame: 500, at: 0 }, { frame: 3, at: 1000 }), null, 'a reload restarts the count: no sample');
+  assert.equal(frameIntervalFrom(null, { frame: 3, at: 1000 }), null);
+  assert.equal(frameIntervalFrom({ frame: 1, at: 0 }, { frame: null, at: 1000 }), null);
+});

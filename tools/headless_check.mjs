@@ -237,8 +237,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
  *   tFrames(n)   frames expected in a stretch of time. Shrinks with the factor (frames per measured second).
  *   tSettle(ms)  a fixed wait before a read: waits ms of wall time, then on until the game's own clock
  *                (loop.time) has moved ms too, so "a frame later" or "past the lockout" holds in game time.
- * The load factor is the median frame interval of the page's last ~60 frames over 1/60 s, between 1 and
- * 3 (D1: capped, so a game that is slow on an idle machine still fails), sampled once a second. No retry.
+ * The load factor is the median of the last ~5 one-second samples of the page's mean frame interval (wall
+ * time over frames run, from loop.frame) over 1/60 s, between 1 and 3 (D1: capped). No retry.
  */
 export function loadFactorFrom(intervals, { idealMs = 1000 / 60, cap = 3 } = {}) {
   if (!intervals.length) return 1;
@@ -246,6 +246,14 @@ export function loadFactorFrom(intervals, { idealMs = 1000 / 60, cap = 3 } = {})
   const mid = s.length >> 1;
   const median = s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
   return Math.min(cap, Math.max(1, Math.round((median / idealMs) * 10) / 10));
+}
+
+/** One sample: the mean frame interval between two reads of loop.frame; null across a reload or without a read. */
+export function frameIntervalFrom(prev, cur) {
+  if (!prev || prev.frame === null || cur.frame === null || !Number.isFinite(cur.frame) || cur.frame < prev.frame) return null;
+  const ms = cur.at - prev.at;
+  if (ms <= 0) return null;
+  return ms / Math.max(1, cur.frame - prev.frame);
 }
 
 /** A timing class's value under a load factor (see above). */
@@ -260,11 +268,16 @@ const timing = { factor: 1, intervals: [], samples: 0, max: 1, sum: 0, readClock
 /** Sample the page's frame intervals once a second (Phaser's loop.deltaHistory) into timing.factor. */
 function startLoadSampler(evaluate) {
   timing.readClock = () => evaluate('globalThis.__flappy?.loop?.time ?? null').catch(() => null);
+  // Frames the page actually ran per wall second (Stage 2 review): Phaser's deltaHistory is smoothed and
+  // capped after every start or resume, so it under-read a busy machine.
+  let prev = null;
   const sample = async () => {
-    const d = await evaluate('JSON.stringify(globalThis.__flappy?.loop?.deltaHistory ?? [])').then(JSON.parse).catch(() => []);
-    const fresh = d.filter((x) => Number.isFinite(x) && x > 0);
-    if (!fresh.length) return;
-    timing.intervals = [...timing.intervals, ...fresh].slice(-60);
+    const frame = await evaluate('globalThis.__flappy?.loop?.frame ?? null').catch(() => null);
+    const cur = { frame, at: Date.now() };
+    const interval = frameIntervalFrom(prev, cur);
+    prev = frame === null ? null : cur;
+    if (interval === null) return;
+    timing.intervals = [...timing.intervals, interval].slice(-5); // the last ~5 s
     timing.factor = loadFactorFrom(timing.intervals);
     timing.samples += 1;
     timing.sum += timing.factor;
