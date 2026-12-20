@@ -1,0 +1,88 @@
+{
+  "slug": "getting-started",
+  "title": "Getting started",
+  "date": "2026-11-10",
+  "save": {
+    "name": "Poopy",
+    "top": [
+      {
+        "score": 60,
+        "toilet": false,
+        "level": 5
+      }
+    ]
+  },
+  "steps": [
+    {
+      "id": "ready",
+      "screen": "ready",
+      "size": "phone",
+      "caption": "Tap anywhere (or press Space) on the ready screen to start.",
+      "wait": 1200
+    },
+    {
+      "id": "flap",
+      "screen": "play",
+      "size": "phone",
+      "caption": "Tap to flap and fly through the gaps in the pink pipes: each pair is +1.",
+      "setup": "if (!window.__gs) { const p = tut.P(); window.__gs = {\n  stage(pairs, items) {\n    p.pipes.clear(true, true); p.items.clear(true, true); p.beans.clear(true, true); p.nextGapY = null; p.pipesSpawned = 0; p.distanceSinceSpawn = -1e9;\n    for (const [dx, gy] of pairs) { p.nextGapY = gy; p.spawnPipePair(); const kids = p.pipes.getChildren().slice(-2); for (const k of kids) { k.x = p.poop.x + dx; k.setVelocityX(0); } }\n    p.items.clear(true, true); p.beans.clear(true, true);\n    const out = [];\n    for (const [kind, dx, y] of items) {\n      let it;\n      if (kind === 'coin') it = p.spawnStillCoin(p.poop.x + dx, y); else if (kind === 'bean') { it = p.beans.create(p.poop.x + dx, y, p.itemTexture('bean')); it.setDepth(8); it.setScale(0.5); }\n      else it = p.spawnBandItem(kind, y);\n      it.x = p.poop.x + dx; it.y = y; it.setVelocityX(0); out.push(kind); }\n    return out.join(',');\n  },\n  hold(y) { p.graceLeftMs = 1e9; p.poop.body.setAllowGravity(false); p.poop.setVelocity(0, 0); p.poop.y = y; }\n}; }\nconst p = tut.P(); p.launch(); await tut.waitFor(() => p.state === 'playing', 10000, 'the run'); window.__gs.hold(620); window.__gs.stage([[420, 560], [740, 760]], []); window.__gs.hold(620); await tut.wait(300); return 'flying';",
+      "wait": 300
+    },
+    {
+      "id": "fiber",
+      "screen": "play",
+      "size": "phone",
+      "caption": "Broccoli is fiber: eat it for +3.",
+      "setup": "const p = tut.P(); window.__gs.stage([[470, 640]], [['fiber', 300, 600]]); p.score = 2; p.scoreText.setText('2'); window.__gs.hold(640); await tut.wait(300); return 'fiber';",
+      "wait": 300
+    },
+    {
+      "id": "mystery",
+      "screen": "play",
+      "size": "phone",
+      "caption": "A spinning brown box is a mystery box: fly into it for a random reward.",
+      "setup": "const p = tut.P(); window.__gs.stage([[470, 640]], [['mystery', 300, 620]]); p.score = 5; p.scoreText.setText('5'); window.__gs.hold(640); await tut.wait(500); return 'box';",
+      "wait": 300
+    },
+    {
+      "id": "corn",
+      "screen": "play",
+      "size": "phone",
+      "caption": "Golden corn kernels are coins, kept for one run only.",
+      "setup": "const p = tut.P(); window.__gs.stage([[470, 640]], [['coin', 270, 620], ['coin', 340, 580], ['coin', 410, 620]]); p.score = 7; p.scoreText.setText('7'); for (const c of p.items.getChildren()) { c.anims.stop(); c.setFrame(0); } p.takeCoins(4); window.__gs.hold(640); await tut.wait(500); return 'corn';",
+      "wait": 300
+    },
+    {
+      "id": "bean",
+      "screen": "play",
+      "size": "phone",
+      "caption": "A bean charges the poop: tap it, the bean button or press B to fart.",
+      "setup": "const p = tut.P(); window.__gs.stage([[470, 640]], []); p.score = 8; p.scoreText.setText('8'); p.giveBeans(1); window.__gs.hold(640); await tut.wait(900); return 'charged';",
+      "wait": 300
+    },
+    {
+      "id": "finish",
+      "screen": "play",
+      "size": "phone",
+      "caption": "Each gut segment ends at a checkered finish line.",
+      "setup": "const p = tut.P(); p.pipes.clear(true, true); p.items.clear(true, true); p.beans.clear(true, true); p.nextGapY = null; const L = await import('./src/logic.js'); const end = L.levelEnd(p.level, p.tune); p.pipesSpawned = end; p.pipesPassed = end; p.finishSpawned = false; p.spawnFinishLine(); p.finishLine.x = p.poop.x + 330; p.finishLine.body?.setVelocityX?.(0); p.score = 10; p.scoreText.setText('10'); window.__gs.hold(640); await tut.wait(300); return 'line';",
+      "wait": 300
+    },
+    {
+      "id": "break",
+      "screen": "play-break",
+      "size": "phone",
+      "caption": "The break shows the next level and a Shop button.",
+      "setup": "const p = tut.P(); p.finishLine.x = p.poop.x + 40; await tut.waitFor(() => p.levelBreak && p.state === 'paused', 10000, 'the level break'); await tut.wait(900); return 'break';",
+      "wait": 300
+    },
+    {
+      "id": "shop",
+      "screen": "shop",
+      "size": "phone",
+      "caption": "Spend coins on fiber, a mystery box, a bean or a super fart.",
+      "setup": "const p = tut.P(); p.takeCoins(12); p.openShop(); await tut.wait(900); return p.shopOpen;",
+      "wait": 300
+    }
+  ]
+}
