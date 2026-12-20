@@ -20,7 +20,7 @@
 // (the Phaser.Game handle main.js exposes for exactly this).
 
 import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { LEADERBOARD } from '../src/config.js';
@@ -233,15 +233,32 @@ function findChrome() {
   return found;
 }
 
-/** Launch headless Chrome with remote debugging; returns { proc, port, profile }. */
-function launchChrome() {
-  const port = 9300 + Math.floor(Math.random() * 500);
-  const profile = mkdtempSync(join(tmpdir(), 'flappy-smoke-'));
+/** The port in Chrome's `<profile>/DevToolsActivePort` (first line), or null until Chrome has written a valid one. */
+export function parseDevToolsActivePort(text) {
+  const first = String(text ?? '').split('\n')[0].trim();
+  if (!/^\d+$/.test(first)) return null;
+  const port = Number(first);
+  return port >= 1 && port <= 65535 ? port : null;
+}
+
+/** The temp profile's name prefix: `flappy-smoke-s<shard>-`, from FLAPPY_SMOKE_SHARD (a plain number; else 0). */
+export function profilePrefix(env = process.env) {
+  const shard = /^\d+$/.test(env.FLAPPY_SMOKE_SHARD ?? '') ? env.FLAPPY_SMOKE_SHARD : '0';
+  return `flappy-smoke-s${shard}-`;
+}
+
+/**
+ * Launch headless Chrome with remote debugging on a port the OS picks (port 0), so runs side by side
+ * never collide (plan 75); the port is read back from the profile's DevToolsActivePort.
+ * Returns { proc, port, profile }.
+ */
+async function launchChrome() {
+  const profile = mkdtempSync(join(tmpdir(), profilePrefix()));
   const proc = spawn(
     findChrome(),
     [
       '--headless=new',
-      `--remote-debugging-port=${port}`,
+      '--remote-debugging-port=0',
       `--user-data-dir=${profile}`,
       '--no-first-run',
       '--disable-gpu',
@@ -252,7 +269,15 @@ function launchChrome() {
     ],
     { stdio: 'ignore' },
   );
-  return { proc, port, profile };
+  const file = join(profile, 'DevToolsActivePort');
+  for (let i = 0; i < 120; i += 1) { // up to 30 s, as connect() waits for the page target
+    let port = null;
+    try { port = parseDevToolsActivePort(readFileSync(file, 'utf8')); } catch { /* not written yet */ }
+    if (port) return { proc, port, profile };
+    if (proc.exitCode !== null) break;
+    await sleep(250);
+  }
+  return { proc, port: null, profile };
 }
 
 /**
@@ -261,6 +286,7 @@ function launchChrome() {
  * sectionName(), for a failed section's report (plan 69).
  */
 async function connect(port, { sectionName = () => 'boot' } = {}) {
+  if (!port) throw new Error('headless_check: Chrome wrote no DevToolsActivePort in 30 s');
   let targets = null;
   for (let i = 0; i < 60 && !targets; i += 1) {
     try {
@@ -342,7 +368,7 @@ export async function run(url = DEFAULT_URL, { only = null, date = null, artifac
   let clockOffset = 0;
   let clockScriptId = null;
   Date.now = () => realNow() + clockOffset;
-  const { proc, port, profile } = launchChrome();
+  const { proc, port, profile } = await launchChrome();
   const failures = [];
   let checks = 0;
   let cdp;

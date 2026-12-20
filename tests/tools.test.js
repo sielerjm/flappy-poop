@@ -133,3 +133,22 @@ test('the smoke never reaches the live project: blocked before the first load, e
   assert.match(smokeSrc, /ok\(hits\.length === 0,/, 'the last checks want none');
   assert.match(smokeSrc, /__flappyBoard/, 'and the page booted with no board');
 });
+
+test('headless_check reads Chrome\'s DevTools port from DevToolsActivePort (plan 75, 75.3)', async () => {
+  const { parseDevToolsActivePort } = await import('../tools/headless_check.mjs');
+  assert.equal(parseDevToolsActivePort('53917\n/devtools/browser/0b7c-uuid\n'), 53917);
+  assert.equal(parseDevToolsActivePort('9222'), 9222);
+  assert.equal(parseDevToolsActivePort(''), null); // Chrome has not written it yet
+  assert.equal(parseDevToolsActivePort('0\n/devtools/browser/x'), null);
+  assert.equal(parseDevToolsActivePort('70000\n'), null);
+  assert.equal(parseDevToolsActivePort('not a port\n'), null);
+});
+
+test('headless_check launches Chrome on DevTools port 0 with a profile named by shard (plan 75, 75.3)', async () => {
+  const { profilePrefix } = await import('../tools/headless_check.mjs');
+  assert.equal(profilePrefix({}), 'flappy-smoke-s0-');
+  assert.equal(profilePrefix({ FLAPPY_SMOKE_SHARD: '3' }), 'flappy-smoke-s3-');
+  assert.equal(profilePrefix({ FLAPPY_SMOKE_SHARD: '../x' }), 'flappy-smoke-s0-'); // only a plain number names a shard
+  assert.match(smokeSrc, /--remote-debugging-port=0/);
+  assert.ok(!/9300 \+ Math\.floor\(Math\.random/.test(smokeSrc), 'no random fixed port: two runs could pick the same one');
+});
