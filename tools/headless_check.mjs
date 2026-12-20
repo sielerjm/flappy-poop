@@ -412,6 +412,7 @@ export async function run(url = DEFAULT_URL, { only = null, date = null, artifac
       await fn();
     } catch (err) {
       cur.threw = String(err);
+      if (!cur.firstShot) cur.firstShot = shoot(); // a throw is the failure: its shot is the first one
       throw err;
     } finally {
       const done = cur;
