@@ -596,3 +596,13 @@ test('formatSummary: an ARTIFACTS line within 15 lines, even with 50 failures an
   const pass = formatSummary({ result: 'pass', counts: '3 checks', log: '/tmp/l.log' });
   assert.ok(!pass.includes('ARTIFACTS'), 'no ARTIFACTS line without a folder');
 });
+
+test('localServeArgs: serve.py on the URL\'s own port and this checkout for any local http URL, null otherwise (plan 75, 75.4)', async () => {
+  const { localServeArgs } = await import('../tools/smoke_run.mjs');
+  assert.deepEqual(localServeArgs('http://localhost:8000', '/r'), ['tools/serve.py', '--port', '8000', '--root', '/r']);
+  assert.deepEqual(localServeArgs('http://localhost:8085', '/w/plan75'), ['tools/serve.py', '--port', '8085', '--root', '/w/plan75']);
+  assert.deepEqual(localServeArgs('http://127.0.0.1:8086/', '/r'), ['tools/serve.py', '--port', '8086', '--root', '/r']);
+  assert.equal(localServeArgs('https://localhost:8085', '/r'), null); // serve.py speaks http only
+  assert.equal(localServeArgs('http://example.com:8085', '/r'), null);
+  assert.equal(localServeArgs('http://localhost', '/r'), null); // no port: 80 is not ours to take
+});

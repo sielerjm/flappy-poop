@@ -5,6 +5,7 @@
  * Usage:  npm run smoke:run -- [--url=http://localhost:8000] [--only=a,b | --changed[=main]]
  *                              [--date=YYYY-MM-DD] [--artifacts=dir] [--force] [--wait=600] [--stall=180]
  *
+ * A local --url on any port: when nothing answers there, tools/serve.py is started on that port for this checkout.
  * What it adds around tools/headless_check.mjs: one run at a time on this machine (a lock directory),
  * a refusal when another smoke, sw_check, screenshot driver or headless Chrome is already running, the
  * dev server started and stopped when it is not up (and a check that it serves THIS checkout), a watchdog
@@ -178,6 +179,14 @@ export function findBusy(psText, ownPids = []) {
     if ((isNode && script) || headlessChrome) found.push(`${m[1]} ${args}`);
   }
   return found;
+}
+
+/** serve.py's arguments for a local http URL with a port (any port, plan 75), serving root; null for anything else. */
+export function localServeArgs(url, root) {
+  let u;
+  try { u = new URL(url); } catch { return null; }
+  if (u.protocol !== 'http:' || !['localhost', '127.0.0.1'].includes(u.hostname) || !u.port) return null;
+  return ['tools/serve.py', '--port', u.port, '--root', root];
 }
 
 // ---------------------------------------------------------------- log and summary
@@ -494,14 +503,14 @@ async function cli() {
       }
     }
 
-    // The server: use one that answers; else start serve.py (port 8000 only); either way it must serve this checkout.
+    // The server: use one that answers; else start serve.py on the URL's port for this checkout; either way it must serve this checkout.
     if (!(await answers(args.url))) {
-      const u = new URL(args.url);
-      if (!['localhost', '127.0.0.1'].includes(u.hostname) || (u.port || '80') !== '8000') {
-        return report('error', { note: `nothing answers at ${args.url} and tools/serve.py serves only http://localhost:8000` });
+      const serveArgs = localServeArgs(args.url, REPO_ROOT);
+      if (!serveArgs) {
+        return report('error', { note: `nothing answers at ${args.url} and tools/serve.py serves only http://localhost:<port>` });
       }
       const serverLog = openSync(join(tmpdir(), `flappy-smoke-${id}.server.log`), 'a');
-      serverChild = spawn('python3', ['tools/serve.py'], { cwd: REPO_ROOT, stdio: ['ignore', serverLog, serverLog], detached: true });
+      serverChild = spawn('python3', serveArgs, { cwd: REPO_ROOT, stdio: ['ignore', serverLog, serverLog], detached: true });
       closeSync(serverLog);
       serverChild.once('error', () => { serverChild = null; });
       let up = false;
