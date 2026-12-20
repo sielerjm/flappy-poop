@@ -4723,7 +4723,8 @@ tools/
   smoke_map.mjs             MAP (every src/scenes and src/ui file to section names or 'full') and
                             ALWAYS (sections added to every subset). A new smoke section fails
                             tests/smoke_run.test.js until it is placed.
-  headless_check.mjs        npm run smoke [url] [--list] [--only=a,b] [--date=YYYY-MM-DD]: the checks run in
+  headless_check.mjs        npm run smoke [url] [--list] [--only=a,b] [--date=YYYY-MM-DD]
+                            [--artifacts=<dir>]: the checks run in
                             named sections (SECTIONS, in run order, each printing its check
                             count); --list shows them; --only runs those plus what they
                             need (needs omitted = every earlier section; [] = passes alone,
@@ -5140,7 +5141,10 @@ Log messages minus the blocked live host). Pseudo-sections: `boot`, `end`, `driv
 `after-<section>`. The driver prints `artifacts: <dir>` and `smoke:run`'s summary an
 `ARTIFACTS:` line; `--artifacts=<dir>` or `FLAPPY_SMOKE_ARTIFACTS` picks the folder (never
 pruned). A passing run writes nothing. On a fail, read `<section>-first.png` and the report
-before touching code. `tests/smoke_artifacts.test.js` covers the helpers.
+before touching code. `tests/smoke_artifacts.test.js` covers the helpers. A run the watchdog
+stops for going silent prints no `ARTIFACTS:` line and leaves nothing for the section that
+hung: look for the newest `flappy-smoke-artifacts-*` folder in tmp for the sections that
+failed before it.
 Never name a scene method after a Phaser.Scene property (`load`, `add`, `input`,
 `time`, `render`, …): `tests/scenes.test.js` enforces this.
 
