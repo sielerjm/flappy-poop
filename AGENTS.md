@@ -5181,7 +5181,10 @@ Before a push (the 2026-11-15-c audit's open item; `npm run push` does the stamp
   only after the wrapper has exited and `/tmp/flappy-smoke.lock` is gone.
 
 Commits follow `type(scope): summary` (`feat`, `fix`, `docs`, `chore`, `test`, `tune`,
-`refactor`); a step of a plan adds `step n/N` to the scope. Keep it.
+`refactor`, `audit`); a step of a plan adds `step n/N` to the scope. Keep it. `audit` is for a
+fix that a stage review or a light-run end audit asked for (`audit(scope): summary`), so the
+audits' yield can be counted with `git log --grep='^audit'` (20 Dec 2026, from the global
+checkpointed-planning skill).
 
 **The plans page** (17 Dec 2026, the owner's ask): the owner pins "Flappy Poop: roadmap and open plans"
 (artifact `d9267f8f-f391-4b73-9c98-23ea6732f483`, https://claude.ai/artifact/TpFVzzPSogXDXsdUrqgs14), a
@@ -5434,13 +5437,14 @@ only owner waits left, every step finished), then from its Status words (parked,
 - Multi-step work worth planning → a numbered markdown plan in `.claude/plans/`
   (next free `NN-`, `Created:` date inside) plus a row in `.claude/plans/ROADMAP.md`;
   when Status is complete, move it into `.claude/plans/Archive/` and mark the row.
-  Every plan opens with `## Progress (resume here)`: Now / Next / Left / Updated lines
-  and a step table with an estimate, start, finish and time taken per sub-task. Update
-  it when each sub-task starts and ends and before every stop (checkpoint, hand-off,
-  failure, session end), with times from the clock (`date`), never guessed. Each
-  step also gets a tier and a `Route` (model, effort, and whether it runs in the main
-  session or a named agent in `.claude/agents/`). Full format, the tier table and the
-  session rules: `.claude/plans/ROADMAP-conventions.md`. A client-only change of at most 3
+  The general rules (a check and a commit per step, gates, stops) are the global
+  `checkpointed-planning` skill's; this repo's own plan format, tier table and session
+  rules are in `.claude/plans/ROADMAP-conventions.md`, and they win where the two differ.
+  In short: every plan opens with `## Progress (resume here)`, kept current at every step
+  and stop with times from the clock, and each step has a tier and a `Route`. During the
+  light-mode trial (to 27 Dec 2026), a small job follows the global `light-run` skill within
+  the quick-lane limits below (ROADMAP-conventions.md, "Project rules (20 Dec 2026)").
+  A client-only change of at most 3
   source files and about 100 lines, with no schema, service worker, save or cache format,
   score or anti-cheat path, that one `git revert` undoes, is built without a plan file on a
   `quick/<slug>` branch (rules in `ROADMAP-conventions.md`).
