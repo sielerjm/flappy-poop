@@ -93,6 +93,7 @@ export async function openFriends(ui, st, friends, { keepStatus = false } = {}) 
   const [r] = await Promise.all([friends.load(), Promise.resolve(ui.refreshInvites?.()).catch(() => null)]);
   if (!still()) return false;
   if (r.ok) {
+    st.listGen = (st.listGen ?? 0) + 1; // a poll sent before this read drops its answer (pollLists)
     st.friends = r;
     st.trusted = true;
     st.badge = r.incoming.length;
@@ -145,8 +146,10 @@ export async function pollFriends(ui, st, friends) {
  */
 async function pollLists(ui, st, friends) {
   const still = ui.mark?.() ?? (() => true);
+  const gen = st.listGen ?? 0;
   const r = await friends.load();
-  if (!r.ok || !still() || st.view !== 'friends' || !st.friends || st.busy) return;
+  // The Stage 4 review: an answer older than an action's own reload (Accept, Decline, Add) is dropped.
+  if (!r.ok || !still() || st.view !== 'friends' || !st.friends || st.busy || (st.listGen ?? 0) !== gen) return;
   const sig = (v) => [v.incoming, v.friends, v.outgoing].map((l) => l.map((x) => `${x.peer}:${x.state ?? ''}`).join(',')).join('|');
   if (sig(r) === sig(st.friends)) return;
   st.friends = r;
@@ -224,7 +227,11 @@ async function onRedeem(ui, st, friends) {
   st.typed = '';
   st.codeErr = null;
   st.codeAdd = false;
-  await openFriends(ui, st, friends, { keepStatus: true });
+  // The Stage 4 review: the request is filed whatever the reload answers; its line is said only where
+  // the screen still shows, and a reload that failed still closes the keypad.
+  const shown = await openFriends(ui, st, friends, { keepStatus: true });
+  if (!still()) return;
+  if (!shown) ui.rerender();
   ui.setStatus(ui.tr(redeemKey(r.status)).replace('{name}', r.name), 'ok');
 }
 

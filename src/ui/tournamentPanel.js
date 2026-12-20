@@ -1527,8 +1527,9 @@ function pollOnline(o) {
   if (o.on && !view && o.ticks % Math.round(1000 / ONLINE_POLL_MS) === 0 && o.invites) {
     if (o.invites.prune()) redrawInvites(o);
     else if (o.st.view === 'friends') inviteTick(accountUi());
-    if (o.st.view === 'friends') codeTick(accountUi(), o.st); // plan 74: the friend code's minutes, and its end
   }
+  // plan 74: the friend code's minutes, and its end, once a second (whether or not invites are read)
+  if (o.on && !view && o.ticks % Math.round(1000 / ONLINE_POLL_MS) === 0 && o.st.view === 'friends') codeTick(accountUi(), o.st);
   const changed = o.lobby.poll();
   if (o.lobby.state.room.phase === 'playing' && handOffRace(o)) return;
   if (!o.on || view) return;
@@ -1710,6 +1711,7 @@ function keypadPaste(e) {
   if (!digits) return;
   e.preventDefault?.();
   const target = online.st.view === 'home' && online.lobby ? online.lobby.state : online.st;
+  if (target.busy) return; // a code in flight keeps its digits (the Stage 4 review)
   target.typed = digits;
   setStatus('');
   renderLobby();

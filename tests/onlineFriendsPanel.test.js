@@ -654,3 +654,21 @@ test('4.3 (Michael, Preview C): the Friends screen keeps one size and scrolls in
   assert.equal(card().classList.contains('full'), false);
   closeTournamentPanel();
 });
+
+test('4.3 (Stage 4 review): while a code is in flight its digits stay: keys, ⌫ and a paste change nothing, so its refusal still shows', async () => {
+  const k = setup({ answers: { redeem_friend_code: { ok: true, data: { ok: false, error: 'no code' } } } });
+  await openFriendsScreen(k);
+  el('tour-fr-code-add').click();
+  typeCode('615204');
+  k.hold.add('redeem_friend_code');
+  el('tour-key-go').click();
+  await flush();
+  el('tour-key-back').click();
+  el('tour-key-1').click();
+  await el('tournament-panel').fire('paste', { clipboardData: { getData: () => '999 999' } });
+  assert.equal(textOf(el('tour-boxes')).replace(/\s/g, ''), '615204');
+  k.release('redeem_friend_code');
+  await flush();
+  assert.equal(textOf(el('tour-fr-code-err-add')), t('en', 'friendCodeNone'));
+  closeTournamentPanel();
+});
