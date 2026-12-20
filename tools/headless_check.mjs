@@ -5962,6 +5962,9 @@ export async function run(url = DEFAULT_URL, { only = null, date = null, artifac
         await evaluate(`(() => { const p = ${play}; globalThis.__armed = null; const f = () => { if (p.state !== 'playing') return; const k = p.kernel; const l = p.finishLine; globalThis.__armed = { x: l ? l.x : null, poopX: p.poop.x, kernelX: k?.item?.active ? k.item.x : null, kernelDone: Boolean(k?.done) }; p.events.off('preupdate', f); }; p.events.on('preupdate', f); return true; })()`);
         await press('rightBtn'); // Fly on
         await waitPlaying();
+        // The listener fills on the first frame after Play's update sets 'playing', which waitPlaying can see
+        // a frame before it: wait for the record itself (Stage 2 review).
+        for (let i = 0; i < tBudget(40) && !(await evaluate('Boolean(globalThis.__armed)')); i += 1) await sleep(50);
         const armed = await evaluate('JSON.stringify(globalThis.__armed)').then(JSON.parse); // right after Fly on, before it can be collected (plan 24, AUD-016)
         await hover();
         const near2 = await lineNow();
