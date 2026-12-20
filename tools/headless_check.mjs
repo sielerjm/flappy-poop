@@ -330,6 +330,7 @@ async function launchChrome() {
     findChrome(),
     [
       '--headless=new',
+      '--mute-audio', // quiet on the machine's speakers; Web Audio still runs, so the sound checks hold
       '--remote-debugging-port=0',
       `--user-data-dir=${profile}`,
       '--no-first-run',
