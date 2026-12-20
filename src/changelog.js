@@ -8,6 +8,18 @@ import { LOCALES } from './i18n.js';
 
 export const CHANGELOG = [
   {
+    version: '0.42.1',
+    date: '17 Dec 2026',
+    notes: {
+      en: [
+        '🏅 Tournaments: Save turns a guest into a player. Send them the user code it shows: they sign in with it on their own phone or computer and keep playing as themselves.',
+      ],
+      'zh-Hans': [
+        '🏅 锦标赛：“保存”可以把访客变成玩家。把显示的用户码发给他们，他们在自己的手机或电脑上用它登录，就能继续以自己的身份玩。',
+      ],
+    },
+  },
+  {
     version: '0.42.0',
     date: '17 Dec 2026',
     notes: {

@@ -124,7 +124,7 @@ export const SECTIONS = [
   { name: 'versus-join', needs: [], about: 'two players: the 👥 toggle, the lobby, a race\'s join screen, claims, countdown (a press in its perfect window books the start boost, plan 74), routed input, leaving' },
   { name: 'versus-match', needs: [], about: 'two players: shared pause (Resume, Quit), level sync and ready check, the count\'s last-step lock (Too early!, the hold, Perfect start!; plan 74), catch-up, respawn, result, the result panel\'s gate, the smoke\'s rematch' },
   { name: 'versus-ghost', needs: [], about: "two players: the ghost at the distance gap and the rival marker on the level bar" },
-  { name: 'tournament', needs: [], about: '🏅 tournament (every two-player session): the lobby (guest, pasted code, host, help), the pad in the panel, seeding (↑ ↓, 🎲, drag), the 🏅 pill in a level break, Bracket / Continue after a race, the podium, abandon to the lobby, two players; each race post backed by its half\'s run (2.8); plan 74: Up next before each race, a named guest, Recent and Same players as last time across a reload, the picker\'s forget' },
+  { name: 'tournament', needs: [], about: '🏅 tournament (every two-player session): the lobby (guest, pasted code, host, help), the pad in the panel, seeding (↑ ↓, 🎲, drag), the 🏅 pill in a level break, Bracket / Continue after a race, the podium, abandon to the lobby, two players; each race post backed by its half\'s run (2.8); plan 74: Up next before each race, a named guest, Recent and Same players as last time across a reload, the picker\'s forget; guest Save (the name check stubbed): the code\'s id seated, kept in Recent across a reload, the host\'s save untouched' },
   { name: 'daily', needs: [], about: "🌞 Daily Dump: the day's level and shared course, endless (no finish line), no coins or skips, the attempt claimed at the start and final at the crash, nothing on the 🏆 lists, an abandoned run finalised; a run that crosses no pipe gives the attempt back (at its crash, or cut off, at the next sync), and its panel's Play again starts the day's run again" },
   { name: 'profile', about: "player profiles (plan 08): the own profile (local counters, a locked badge's progress), another player's from a stubbed player_stats (with their day streaks, 34.14), the explanation card (a badge, a career cell, by mouse and controller), the wheel and a drag, the controller walking the grid, not found, offline, a board name opening a profile (not on a drag), the sign-in gate (no username), the save panel's Profile button" },
   { name: 'education-unlock', needs: [], about: "📚 for everyone (plan 28, 2.3; the section keeps its old name): the 📚 switch from the first boot and remembered across a restart, the old word refused as a name with its line, the off switch hiding 📚, 👥 and 📚 never on together on a wide window, an education run recording nothing, a Daily Dump never an education run, each DOM window inside an iPhone's faked safe area (plan 28, 4.1), the 📚 popup's Show / Hide remembered (4.2)" },
@@ -3797,19 +3797,22 @@ export async function run(url = DEFAULT_URL, { only = null, date = null } = {}) 
         ok(lobbyR && oneTap && seated.join() === 'Grandma,Linked' && JSON.stringify(rosterR?.rows) === JSON.stringify([{ guest: true, name: 'Grandma' }, { id: 'LLLLLLLLLLLLLLLLLLLLLL' }]), `a lobby row's Recent seats Linked with one tap, a guest renamed Grandma (${seated.join(', ')}); Start writes the roster ${JSON.stringify(rosterR?.rows)}`);
         await leaveVersus();
         await evaluate(`(() => { const k = 'flappyPoop.tournamentRecent'; const l = JSON.parse(localStorage.getItem(k) ?? '[]'); const now = Date.now(); l.push({ id: 'Synthetic0000000000002', name: 'Priya', at: now - 60000, first: now - 60000 }); localStorage.setItem(k, JSON.stringify(l)); return true; })()`);
-        await cdp.send('Page.navigate', { url: `${url}/?r=${Date.now()}` });
-        await cdp.send('Page.bringToFront');
-        let sp = null;
-        for (let i = 0; i < 120 && !sp?.enabled; i += 1) {
-          await sleep(500);
-          sp = await splashNow().catch(() => null);
-        }
-        if (sp?.enabled) {
-          await splashKey('keydown', ' ');
-          await splashKey('keyup', ' ');
-        }
-        for (let i = 0; i < 120 && (await playState().catch(() => null)) !== 'ready'; i += 1) await sleep(500);
-        await hermetic(); // the reload dropped the boot's stubs on Play
+        const reloadPage = async () => {
+          await cdp.send('Page.navigate', { url: `${url}/?r=${Date.now()}` });
+          await cdp.send('Page.bringToFront');
+          let sp = null;
+          for (let i = 0; i < 120 && !sp?.enabled; i += 1) {
+            await sleep(500);
+            sp = await splashNow().catch(() => null);
+          }
+          if (sp?.enabled) {
+            await splashKey('keydown', ' ');
+            await splashKey('keyup', ' ');
+          }
+          for (let i = 0; i < 120 && (await playState().catch(() => null)) !== 'ready'; i += 1) await sleep(500);
+          await hermetic(); // the reload dropped the boot's stubs on Play
+        };
+        await reloadPage();
         const lobbyF = await toLobby2();
         const sameLabel = await text('tour-same-players');
         if (sameLabel) await click('tour-same-players');
@@ -3825,6 +3828,36 @@ export async function run(url = DEFAULT_URL, { only = null, date = null } = {}) 
         await click('tour-recent-add-0');
         const reseated = await names();
         ok(picked.length === 2 && priya >= 0 && kept.recent.join() === 'Linked' && kept.roster === null && reseated.join() === 'Grandma,Linked', `the picker lists ${picked.join(', ')}; ✕ forgets Priya (Recent: ${kept.recent.join(', ')}; the roster cleared with it); Add seats Linked again after the reload`);
+        // Plan 74, 2.3: guest Save (D16 to D21). The board's name check is stubbed here (hermetic() stubs none), so
+        // nothing reaches the live board: Save a new guest, the shown code imports back to the id the board was
+        // asked about and the tournament seats under; Start, a reload: Recent keeps the Saved player (D18) with
+        // its Code (D17); the host's save untouched throughout.
+        const SAVE = `import('./src/save.js')`;
+        const hostSave = () => evaluate(`${SAVE}.then((m) => localStorage.getItem(m.SAVE_KEY))`);
+        const hostBefore = await hostSave();
+        await evaluate(`(globalThis.__nameChecks = [], ${P1}.checkNameAvailable = (name, id) => (__nameChecks.push([name, id]), Promise.resolve(true)), true)`);
+        await click('tour-clear-0');
+        await click('tour-guest-0');
+        const saveBtn = await evaluate(`Boolean(document.getElementById('tour-save-0')) && !document.getElementById('tour-save-1')`);
+        await click('tour-save-0');
+        await evaluate(`(document.getElementById('tour-save-input-0').value = 'SmokeSaver', document.getElementById('tour-save-ok-0').click(), true)`);
+        const carded = await until(`Boolean(document.getElementById('tour-code-text-0'))`);
+        const shown = await text('tour-code-text-0');
+        const codeId = await evaluate(`${SAVE}.then((m) => m.importCode(${JSON.stringify(shown ?? '')}, { storage: { getItem: () => null, setItem() {}, removeItem() {} }, local: { id: null, name: '', top: [], exportedAt: null } })).then((r) => r.state?.id ?? null).catch(() => null)`);
+        const checked = await evaluate(`JSON.stringify(globalThis.__nameChecks)`).then(JSON.parse);
+        await click('tour-code-done-0');
+        await click('tour-start');
+        const savedRow = await evaluate(`JSON.stringify(__flappy.registry.get('tournament')?.tour.players.find((p) => p.name === 'SmokeSaver') ?? null)`).then(JSON.parse);
+        ok(saveBtn && carded && codeId && checked.length === 1 && checked[0][0] === 'SmokeSaver' && checked[0][1] === codeId && savedRow?.playerId === codeId && savedRow.guest === false, `Save on a guest row (only there): the board asked once about SmokeSaver under ${checked[0]?.[1]}; the code imports back to ${codeId}; Start seats ${JSON.stringify(savedRow)}`);
+        await leaveVersus();
+        await reloadPage();
+        const lobbyS = await toLobby2();
+        const recentS = await evaluate(`JSON.stringify(JSON.parse(localStorage.getItem('flappyPoop.tournamentRecent') ?? '[]').filter((e) => e.saved).map((e) => [e.id, e.name]))`).then(JSON.parse);
+        await click('tour-clear-1');
+        await click('tour-recent-1');
+        const pickedS = await evaluate(`JSON.stringify([...document.querySelectorAll('[id^="tour-recent-row-"]')].map((r) => [r.querySelector('.who')?.textContent, Boolean(r.querySelector('[id^="tour-recent-code-"]'))]))`).then(JSON.parse);
+        const hostAfter = await hostSave();
+        ok(lobbyS && JSON.stringify(recentS) === JSON.stringify([[codeId, 'SmokeSaver']]) && pickedS.some(([n, c]) => n === 'SmokeSaver' && c) && hostAfter === hostBefore, `after a reload Recent keeps the Saved player ${JSON.stringify(recentS)}; the picker lists ${JSON.stringify(pickedS)} (Code on SmokeSaver); the host's save key unchanged (${hostAfter === hostBefore})`);
         await leaveVersus();
         await evaluate(`__flappy.registry.set('versus', false), true`);
         await metrics(720, 1280);
