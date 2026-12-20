@@ -5957,9 +5957,12 @@ export async function run(url = DEFAULT_URL, { only = null, date = null, artifac
         await answer(true); // nothing lost: revived at once, and the field cleared and refilled under the card
         const near1 = await lineNow();
         ok(near0.x !== null && near1.state === 'respawn' && near1.filled && near1.spawned && near1.x === near0.x, `a finish line a short way ahead survives the revive's clear (x ${near0.x} → ${near1.x}, ${Math.round(near0.x - near0.poopX)} px ahead)`);
+        // Read in the page on the first frame that plays, before that frame's physics (75.7: a read after the
+        // round trips came after the poop had already collected it under slow frames).
+        await evaluate(`(() => { const p = ${play}; globalThis.__armed = null; const f = () => { if (p.state !== 'playing') return; const k = p.kernel; const l = p.finishLine; globalThis.__armed = { x: l ? l.x : null, poopX: p.poop.x, kernelX: k?.item?.active ? k.item.x : null, kernelDone: Boolean(k?.done) }; p.events.off('preupdate', f); }; p.events.on('preupdate', f); return true; })()`);
         await press('rightBtn'); // Fly on
         await waitPlaying();
-        const armed = await lineNow(); // right after Fly on, before it can be collected (plan 24, AUD-016)
+        const armed = await evaluate('JSON.stringify(globalThis.__armed)').then(JSON.parse); // right after Fly on, before it can be collected (plan 24, AUD-016)
         await hover();
         const near2 = await lineNow();
         ok(!armed.kernelDone && armed.kernelX !== null && armed.kernelX >= armed.poopX && armed.kernelX < armed.x - halfLine, `the cleared kernel is re-armed before the line (kernel ${armed.kernelX === null ? 'none' : Math.round(armed.kernelX)}, the line's near edge ${Math.round(armed.x - halfLine)})`);
