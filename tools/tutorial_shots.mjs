@@ -220,7 +220,7 @@ async function openChrome() {
   if (!chrome) throw new Error('no Chrome found; set CHROME=/path/to/chrome');
   const dport = 9300 + Math.floor(Math.random() * 500);
   const profile = mkdtempSync(join(tmpdir(), 'flappy-tutorial-'));
-  const proc = spawn(chrome, ['--headless=new', `--remote-debugging-port=${dport}`, `--user-data-dir=${profile}`, '--no-first-run', '--disable-gpu', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--hide-scrollbars', '--window-size=1600,1000', 'about:blank'], { stdio: 'ignore' });
+  const proc = spawn(chrome, ['--headless=new', `--remote-debugging-port=${dport}`, `--user-data-dir=${profile}`, '--no-first-run', '--disable-gpu', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--hide-scrollbars', '--mute-audio', '--window-size=1600,1000', 'about:blank'], { stdio: 'ignore' });
   let targets = null;
   for (let i = 0; i < 60 && !targets; i += 1) {
     try {

@@ -3,7 +3,7 @@
 // borrows. Node built-ins only; every fixture is made under os.tmpdir() and removed. No Chrome runs here.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -162,4 +162,9 @@ test('the smoke still exports the clock pin the tool borrows (plan 76 must keep 
 test('the page helpers parse and name each helper', () => {
   assert.doesNotThrow(() => new Function(HELPERS_SOURCE));
   for (const name of ['seedSave', 'stubBoard', 'stubProfile', 'wait', 'waitFor', 'roomLobby', 'onlineRace', 'tournament', 'dailyToPiece', 'trials']) assert.match(HELPERS_SOURCE, new RegExp(`\\b${name}\\b`));
+});
+
+test('tutorial Chrome is muted (--mute-audio), like the smoke', () => {
+  const src = readFileSync(new URL('../tools/tutorial_shots.mjs', import.meta.url), 'utf8');
+  assert.match(src, /spawn\(chrome, \[[^\]]*'--mute-audio'/);
 });
