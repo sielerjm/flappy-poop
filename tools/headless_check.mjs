@@ -3631,6 +3631,9 @@ export async function run(url = DEFAULT_URL, { only = null, date = null, artifac
           }
           return false;
         };
+        // Its own start (75.13), as versus-match's: a shard can reach it straight after a game over or a live run.
+        await evaluate(`__flappy.scene.stop('Over'), ${P1}.scene.restart(), true`);
+        for (let i = 0; i < tBudget(40) && (await playState()) !== 'ready'; i += 1) await sleep(100);
         await metrics(1800, 1000);
         await settle(want.W);
         await evaluate(`${P1}.toggleVersus(), ${P1}.launch(), true`);
