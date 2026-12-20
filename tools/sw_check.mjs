@@ -97,6 +97,7 @@ function launchChrome() {
     CHROME,
     [
       '--headless=new',
+      '--mute-audio', // quiet on the machine's speakers; Web Audio still runs, so the sound checks hold
       `--remote-debugging-port=${port}`,
       `--user-data-dir=${profile}`,
       '--no-first-run',
