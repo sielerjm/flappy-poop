@@ -3,18 +3,19 @@
  * smoke_run.mjs: one guarded run of the headless smoke, with a short summary (plan 65, step 2.2).
  *
  * Usage:  npm run smoke:run -- [--url=http://localhost:8000] [--only=a,b | --changed[=main]]
- *                              [--date=YYYY-MM-DD] [--force] [--wait=600] [--stall=180]
+ *                              [--date=YYYY-MM-DD] [--artifacts=dir] [--force] [--wait=600] [--stall=180]
  *
  * What it adds around tools/headless_check.mjs: one run at a time on this machine (a lock directory),
  * a refusal when another smoke, sw_check, screenshot driver or headless Chrome is already running, the
  * dev server started and stopped when it is not up (and a check that it serves THIS checkout), a watchdog
  * for a run that goes silent, --changed (only the sections the branch's changed files need, see
  * tools/smoke_map.mjs), a 24 h record so a full pass on an unchanged clean tree is not run twice, and a
- * summary of at most 15 lines. It never kills a process it did not start.
+ * summary of at most 15 lines. It never kills a process it did not start. A failed section's screenshots
+ * and report go to a folder the summary names on an `ARTIFACTS:` line (plan 69).
  *
  * Output: the first two stdout lines are `LOG: <path>` and `SUMMARY: <path>` (both under os.tmpdir()), then
  * the summary. Exit: 0 pass (or a recorded pass), 1 fail, 2 error, 3 busy, 4 nothing to run.
- * Created by Michael Sieler. Last updated: 2026-12-08.
+ * Created by Michael Sieler. Last updated: 2026-12-20.
  */
 import { spawn, execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -48,6 +49,9 @@ export function parseRunArgs(argv) {
     else if (arg.startsWith('--changed=')) {
       out.changed = arg.slice('--changed='.length);
       if (!out.changed) throw new Error('--changed=: name a base branch or commit');
+    } else if (arg.startsWith('--artifacts=')) {
+      out.artifacts = arg.slice('--artifacts='.length);
+      if (!out.artifacts) throw new Error('--artifacts=: name a folder');
     } else if (arg.startsWith('--only=')) {
       out.only = arg.slice('--only='.length).split(',').map((s) => s.trim()).filter(Boolean);
       const names = SECTIONS.map((s) => s.name);
@@ -63,11 +67,22 @@ export function parseRunArgs(argv) {
     else if (arg.startsWith('--stall=')) {
       out.stallMs = seconds('--stall', arg.slice('--stall='.length));
       if (!out.stallMs) throw new Error('--stall: more than 0 seconds');
-    } else throw new Error(`unknown option ${arg} (use --url=, --only=a,b, --changed[=base], --date=YYYY-MM-DD, --force, --wait=s, --stall=s)`);
+    } else throw new Error(`unknown option ${arg} (use --url=, --only=a,b, --changed[=base], --date=YYYY-MM-DD, --artifacts=dir, --force, --wait=s, --stall=s)`);
   }
   if (out.only && out.changed) throw new Error('--only and --changed cannot be used together');
   out.url = out.url.replace(/\/+$/, '');
   return out;
+}
+
+/** The argument list for the smoke driver: url, then only, date and artifacts when they are set. */
+export function buildSmokeArgs({ url, only = null, date = null, artifacts = null }) {
+  return [
+    'tools/headless_check.mjs',
+    `--url=${url}`,
+    ...(only ? [`--only=${only.join(',')}`] : []),
+    ...(date ? [`--date=${date}`] : []),
+    ...(artifacts ? [`--artifacts=${artifacts}`] : []),
+  ];
 }
 
 // ---------------------------------------------------------------- lock
@@ -185,12 +200,14 @@ export function parseSmokeLog(text) {
     }
   }
   const count = /^(\d+) check\(s\) failed$/m.exec(text);
+  const artifactsLine = /^artifacts: (.+)$/m.exec(text);
   return {
     checks: totals ? Number(totals[1]) : okCount + failed.length,
     failedCount: count ? Number(count[1]) : failed.length,
     failed,
     bySection,
     passed: /^all checks passed$/m.test(text),
+    artifacts: artifactsLine ? artifactsLine[1] : null,
   };
 }
 
@@ -199,11 +216,12 @@ const MAX_LINES = 15;
 const cut = (s) => (s.length > MAX_LINE ? `${s.slice(0, MAX_LINE - 1)}…` : s);
 
 /** The summary: at most 15 lines (a long first failure is trimmed to fit), no line over 300 characters. */
-export function formatSummary({ result, command, counts, failed = [], firstFailure = '', log, note = '' }) {
+export function formatSummary({ result, command, counts, failed = [], firstFailure = '', log, note = '', artifacts = '' }) {
   const head = [`RESULT: ${result}`];
   if (command) head.push(`COMMAND: ${command}`);
   if (counts) head.push(`COUNTS: ${counts}`);
   const tail = [];
+  if (artifacts) tail.push(`ARTIFACTS: ${artifacts}`);
   if (log) tail.push(`LOG: ${log}`);
   if (note) tail.push(`NOTE: ${note}`);
 
@@ -450,7 +468,7 @@ async function cli() {
       selection = selectSections(files);
     }
     const plan = planRun({ only: args.only, changed: args.changed, selection });
-    const smokeArgs = ['tools/headless_check.mjs', `--url=${args.url}`, ...(plan.only ? [`--only=${plan.only.join(',')}`] : []), ...(args.date ? [`--date=${args.date}`] : [])];
+    const smokeArgs = buildSmokeArgs({ url: args.url, only: plan.only, date: args.date, artifacts: args.artifacts });
     command = `node ${smokeArgs.join(' ')}`;
     const planNote = args.changed ? `--changed vs ${args.changed}: ${files.length} files; ${selection.mode === 'subset' ? `${plan.only.length} sections` : selection.mode} (${selection.why})` : '';
     if (plan.mode === 'none') {
@@ -508,14 +526,16 @@ async function cli() {
       }
     }
 
-    const run = await runWatched(process.execPath, smokeArgs, { logPath, stallMs: args.stallMs, cwd: REPO_ROOT });
+    const run = await runWatched(process.execPath, smokeArgs, {
+      logPath, stallMs: args.stallMs, cwd: REPO_ROOT, env: { ...process.env, FLAPPY_SMOKE_RUN_ID: id },
+    });
     const logText = existsSync(logPath) ? readFileSync(logPath, 'utf8') : '';
     if (run.stalled) {
       return report('error', { note: `no output for ${Math.round(args.stallMs / 1000)} s; stopped` });
     }
     const parsed = parseSmokeLog(logText);
     counts = `${parsed.checks} checks, ${parsed.failedCount} failed, ${parsed.bySection.length} sections`;
-    const detail = { failed: parsed.failed, firstFailure: firstFailureText(logText) };
+    const detail = { failed: parsed.failed, firstFailure: firstFailureText(logText), artifacts: parsed.artifacts };
     if (run.code === 0 && parsed.passed) {
       if (plan.mode === 'full') {
         // The tree may have changed during a 16-minute run: record only if key and clean still hold.

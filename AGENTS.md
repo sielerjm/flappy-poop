@@ -4538,9 +4538,11 @@ tests/                      node --test (schema.test.js, schemaOnline.test.js, s
                             reads GAME_WIDTH (the field is this.scale.width), and
                             Play.js reads this.scale.width only to fit the field (its
                             world is this.fieldW: a half of the canvas in a match).
-  smoke_run.test.js         tools/smoke_run.mjs and tools/smoke_map.mjs (36 tests): lock and wait, busy
-                            check, server handling, --changed mapping, exit codes, the summary format;
-                            every smoke section is placed in MAP or ALWAYS.
+  smoke_run.test.js         tools/smoke_run.mjs and tools/smoke_map.mjs (41 tests): lock and wait, busy
+                            check, server handling, --changed mapping, exit codes, the summary format
+                            (with its ARTIFACTS line); every smoke section is placed in MAP or ALWAYS.
+  smoke_artifacts.test.js   tools/smoke_artifacts.mjs (14 tests): folder choice and pruning, file names,
+                            the capped console buffer, the report text, the timeout wrapper.
   tools.test.js             npm run smoke points at headless_check.mjs; its OVERLAYS
                             (Boot, Play, new Play('PlayB'), Over and Versus excluded)
                             map equals the overlay scenes registered in main.js; its
@@ -4708,7 +4710,8 @@ tools/
                             invites; line 14: teardown; a test project expects 13 of 14, live 14 of 14); each session unlinks itself; never a
                             secret key. tests/onlineLiveCheck.test.js covers it.
   smoke_run.mjs             npm run smoke:run [-- --only=a,b | --changed[=base] | --date=YYYY-MM-DD |
-                            --force | --wait=<s> | --stall=<s>]: wraps headless_check.mjs for agents.
+                            --force | --wait=<s> | --stall=<s> | --artifacts=<dir>]: wraps
+                            headless_check.mjs for agents.
                             One machine-wide lock (/tmp/flappy-smoke.lock; a second run waits up to
                             --wait=600 s, then ends busy); a busy check for other smoke or screenshot
                             drivers and headless Chrome; uses the server at --url (default
@@ -4716,7 +4719,8 @@ tools/
                             refuses a server serving another checkout; a 3-minute stall watchdog.
                             Prints LOG: and SUMMARY: paths first, ends with at most 15 lines (RESULT
                             pass|fail|error|busy|none, COMMAND, COUNTS, FAILED, FIRST FAILURE, LOG,
-                            NOTE). Exit 0 pass, 1 fail, 2 error, 3 busy, 4 none. --changed maps the
+                            NOTE; plus an ARTIFACTS: line when a section failed). Exit 0 pass, 1 fail,
+                            2 error, 3 busy, 4 none. --changed maps the
                             files changed since the merge-base with main (default; committed,
                             uncommitted, untracked) to sections; a file outside src/scenes and
                             src/ui, Play.js, main.js or an unmapped one selects the full set, which
@@ -4725,10 +4729,16 @@ tools/
                             sections (about 4.5 min; one panel's subset took 7.5 min on 8 Dec):
                             sections without `needs` pull in every one before them. A full run that passed on the same clean tree in the last
                             24 h ends with RESULT: pass (recorded) unless --force.
+  smoke_artifacts.mjs       the pure helpers behind a failed section's evidence (plan 69): the folder
+                            (--artifacts=<dir> or FLAPPY_SMOKE_ARTIFACTS, never pruned; else
+                            os.tmpdir()/flappy-smoke-artifacts-<run id>, the 5 newest kept), file
+                            names, the capped console buffer, the report text and a timeout
+                            wrapper. Node built-ins only; tests/smoke_artifacts.test.js covers it.
   smoke_map.mjs             MAP (every src/scenes and src/ui file to section names or 'full') and
                             ALWAYS (sections added to every subset). A new smoke section fails
                             tests/smoke_run.test.js until it is placed.
-  headless_check.mjs        npm run smoke [url] [--list] [--only=a,b] [--date=YYYY-MM-DD]: the checks run in
+  headless_check.mjs        npm run smoke [url] [--list] [--only=a,b] [--date=YYYY-MM-DD]
+                            [--artifacts=<dir>]: the checks run in
                             named sections (SECTIONS, in run order, each printing its check
                             count); --list shows them; --only runs those plus what they
                             need (needs omitted = every earlier section; [] = passes alone,
@@ -5137,6 +5147,18 @@ by itself. `tools/smoke_run.mjs` holds the lock (`/tmp/flappy-smoke.lock`; a sec
 waits up to `--wait=600` s, then ends busy), so no session waits by hand. A full run that
 already passed on the same clean tree in the last 24 h ends at once with
 `RESULT: pass (recorded)`; `--force` runs it again. `tests/smoke_run.test.js` covers it.
+A failed section leaves evidence in `os.tmpdir()/flappy-smoke-artifacts-<run id>/` (the 5
+newest runs are kept): `<section>-first.png` (taken at its first failing check, or at a
+throw), `<section>-end.png` and `<section>-report.txt` (the failing labels, the throw, the
+active scenes and Play's state, page exceptions, and the section's page console plus browser
+Log messages minus the blocked live host). Pseudo-sections: `boot`, `end`, `driver`,
+`after-<section>`. The driver prints `artifacts: <dir>` and `smoke:run`'s summary an
+`ARTIFACTS:` line; `--artifacts=<dir>` or `FLAPPY_SMOKE_ARTIFACTS` picks the folder (never
+pruned). A passing run writes nothing. On a fail, read `<section>-first.png` and the report
+before touching code. `tests/smoke_artifacts.test.js` covers the helpers. A run the watchdog
+stops for going silent prints no `ARTIFACTS:` line and leaves nothing for the section that
+hung: look for the newest `flappy-smoke-artifacts-*` folder in tmp for the sections that
+failed before it.
 Never name a scene method after a Phaser.Scene property (`load`, `add`, `input`,
 `time`, `render`, …): `tests/scenes.test.js` enforces this.
 

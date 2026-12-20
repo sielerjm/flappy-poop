@@ -13,6 +13,7 @@ import {
   parseRunArgs, acquireLock, releaseLock, findBusy, parseSmokeLog, formatSummary, runWatched,
   changedFiles, treeKey, isCleanTree, makePassRecord, matchPassRecord, planRun, servedPaths,
 } from '../tools/smoke_run.mjs';
+import * as smokeRun from '../tools/smoke_run.mjs'; // plan 69: buildSmokeArgs, read off the namespace so the file loads before it exists
 import { MAP, ALWAYS, selectSections } from '../tools/smoke_map.mjs';
 import { SECTIONS } from '../tools/headless_check.mjs';
 
@@ -539,4 +540,59 @@ test('servedPaths: logic.js plus every changed path a browser could fetch, cappe
   );
   const many = Array.from({ length: 100 }, (_, i) => `src/ui/f${i}.js`);
   assert.equal(servedPaths(many, 10).length, 10);
+});
+
+// ---------------------------------------------------------------- plan 69: failure artifacts (69.1, tests first)
+
+test('parseRunArgs: --artifacts=<dir> is passed on; empty is an error; absent adds no key (plan 69)', () => {
+  assert.equal(parseRunArgs(['--artifacts=/tmp/x']).artifacts, '/tmp/x');
+  assert.equal(parseRunArgs(['--only=level1', '--artifacts=/a b']).artifacts, '/a b');
+  assert.throws(() => parseRunArgs(['--artifacts=']), /--artifacts/);
+  assert.equal('artifacts' in parseRunArgs([]), false);
+});
+
+test('buildSmokeArgs: url, only, date and artifacts reach headless_check.mjs in that order (plan 69)', () => {
+  assert.deepEqual(smokeRun.buildSmokeArgs({ url: 'http://localhost:8069' }), ['tools/headless_check.mjs', '--url=http://localhost:8069']);
+  assert.deepEqual(
+    smokeRun.buildSmokeArgs({ url: 'http://u', only: ['level1', 'howto-seen'], date: '2026-12-25', artifacts: '/tmp/a' }),
+    ['tools/headless_check.mjs', '--url=http://u', '--only=level1,howto-seen', '--date=2026-12-25', '--artifacts=/tmp/a'],
+  );
+});
+
+test('runWatched: the env it is given reaches the child (FLAPPY_SMOKE_RUN_ID, plan 69)', async () => {
+  const base = tempDir();
+  try {
+    const logPath = join(base, 'run.log');
+    const env = { ...process.env, FLAPPY_SMOKE_RUN_ID: 'run-69' };
+    const r = await runWatched(process.execPath, ['-e', 'console.log("id=" + process.env.FLAPPY_SMOKE_RUN_ID)'], { logPath, env, stallMs: 10000 });
+    assert.equal(r.code, 0);
+    assert.match(readFileSync(logPath, 'utf8'), /id=run-69/);
+  } finally {
+    rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test('parseSmokeLog: reads the driver line "artifacts: <dir>", null when there is none (plan 69)', () => {
+  const failing = FAILING_LOG.replace('1 check(s) failed', 'artifacts: /var/t/flappy-smoke-artifacts-r1\n1 check(s) failed');
+  assert.equal(parseSmokeLog(failing).artifacts, '/var/t/flappy-smoke-artifacts-r1');
+  assert.equal(parseSmokeLog(PASSING_LOG).artifacts, null);
+  assert.equal(parseSmokeLog(FAILING_LOG).artifacts, null);
+});
+
+test('formatSummary: an ARTIFACTS line within 15 lines, even with 50 failures and a long first failure (plan 69)', () => {
+  const failed = Array.from({ length: 50 }, (_, i) => `section-${i} check ${i}`);
+  const firstFailure = Array.from({ length: 30 }, (_, i) => `stack line ${i}`).join('\n');
+  for (const note of ['', 'a note']) {
+    const text = formatSummary({
+      result: 'fail', command: 'node tools/headless_check.mjs', counts: '120 checks, 50 failed',
+      failed, firstFailure, log: '/tmp/flappy-smoke.log', note, artifacts: '/var/t/flappy-smoke-artifacts-r1',
+    });
+    const lines = text.replace(/\n+$/, '').split('\n');
+    assert.ok(lines.length <= 15, `${lines.length} lines:\n${text}`);
+    assert.ok(lines.includes('ARTIFACTS: /var/t/flappy-smoke-artifacts-r1'), text);
+    assert.ok(lines.some((l) => l.startsWith('LOG: ')), 'LOG kept');
+    assert.ok(lines.some((l) => l.startsWith('FIRST FAILURE: ')), 'a first failure line kept');
+  }
+  const pass = formatSummary({ result: 'pass', counts: '3 checks', log: '/tmp/l.log' });
+  assert.ok(!pass.includes('ARTIFACTS'), 'no ARTIFACTS line without a folder');
 });
