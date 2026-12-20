@@ -24,7 +24,7 @@ Everyone flies the same pipes and pickups today, and a box gives everyone the sa
 
 One crash and the day is done. The result shows your score, your place for the day (🏆 #4 of 9 here), a countdown to the next course and **Share**. Quitting or reloading mid-run counts as your try, with the score you had.
 
-<img src="img/daily-dump/04-result.webp" width="280" alt="The result panel: DAILY DUMP 10 Nov, SCORE 64, the pickups, 5 pipes, trophy #4 of 9, Next Daily Dump in 11:59:43, Share and Home.">
+<img src="img/daily-dump/04-result.webp" width="280" alt="The result panel: DAILY DUMP 10 Nov, SCORE 64, the pickups, 64 pipes, trophy #4 of 9, Next Daily Dump in 11:59:44, Share and Home.">
 
 ### 5. The 🌞 board
 
@@ -52,7 +52,7 @@ Not every December run hides a wrapped gift: about one run in four does at first
 
 The result says so, and the 🧩 line counts your pieces. On the 🌞 board a 🎁 beside a name means that player found the day's gift.
 
-<img src="img/daily-dump/08-found.webp" width="280" alt="The result panel for 5 Dec: SCORE 73, LV 6, trophy #2 of 5, New best today! and the puzzle line, with Home and Play again.">
+<img src="img/daily-dump/08-found.webp" width="280" alt="The result panel for 5 Dec: SCORE 73, LV 6, 73 pipes, trophy #2 of 5, New best today! and the puzzle line, with Home and Play again.">
 
 ### 9. The Advent book
 
