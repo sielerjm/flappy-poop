@@ -1,0 +1,96 @@
+{
+  "slug": "tournament",
+  "title": "👥 Two players and 🏅 Tournament",
+  "date": "2026-11-10",
+  "save": {
+    "name": "Poopy",
+    "top": [
+      {
+        "score": 60,
+        "toilet": false,
+        "level": 5
+      }
+    ]
+  },
+  "steps": [
+    {
+      "id": "toggle",
+      "screen": "ready",
+      "size": "wide",
+      "caption": "The 👥 toggle sits under the toilet switch on the ready screen.",
+      "wait": 1200
+    },
+    {
+      "id": "lobby",
+      "screen": "tournament-lobby",
+      "size": "wide",
+      "caption": "Turn 👥 on and tap to start: the tournament lobby opens with two players.",
+      "setup": "const p = tut.P(); __flappy.registry.set('padMode', false); p.toggleVersus(); p.launch(); await tut.waitFor(() => document.getElementById('tour-start'), 15000, 'the lobby'); return 'lobby';"
+    },
+    {
+      "id": "add-players",
+      "screen": "tournament-lobby",
+      "size": "wide",
+      "caption": "Tap + for more players (new rows start as guests); tap a guest name to type a nickname.",
+      "setup": "const nameRow = async (i, v) => { document.getElementById('tour-name-' + i).click(); await tut.wait(150); const inp = document.getElementById('tour-name-input-' + i); inp.value = v; inp.dispatchEvent(new Event('input', { bubbles: true })); document.getElementById('tour-name-ok-' + i).click(); await tut.wait(200); }; document.getElementById('tour-plus').click(); await tut.wait(250); document.getElementById('tour-plus').click(); await tut.wait(250); await nameRow(1, 'Rhubarb'); await nameRow(2, 'Pip'); await nameRow(3, 'Marigold'); return document.getElementById('tour-count').textContent;"
+    },
+    {
+      "id": "fill-row",
+      "screen": "tournament-lobby",
+      "size": "wide",
+      "caption": "Tap ✕ on a row to choose again: Paste code, Guest or Use my player.",
+      "setup": "document.getElementById('tour-clear-3').click(); await tut.wait(250); return document.getElementById('tour-paste-btn-3') ? 'empty row' : 'no empty row';"
+    },
+    {
+      "id": "seeding",
+      "screen": "tournament-seeding",
+      "size": "wide",
+      "caption": "Start draws the bracket; before the first race you choose who meets whom.",
+      "setup": "const nameRow = async (i, v) => { document.getElementById('tour-name-' + i).click(); await tut.wait(150); const inp = document.getElementById('tour-name-input-' + i); inp.value = v; inp.dispatchEvent(new Event('input', { bubbles: true })); document.getElementById('tour-name-ok-' + i).click(); await tut.wait(200); }; document.getElementById('tour-guest-3').click(); await tut.wait(250); await nameRow(3, 'Marigold'); document.getElementById('tour-start').click(); await tut.wait(250); await tut.waitFor(() => document.getElementById('tour-seed-hint'), 10000, 'the seeding view'); const [t, pn] = await Promise.all([import('./src/tournament.js'), import('./src/ui/tournamentPanel.js')]); const st = pn.tournamentState(__flappy); let tour = st.tour; for (let i = 0; i < 4; i += 1) { const j = tour.order.indexOf(i); if (j !== i) tour = t.reseed(tour, i, j); } __flappy.registry.set('tournament', { ...st, tour }); pn.openTournamentPanel({ game: __flappy, locale: 'en', play: tut.P() }); await tut.waitFor(() => document.getElementById('tour-seed-hint'), 10000, 'the seeding view again'); return tour.order.join('');"
+    },
+    {
+      "id": "upnext",
+      "screen": "tournament-upnext",
+      "size": "wide",
+      "caption": "Play shows Up next: who takes the left half, who takes the right, and how each flaps.",
+      "setup": "document.getElementById('tour-play').click(); await tut.wait(250); await tut.waitFor(() => document.getElementById('tour-upnext-play'), 10000, 'Up next'); return 'upnext';"
+    },
+    {
+      "id": "join",
+      "screen": "versus-join",
+      "size": "wide",
+      "caption": "Each named player claims a half: tap your side, press a key group or use a controller.",
+      "setup": "document.getElementById('tour-upnext-play').click(); await tut.wait(250); await tut.wait(1500); return 'join screen';"
+    },
+    {
+      "id": "race",
+      "screen": "versus-race",
+      "size": "wide",
+      "caption": "Both claim, a 3-2-1-GO starts the race, and the two halves play the same course.",
+      "actions": [
+        {
+          "key": " "
+        },
+        {
+          "key": "Enter"
+        }
+      ],
+      "setup": "const VS = __flappy.scene.getScene('Versus'); await tut.waitFor(() => VS.match.status === 'playing' && VS.halves().every((h) => h?.state === 'playing'), 25000, 'GO'); for (const h of VS.halves()) { h.graceLeftMs = 1e9; h.poop.body.setAllowGravity(false); h.poop.setVelocity(0, 0); h.poop.y = 450; h.takeCoins(3); } await tut.wait(1500); return 'racing';",
+      "wait": 300
+    },
+    {
+      "id": "bracket",
+      "screen": "tournament-bracket",
+      "size": "wide",
+      "caption": "After a race, the bracket shows every match so far and the next one.",
+      "setup": "const [t, pn] = await Promise.all([import('./src/tournament.js'), import('./src/ui/tournamentPanel.js')]); const st = pn.tournamentState(__flappy); t.recordResult(st.tour, st.matchId, 0, null); pn.quitTournamentRace(__flappy); await tut.waitFor(() => document.getElementById('tour-next'), 15000, 'the bracket'); return 'bracket';"
+    },
+    {
+      "id": "podium",
+      "screen": "tournament-podium",
+      "size": "wide",
+      "caption": "The Final ends on a podium: 🥇 🥈 and, from 3 players, 🥉.",
+      "setup": "const [t, pn] = await Promise.all([import('./src/tournament.js'), import('./src/ui/tournamentPanel.js')]); const st = pn.tournamentState(__flappy); let m; while ((m = t.nextMatch(st.tour))) t.recordResult(st.tour, m.id, 0, null); pn.openTournamentPanel({ game: __flappy, locale: 'en', play: tut.P() }); await tut.waitFor(() => document.getElementById('tour-podium'), 10000, 'the podium'); return 'podium';"
+    }
+  ]
+}
