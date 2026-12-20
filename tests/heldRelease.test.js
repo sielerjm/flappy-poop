@@ -4,13 +4,24 @@
 // through the game's real calls (src/leaderboard.js) against db/schema.sql in PGlite (tests/support/postgrest.js); the
 // owner's calls (hold_run, release_run) and the checks run as the owner. What stays held: a post an owner hold matched
 // (its run_id set), a post no stored unheld run matches (board, score, level, 🚽, day, trial or rev), a post whose run was
-// refused, and a first post whose name another player now shows under (D4). A hold that cannot be applied leaves the
-// runs stored and the call answered as ever, and the player's other holds still go.
-import { test } from 'node:test';
+// refused, and a first post whose name another player now shows under (D4; tried again at each sync, so it goes once the
+// name is free, and a rename made while posts wait stands). A hold that cannot be applied leaves the
+// runs stored and the call answered as ever, and the player's other holds still go. The audit's own repro (v270) runs
+// through the game's queues: the first submit_runs lost, the post sent and held, the run sent at the next sync.
+import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
+import { playScene, fakeStorage, registry } from './support/scenes.js';
 import { freshDb, installPostgrest, pinServerDay, asAnon, id, OFF_SEASON_DAY } from './support/postgrest.js';
-import { TUNING as T } from '../src/config.js';
-import { submitScore, submitDailyScore, submitTrialScore, submitRuns, fetchDailyBoard, fetchTrialBoard } from '../src/leaderboard.js';
+import { LEADERBOARD, TUNING as T } from '../src/config.js';
+import { createRunStats } from '../src/runStats.js';
+import {
+  submitScore, submitDailyScore, submitTrialScore, submitRuns, fetchDailyBoard, fetchTrialBoard,
+  createRunQueue, createTrialQueue, createTrialStore, createSubmitStore, createDailyQueue,
+} from '../src/leaderboard.js';
+
+const timeoutMs = LEADERBOARD.timeoutMs;
+LEADERBOARD.timeoutMs = 150;
+after(() => (LEADERBOARD.timeoutMs = timeoutMs));
 
 /** A database as live: require_run on (since 22 Nov), the server's day pinned. */
 async function liveDb(day = OFF_SEASON_DAY) {
@@ -210,6 +221,93 @@ test("one hold that cannot be applied does not stop the player's other holds", (
     assert.equal(await runCount(db, p), 2, 'both runs stored');
     assert.deepEqual((await holds(db, p)).map((h) => [h.board, h.released]), [['scores', false], ['trial', true]]);
     assert.deepEqual(await fetchTrialBoard(null, 'squeeze'), [{ rank: 1, name: 'Flaky', pipes: 30, me: false, total: 1 }]);
+  }));
+
+test('D4 with release_run: a post it left held for its name goes on at the player\'s next sync once the name is free', () =>
+  withDb(OFF_SEASON_DAY, async (db) => {
+    const p = id('HRn3');
+    const q = id('HRn3Q');
+    assert.equal(await submitRuns(p, [single('HRn3R', 20, 2, 20)]), 'ok');
+    assert.deepEqual(await post(p, 'Zedra', 20, 2), { ok: true });
+    assert.equal((await rows(db, 'select public.hold_run($1, $2) as r', [p, id('HRn3R')]))[0].r, true, 'the owner holds the run: the row leaves the board');
+    await rewind(db);
+    assert.equal(await submitRuns(q, [single('HRn3Q', 12, 1, 10)]), 'ok');
+    assert.deepEqual(await post(q, 'Zedra', 12, 1), { ok: true }, 'another player takes the name meanwhile');
+    assert.equal((await rows(db, 'select public.release_run($1, $2) as r', [p, id('HRn3R')]))[0].r, true, 'the run is released');
+    assert.deepEqual((await holds(db, p)).map((h) => [h.name, h.released]), [['Zedra', false]], 'the post stays held: its name is taken');
+    await rewind(db);
+    assert.deepEqual(await post(q, 'Quill', 12, 1), { ok: true }, 'the other player renames: the name is free');
+    await rewind(db);
+    assert.equal(await submitRuns(p, [single('HRn3X', 3, 1, 3)]), 'ok', "the player's next sync");
+    assert.deepEqual(await best(db, p), [{ name: 'Zedra', score: 20, level: 2 }]);
+    assert.deepEqual(await holds(db, p), [{ board: 'scores', name: 'Zedra', score: 20, released: true, run_id: id('HRn3R') }]);
+  }));
+
+test('a rename made while posts wait stands: the first row takes the name of the latest held post', () =>
+  withDb(OFF_SEASON_DAY, async (db) => {
+    const p = id('HRn4');
+    assert.deepEqual(await post(p, 'Olda', 5, 1), { ok: true });
+    await rewind(db);
+    assert.deepEqual(await post(p, 'Newa', 10, 1), { ok: true });
+    assert.deepEqual(await top(db, p), [{ name: 'Newa', score: 10, toilet: false, level: 1 }], 'their own view before');
+    await rewind(db);
+    assert.equal(await submitRuns(p, [single('HRn4A', 5, 1, 5), single('HRn4B', 10, 1, 10)]), 'ok');
+    assert.deepEqual(await best(db, p), [{ name: 'Newa', score: 10, level: 1 }]);
+    assert.deepEqual((await holds(db, p)).map((h) => [h.name, h.released]), [['Olda', true], ['Newa', true]]);
+  }));
+
+/** One lost submit_runs (a dropped uplink): the request never reaches the server. */
+function loseFirstRunSend() {
+  const through = globalThis.fetch;
+  let lost = 0;
+  globalThis.fetch = async (url, init) => {
+    if (String(url).endsWith('/rpc/submit_runs') && lost++ === 0) throw new TypeError('Failed to fetch');
+    return through(url, init);
+  };
+  return () => (globalThis.fetch = through);
+}
+
+test("💪 through the game's queues (the audit's repro): the run's send lost once, the post held; the next sync's run puts it on the board", () =>
+  withDb('2027-01-01', async () => {
+    const restore = loseFirstRunSend();
+    try {
+      const p = id('HRq1');
+      const s = fakeStorage();
+      const scene = playScene({
+        save: { id: p, name: 'Flaky', top: [] }, registry: registry(), runQueue: createRunQueue(s), trialQueue: createTrialQueue(s),
+        trialStore: createTrialStore(s), submitStore: createSubmitStore(s), dailyQueue: createDailyQueue(s), trialsOpenNow: () => true, match: null,
+      });
+      scene.runQueue.add({ playerId: p, row: trial('HRq1R', 'squeeze', 30) });
+      scene.trialQueue.addBetter({ playerId: p, trial: 'squeeze', rev: 1, pipes: 30, name: 'Flaky' });
+      await scene.drainRuns();
+      await scene.drainTrial(); // sync 1: the run's send is lost; the post goes and is held
+      await scene.drainRuns();
+      await scene.drainTrial(); // sync 2: the run goes
+      assert.deepEqual(await fetchTrialBoard(null, 'squeeze'), [{ rank: 1, name: 'Flaky', pipes: 30, me: false, total: 1 }]);
+    } finally {
+      restore();
+    }
+  }));
+
+test("🏆 through the game's queues (the audit's repro): the run's send lost once, the post held and dropped as ok; the next sync's run makes the row", () =>
+  withDb(OFF_SEASON_DAY, async (db) => {
+    const restore = loseFirstRunSend();
+    try {
+      const p = id('HRq2');
+      const s = fakeStorage();
+      const scene = playScene({ save: { id: p, name: 'Flakey', top: [] }, registry: registry(), runQueue: createRunQueue(s), submitStore: createSubmitStore(s), dailyQueue: createDailyQueue(s), match: null });
+      const st = createRunStats();
+      const now = performance.now();
+      st.begin({ runId: id('HRq2R'), session: 'sessionAB12', mode: 'single', day: null, toilet: false, level: 1, version: '0.43.0', now: now - 30_000, wall: Date.now() - 30_000 });
+      for (let i = 0; i < 10; i += 1) st.pipe();
+      scene.runQueue.add({ playerId: p, row: st.end({ now, wall: Date.now() - 1000, score: 10, level: 1 }) });
+      await scene.drainRuns(); // sync 1: lost, so the post is not kept back and goes at once (Play.js)
+      assert.deepEqual(await submitScore({ playerId: p, name: 'Flakey', score: 10, toilet: false, level: 1 }), { ok: true }, 'held, answered as ok');
+      await scene.drainRuns(); // sync 2: the run goes
+      assert.deepEqual(await best(db, p), [{ name: 'Flakey', score: 10, level: 1 }]);
+    } finally {
+      restore();
+    }
   }));
 
 // ---------------------------------------------------------------------------------------------------------------

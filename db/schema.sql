@@ -4320,7 +4320,8 @@ revoke execute on function public.hold_run(text, text) from public, anon, authen
 -- player with the run's content goes onto the board through the normal rules (apply_held_post: the higher
 -- score wins; a Daily day keeps the first, a December day the higher, plan 17; a 💪 trial the higher, plan 33),
 -- released by this run (held_scores.run_id, plan 77), under the name the player shows on that board now, else
--- its own unless another player now shows under it (then it stays held, plan 77 D4).
+-- the name of their latest held post there unless another player now shows under it (then it stays held, plan 77
+-- D4, and the player's next submit_runs tries it again).
 -- True when the run was found and held. Plan 61: a race run counts again for review only and puts nothing
 -- on the 🏆 board. Each board has its own branch; the signature stays (moderation calls it by these arguments).
 create or replace function public.release_run(p_player_id text, p_run_id text)
@@ -4358,10 +4359,12 @@ revoke execute on function public.release_run(text, text) from public, anon, aut
 -- apply_held_post (plan 77; internal): held post h onto its board as released by run p_run_id, through the rules
 -- release_run always had: the higher score wins (a 🏆 row, with its score_steps row; a 💪 trial), a Daily day keeps
 -- the first and a December day the higher (plan 17). Its name (D4): the one the player shows on that board now when
--- they have a row there (release_run's rule for 🏆 and 💪 before, now the Daily's too), else the held one, unless
+-- they have a row there (release_run's rule for 🏆 and 💪 before, now the Daily's too), else the name of their latest
+-- held post on that board (what their own view shows, as own_best; a rename made while posts wait stands), unless
 -- another player now shows under it (name_blocked; a held post blocks nobody, so the name may have gone meanwhile):
--- then it stays held and the answer is false. True when it was released (held_scores.released_at and run_id set). Takes
--- runs:<id> (its callers hold it already), then board:scores or trial:<id>, the order hold_run and release_run keep.
+-- then it stays held and the answer is false (release_runless_holds tries it again at the player's next sync). True
+-- when it was released (held_scores.released_at and run_id set). Takes runs:<id> (its callers hold it already), then
+-- board:scores, board:daily:<day> or trial:<id>, the order hold_run keeps.
 create or replace function public.apply_held_post(v_id text, h public.held_scores, p_run_id text)
 returns boolean
 language plpgsql
@@ -4378,10 +4381,13 @@ begin
               when 'trial' then (select x.name from public.trial_scores x where x.player_id = v_id order by x.updated_at desc limit 1)
             end;
   if v_name is null then
-    if public.name_blocked(public.name_key(h.name), v_id) then
+    select coalesce((select x.name from public.held_scores x
+                     where x.player_id = v_id and x.board = h.board and x.released_at is null
+                     order by x.posted_at desc, x.id desc limit 1), h.name)
+    into v_name;
+    if public.name_blocked(public.name_key(v_name), v_id) then
       return false;
     end if;
-    v_name := h.name;
   end if;
   update public.held_scores x set released_at = now(), run_id = p_run_id where x.id = h.id and x.released_at is null;
   if not found then
@@ -4397,6 +4403,7 @@ begin
           updated_at = case when excluded.score > public.scores.score then excluded.updated_at else public.scores.updated_at end;
     insert into public.score_steps (player_id, toilet, score, level, run_id, at) values (v_id, h.toilet, h.score, h.level, p_run_id, h.posted_at);
   elsif h.board = 'daily' then
+    perform pg_advisory_xact_lock(hashtext('board:daily:' || h.day::text));
     insert into public.daily_scores (player_id, day, name, score, level, pipes, submitted_at)
     values (v_id, h.day, v_name, h.score, h.level, coalesce(h.pipes, 0), h.posted_at)
     on conflict (player_id, day) do update -- December keeps the higher (plan 17); else the first post stays
@@ -4416,12 +4423,13 @@ $$;
 revoke execute on function public.apply_held_post(text, public.held_scores, text) from public, anon, authenticated;
 
 -- release_runless_holds (plan 77, AUD-270; internal): this player's posts held for want of a run (run_id null: held
--- with require_run on before their run was stored; a post an owner-held run matched has its run_id and waits for
--- release_run) that a stored unheld run now matches, as post_must_hold matches a post (post_run: a 🏆 post a single
--- run of its 🚽, score and level; a 🌞 post a Daily run of its day and score; a 💪 post a run of its trial, rev and
--- pipes), go onto their boards through apply_held_post, oldest first, as released by that run (the latest). Each in a
--- block of its own: one that raises stays held and the rest still go; one apply_held_post leaves held (D4) is tried
--- again on the next call. The number released. submit_runs calls it after storing a batch. Takes runs:<id> itself.
+-- with require_run on before their run was stored), or whose run is no longer held (release_run left it held for its
+-- name, D4; a post whose owner-held run is still held waits for release_run), that a stored unheld run now matches, as
+-- post_must_hold matches a post (post_run: a 🏆 post a single run of its 🚽, score and level; a 🌞 post a Daily run of
+-- its day and score; a 💪 post a run of its trial, rev and pipes), go onto their boards through apply_held_post, oldest
+-- first, as released by that run (the latest). Each in a block of its own: one that raises stays held and the rest
+-- still go; one apply_held_post leaves held (D4) is tried again on the next call. The number released. submit_runs
+-- calls it after storing a batch. Takes runs:<id> itself.
 create or replace function public.release_runless_holds(v_id text)
 returns int
 language plpgsql
@@ -4435,7 +4443,9 @@ declare
 begin
   perform pg_advisory_xact_lock(hashtext('runs:' || v_id));
   for h in select * from public.held_scores hs
-           where hs.player_id = v_id and hs.released_at is null and hs.run_id is null
+           where hs.player_id = v_id and hs.released_at is null
+             and (hs.run_id is null
+                  or exists (select 1 from public.run_log r where r.player_id = v_id and r.run_id = hs.run_id and not r.held))
            order by hs.id loop
     v_run := public.post_run(v_id, h.toilet, h.score, h.level, h.day, h.trial, h.trial_rev);
     continue when v_run is null;
@@ -7499,7 +7509,7 @@ returns text
 language sql
 immutable
 as $$
-  select '1d655f21c5482318'::text; -- schema stamp
+  select 'd8824e11b1a70826'::text; -- schema stamp
 $$;
 revoke execute on function public.schema_version() from public, authenticated;
 grant  execute on function public.schema_version() to anon;
