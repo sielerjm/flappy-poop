@@ -12,9 +12,6 @@ import { freshDb, installPostgrest, pinServerDay, asAnon, id, OFF_SEASON_DAY } f
 import { TUNING as T } from '../src/config.js';
 import { submitScore, submitDailyScore, submitTrialScore, submitRuns, fetchDailyBoard, fetchTrialBoard } from '../src/leaderboard.js';
 
-/** The release cases: red on the schema before step 77.2 (todo there), green from it. */
-const RELEASE = { todo: 'release_runless_holds lands in step 77.2' };
-
 /** A database as live: require_run on (since 22 Nov), the server's day pinned. */
 async function liveDb(day = OFF_SEASON_DAY) {
   const db = await freshDb();
@@ -90,9 +87,9 @@ const answer = (net, fn) => net.log.filter((c) => c.fn === fn).at(-1).text;
 const post = (p, name, score, level, toilet = false) => submitScore({ playerId: p, name, score, toilet, level });
 
 // ---------------------------------------------------------------------------------------------------------------
-// Released: red before step 77.2.
+// Released: red on the schema before plan 77 (0.43.0, 016483c).
 
-test('🏆 a first post held for want of its run goes onto the board when the run arrives, with its step', RELEASE, () =>
+test('🏆 a first post held for want of its run goes onto the board when the run arrives, with its step', () =>
   withDb(OFF_SEASON_DAY, async (db) => {
     const p = id('HRs1');
     assert.deepEqual(await post(p, 'Flaky', 10, 1), { ok: true }, 'the game sees ok and drops the post');
@@ -104,7 +101,7 @@ test('🏆 a first post held for want of its run goes onto the board when the ru
     assert.deepEqual(await top(db), [{ name: 'Flaky', score: 10, toilet: false, level: 1 }], 'others see it');
   }));
 
-test('🏆 a held post above a lower best raises the row when its run arrives', RELEASE, () =>
+test('🏆 a held post above a lower best raises the row when its run arrives', () =>
   withDb(OFF_SEASON_DAY, async (db) => {
     const p = id('HRs2');
     assert.equal(await submitRuns(p, [single('HRs2A', 10, 1, 10)]), 'ok');
@@ -119,7 +116,7 @@ test('🏆 a held post above a lower best raises the row when its run arrives', 
     assert.deepEqual(await holds(db, p), [{ board: 'scores', name: 'Flaky', score: 25, released: true, run_id: id('HRs2B') }]);
   }));
 
-test('🌞 December: a held post goes onto the day when its run arrives; a later run of a lower held post keeps the higher row', RELEASE, () =>
+test('🌞 December: a held post goes onto the day when its run arrives; a later run of a lower held post keeps the higher row', () =>
   withDb('2026-12-10', async (db, net) => {
     const p = id('HRd1');
     const day = '2026-12-10';
@@ -145,7 +142,7 @@ test('🌞 December: a held post goes onto the day when its run arrives; a later
     assert.deepEqual((await holds(db, p)).map((h) => [h.score, h.released, h.run_id]), [[12, true, id('HRd1A')], [15, true, id('HRd1B')]]);
   }));
 
-test("🌞 off-season: a held first post goes onto the day when its run arrives; the day's later 'duplicate' stays out", RELEASE, () =>
+test("🌞 off-season: a held first post goes onto the day when its run arrives; the day's later 'duplicate' stays out", () =>
   withDb(OFF_SEASON_DAY, async (db, net) => {
     const p = id('HRd2');
     const day = OFF_SEASON_DAY;
@@ -163,7 +160,7 @@ test("🌞 off-season: a held first post goes onto the day when its run arrives;
     assert.deepEqual(await holds(db, p), [{ board: 'daily', name: 'Flaky', score: 15, released: true, run_id: id('HRd2A') }]);
   }));
 
-test('💪 a held trial post goes onto its board when its run arrives', RELEASE, () =>
+test('💪 a held trial post goes onto its board when its run arrives', () =>
   withDb('2027-01-01', async (db) => {
     const p = id('HRt1');
     assert.equal(await submitTrialScore({ playerId: p, trial: 'squeeze', rev: 1, pipes: 30, name: 'Flaky' }), 'kept', 'held: answered kept');
@@ -173,7 +170,7 @@ test('💪 a held trial post goes onto its board when its run arrives', RELEASE,
     assert.deepEqual(await holds(db, p), [{ board: 'trial', name: 'Flaky', score: 30, released: true, run_id: id('HRt1R') }]);
   }));
 
-test('a post and its run that raced (neither saw the other) is released by the next submit_runs', RELEASE, () =>
+test('a post and its run that raced (neither saw the other) is released by the next submit_runs', () =>
   withDb(OFF_SEASON_DAY, async (db) => {
     const p = id('HRr1');
     assert.deepEqual(await post(p, 'Flaky', 10, 1), { ok: true });
@@ -184,7 +181,7 @@ test('a post and its run that raced (neither saw the other) is released by the n
     assert.deepEqual(await holds(db, p), [{ board: 'scores', name: 'Flaky', score: 10, released: true, run_id: id('HRr1R') }]);
   }));
 
-test('D4: a released post takes the name the player shows on that board now, even when its held name is now another player\'s', RELEASE, () =>
+test('D4: a released post takes the name the player shows on that board now, even when its held name is now another player\'s', () =>
   withDb(OFF_SEASON_DAY, async (db) => {
     const p = id('HRn1');
     const q = id('HRn1Q');
@@ -201,7 +198,7 @@ test('D4: a released post takes the name the player shows on that board now, eve
     assert.deepEqual(await best(db, q), [{ name: 'Zedra', score: 12, level: 1 }], "the other player's row is untouched");
   }));
 
-test("one hold that cannot be applied does not stop the player's other holds", RELEASE, () =>
+test("one hold that cannot be applied does not stop the player's other holds", () =>
   withDb('2027-01-01', async (db) => {
     const p = id('HRf1');
     assert.deepEqual(await post(p, 'Flaky', 10, 1), { ok: true });
@@ -216,7 +213,7 @@ test("one hold that cannot be applied does not stop the player's other holds", R
   }));
 
 // ---------------------------------------------------------------------------------------------------------------
-// Stays as it is: green before and after step 77.2.
+// Stays as it is: green on the schema before plan 77 too.
 
 test("an owner-held run's post (run_id set) stays held, even when an unheld run of the same content arrives", () =>
   withDb(OFF_SEASON_DAY, async (db) => {
