@@ -175,10 +175,12 @@ export function releaseLock(dir, pid = process.pid) {
 
 // ---------------------------------------------------------------- Chrome slots (plan 75, D3 a)
 
-// A fixed path, as the lock's: 8 Chrome slots for the whole Mac. A smoke takes one per shard; a holder is a
-// live pid, or a named owner (`slot take --owner`) until its expiry. sw_check takes all 8.
+// A fixed path, as the lock's: SLOT_COUNT Chrome slots for the whole Mac. A smoke takes one per shard; a holder is a
+// live pid, or a named owner (`slot take --owner`) until its expiry. sw_check takes them all.
 export const SLOT_DIR = process.env.FLAPPY_SMOKE_SLOTS || '/tmp/flappy-smoke.slots';
-export const SLOT_COUNT = 8;
+// 4, not D3's 8 (75.13): eight Chromes at once (two 4-shard runs) failed timing checks on this 16-core Mac;
+// four passed. Pending Michael's yes. A second worktree's run waits, or takes 2 when 2 are free.
+export const SLOT_COUNT = 4;
 const SLOT_TTL_MS = 30 * 60000;
 
 function readHolder(path) {

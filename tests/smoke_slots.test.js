@@ -24,9 +24,9 @@ test('slots: a run takes what it asks for, up to the pool, and frees them by pid
     assert.equal(b.slots.length, 2, 'the second run gets the two left');
     const c = await takeSlots(dir, { min: 1, max: 1, pid: 5003, isAlive: () => true, size: 8, waitMs: 30, pollMs: 10 });
     assert.equal(c.ok, false, 'none left: busy after the wait');
-    assert.equal(releaseSlots(dir, { pid: 5001 }), 6);
+    assert.equal(releaseSlots(dir, { pid: 5001, size: 8 }), 6);
     assert.equal(freeSlots(dir, { size: 8, isAlive: () => true }), 6);
-    assert.equal(releaseSlots(dir, { pid: 5001 }), 0, 'nothing of 5001 is left');
+    assert.equal(releaseSlots(dir, { pid: 5001, size: 8 }), 0, 'nothing of 5001 is left');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -50,7 +50,7 @@ test('slots: a slot whose pid is gone is taken over; a named owner holds until i
     await takeSlots(dir, { min: 8, max: 8, pid: 5001, isAlive: () => true, size: 8, waitMs: 0 });
     const over = await takeSlots(dir, { min: 3, max: 3, pid: 5002, isAlive: (p) => Number(p) !== 5001, size: 8, waitMs: 0 });
     assert.equal(over.ok, true, 'the dead pid\'s slots are free');
-    releaseSlots(dir, { pid: 5002 });
+    releaseSlots(dir, { pid: 5002, size: 8 });
     for (const s of readdirSync(dir)) rmSync(join(dir, s), { recursive: true, force: true });
 
     let now = 1_000_000;
@@ -60,7 +60,7 @@ test('slots: a slot whose pid is gone is taken over; a named owner holds until i
     assert.equal(freeSlots(dir, { size: 8, isAlive: () => false, now: () => now }), 7, 'a named slot is not judged by pid');
     now += 31 * 60000;
     assert.equal(freeSlots(dir, { size: 8, isAlive: () => false, now: () => now }), 8, 'expired after 30 minutes');
-    assert.equal(releaseSlots(dir, { owner: 'previewer' }), 1, 'release by owner name');
+    assert.equal(releaseSlots(dir, { owner: 'previewer', size: 8 }), 1, 'release by owner name');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
