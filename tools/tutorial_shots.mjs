@@ -39,7 +39,19 @@ const ID = /^[a-z0-9][a-z0-9-]*$/;
 /** Never in a spec: the live board, or the online test switch. */
 const REFUSED = [/board\s*=\s*live/i, /onlinetest/i, /__flappyBoard\s*=\s*['"]live/i];
 
-export const RECIPES = `Recipes: none yet (78.3 adds one per hard screen).`;
+export const RECIPES = `Recipes (plan 78's probe, 20 Dec; each a tut.* helper in tools/tutorial_helpers.mjs, made-up names):
+  home screen        no setup; the spec's save: { name } shows on the name button; pin a date for the season's art
+  🌐 room code        setup "return tut.roomLobby({ knock: true })": code 482 913, the guest's knock, Let in / Decline
+                     ({ letIn: true } goes on to the ready screen); a stand-in net, no network
+  🌐 race             fresh step, setup "return tut.onlineRace()", wait 1500: a scripted guest in the page,
+                     the poop held mid-air, 3 coins and a bean; the guest crosses level 1 about 6 s after GO
+  🏅 tournament       size wide, fresh, setup "return tut.tournament()": four guests on the seeding view;
+                     { view: 'upnext' } or { view: 'peek' } (the bracket)
+  🌞 Advent in a run  date 2026-12-05, setup "return tut.dailyToPiece()": a Daily flown to the day's piece, held
+                     before the catch (adjust the poop's y in setup after the call if it overlaps a pipe)
+  💪 Trials           date 2027-01-02, setup "return tut.trials()": level 1 cleared (trials 1 to 3 open),
+                     a made-up top 10
+  offline            TUTORIAL_OFFLINE=1 blocks the CDN too; Phaser then loads from assets/vendor (about 6 s)`;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const isDay = (d) => {
