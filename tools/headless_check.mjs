@@ -1601,13 +1601,16 @@ export async function run(url = DEFAULT_URL, { only = null, date = null, artifac
           ok(g1.text === 1 && g2.text === 1 && g2.gv && g2.gd < g2.td && g2.shadow === 0 && g2.gx === g2.tx && Math.abs(g2.gs - g2.ts) < 1e-6, `×2 outline stays crisp: the top layer has no shadow and full alpha, the glow layer sits behind it at the same spot and scale`);
           const place = await evaluate(`JSON.stringify({ left: ${play}.multText.x + ${TT.postbiotic.glowPx}, scoreRight: ${play}.scoreText.x + ${play}.scoreText.width / 2, iconLeft: ${play}.probioticHud.x - ${play}.probioticIcon.displayWidth / 2, y: ${play}.multText.y })`).then(JSON.parse);
           ok(a1 !== a2 && place.left >= place.scoreRight && place.left < place.iconLeft && place.y > TT.hudScoreY, `×2 badge pulses (alpha ${a1.toFixed(2)} → ${a2.toFixed(2)}) right of the score digits, below their centre`);
-          const before = await evaluate(`(() => { const p = ${play}; const top = p.pipes.create(p.poop.x + 160, 100, 'pipe', '__BASE'); top.setOrigin(0.5, 1).setFlipY(true); top.body.setSize(top.frame.width, top.frame.height); top.setVelocityX(-p.scrollSpeed()); top.setData('scoring', true); return p.score; })()`);
+          // Every other unscored pair is held as passed until this pipe scores (75.7: under slow frames a field pair
+          // crossed in the same poll and the check read +4), then released, so the fart below still counts them.
+          const before = await evaluate(`(() => { const p = ${play}; globalThis.__held = p.pipes.getChildren().filter((q) => q.getData('scoring') && !q.getData('passed')); for (const q of globalThis.__held) q.setData('passed', true); const top = p.pipes.create(p.poop.x + 160, 100, 'pipe', '__BASE'); top.setOrigin(0.5, 1).setFlipY(true); top.body.setSize(top.frame.width, top.frame.height); top.setVelocityX(-p.scrollSpeed()); top.setData('scoring', true); return p.score; })()`);
           let pipeHit = null;
           for (let i = 0; i < 60; i += 1) {
             await sleep(50);
             pipeHit = await evaluate(`JSON.stringify({ score: ${play}.score, text: ${play}.pipePopup.text, color: ${play}.pipePopup.style.color, y: ${play}.pipePopup.y })`).then(JSON.parse); // the "+6" may still be above it
             if (pipeHit.score !== before) break;
           }
+          await evaluate(`(() => { const x = ${play}.poop.x; for (const q of globalThis.__held ?? []) if (q.active && q.x > x) q.setData('passed', false); delete globalThis.__held; return true; })()`);
           ok(pipeHit.score === before + 2 && pipeHit.text === '+2' && pipeHit.color === TT.popup.pipeColor && pipeHit.y >= TT.popup.rowY[0] && pipeHit.y <= TT.popup.rowY[1], `a pipe under the postbiotic scores +${pipeHit.score - before} with a ${pipeHit.color} "${pipeHit.text}" under the score (y ${pipeHit.y})`);
           const ended = await evaluate(`(() => { const p = ${play}; p.effects.consumeProbiotic(); p.refreshProbioticHud(); const off = { mult: p.effects.multiplier(), badge: p.multText.visible, icon: p.probioticHud.visible }; p.effects.applyProbiotic(); p.refreshProbioticHud(); return JSON.stringify({ ...off, tex: p.probioticIcon.texture.key }); })()`).then(JSON.parse);
           ok(ended.mult === 1 && !ended.badge && !ended.icon && ended.tex === 'probiotic', `a bacteria hit ends the postbiotic (×${ended.mult}, badge and icon hidden); the next probiotic shows the probiotic icon`);
@@ -3383,13 +3386,14 @@ export async function run(url = DEFAULT_URL, { only = null, date = null, artifac
         await sleep(want.countdownMs + 400);
         const heldStill = await evaluate(`JSON.stringify({ text: ${VS}.countText.text, a: ${P1}.state, b: ${P2}.state, marks: [${P1}.startMark, ${P2}.startMark] })`).then(JSON.parse);
         ok(heldAt.open && heldAt.text === '1' && heldStill.text === heldAt.text && heldStill.a === 'paused' && heldStill.b === 'paused' && heldStill.marks.every((m) => m === null), `Settings from P1 holds the count at ${heldAt.text} (still ${heldStill.text} a beat later), both halves still waiting, P2's spent call forgotten (${JSON.stringify(heldStill.marks)})`);
-        await evaluate(`__flappy.scene.getScene('Settings').close(), true`);
-        const closedAt = Date.now();
+        // Timed on the match scene's own clock (75.7): its count runs on it, and a frame's delta can reach back
+        // before the close, so a wall clock can read GO a frame early.
+        const closedAt = await evaluate(`__flappy.scene.getScene('Settings').close(), ${VS}.time.now`);
         // The re-shown "1": both press in the perfect window and each books its boost; GO starts both, level.
         const perfect = await evaluate(`new Promise((done) => { const v = ${VS}; const end = performance.now() + 8000; const step = () => { const c = v.countClock; const left = c?.timer?.getRemaining?.(); if (c && c.next === 3 && left < 100) { ${P1}.flap({ x: 100, y: 600 }); ${P2}.flap({ x: 100, y: 600 }); return done(JSON.stringify({ left, stage: v.levelStage, marks: [${P1}.startMark, ${P2}.startMark] })); } if (performance.now() > end) return done('null'); requestAnimationFrame(step); }; step(); })`).then(JSON.parse);
-        const go = await until(`${P1}.state === 'playing' && ${P2}.state === 'playing' && (globalThis.__go = JSON.stringify({ d: [${P1}.distance, ${P2}.distance], levels: [${P1}.level, ${P2}.level], lb: [${P1}.levelBreak, ${P2}.levelBreak], stage: ${VS}.levelStage, status: ${VS}.match.status, shown: ${VS}.countText.visible, text: ${VS}.countText.text, ready: ${VS}.readyHalves.size, boost: [Boolean(${P1}.boost), Boolean(${P2}.boost)], marks: [${P1}.startMark, ${P2}.startMark], pops: [${P1}.scorePopup.text, ${P2}.scorePopup.text] }), [${P1}, ${P2}].forEach((p) => { p.poop.body.setAllowGravity(false); p.poop.setVelocity(0, 0); p.poop.y = 640; p.graceLeftMs = 1e9; }), true)`, (5 * want.countdownMs + 2000) / 100);
-        const elapsed = Date.now() - closedAt;
+        const go = await until(`${P1}.state === 'playing' && ${P2}.state === 'playing' && (globalThis.__go = JSON.stringify({ vt: ${VS}.time.now, d: [${P1}.distance, ${P2}.distance], levels: [${P1}.level, ${P2}.level], lb: [${P1}.levelBreak, ${P2}.levelBreak], stage: ${VS}.levelStage, status: ${VS}.match.status, shown: ${VS}.countText.visible, text: ${VS}.countText.text, ready: ${VS}.readyHalves.size, boost: [Boolean(${P1}.boost), Boolean(${P2}.boost)], marks: [${P1}.startMark, ${P2}.startMark], pops: [${P1}.scorePopup.text, ${P2}.scorePopup.text] }), [${P1}, ${P2}].forEach((p) => { p.poop.body.setAllowGravity(false); p.poop.setVelocity(0, 0); p.poop.y = 640; p.graceLeftMs = 1e9; }), true)`, (5 * want.countdownMs + 2000) / 100);
         const started = JSON.parse(await evaluate('globalThis.__go'));
+        const elapsed = Math.round(started.vt - closedAt);
         const earlyText = await evaluate(`import('./src/i18n.js').then((m) => m.t('en', 'versusTooEarly'))`);
         const perfectText = await evaluate(`import('./src/i18n.js').then((m) => m.t('en', 'versusPerfectStart'))`);
         ok(tooEarly?.right && tooEarly.pops[1] === earlyText && tooEarly.pops[0] !== earlyText && started.pops?.[1] === perfectText, `the calls show on the right half (P2's): "${tooEarly?.pops?.[1]}" at the early tap, "${started.pops?.[1]}" at GO; P1 never got "${earlyText}"`);
@@ -7541,8 +7545,10 @@ export async function run(url = DEFAULT_URL, { only = null, date = null, artifac
       ok(held.header === 'Challenge question' && held.lines.includes(`earns you ${reward} corn kernels`) && held.lines.includes('costs up to 5 corn kernels') && held.lines.endsWith('Do you wish to try?'), `the offer says what it pays (${reward}) and costs (up to 5): ${held.lines}`);
       ok(held.square && held.fits.ok, `the offer is its own square card, the sentence ending ${Math.round(held.fits.buttonsTop - held.fits.textBottom)} px above Decline | Try it (plan 34, round 2: ${JSON.stringify(held.fits)})`);
       // Taps and Space do nothing for a moment; P and a hidden page do nothing at all.
-      // The lockout is restarted here, so the presses below land inside it however slow the round trips so far were.
-      const tryBtn = await evaluate(`(() => { const q = ${QZ}; q.openedAt = q.game.loop.time; return JSON.stringify({ x: q.tryBtn.zone.x, y: q.tryBtn.zone.y }); })()`).then(JSON.parse);
+      // The lockout is pushed 5 s ahead here, so the three presses below land inside it however slow each round
+      // trip is (75.7: under load they outlasted a lockout restarted at now, and the Esc declined); it is ended
+      // on the game's clock after them, in place of a wall-clock wait.
+      const tryBtn = await evaluate(`(() => { const q = ${QZ}; q.openedAt = q.game.loop.time + 5000; return JSON.stringify({ x: q.tryBtn.zone.x, y: q.tryBtn.zone.y }); })()`).then(JSON.parse);
       await tapAt(tryBtn.x, tryBtn.y);
       for (const type of ['keyDown', 'keyUp']) await cdp.send('Input.dispatchKeyEvent', { type, key: ' ', code: 'Space', windowsVirtualKeyCode: 32 });
       await evaluate(`${QZ}.input.keyboard.emit('keydown-ESC'), true`); // Esc, ✕ and the pad's B decline only after it too (AUD-067)
@@ -7555,7 +7561,7 @@ export async function run(url = DEFAULT_URL, { only = null, date = null, artifac
       ok(await evaluate(`${P}.state === 'paused' && ${P}.superQHold && __flappy.scene.isActive('Quiz') && !${P}.pauseText.visible`), 'P and a hidden page change nothing under the offer');
 
       // 3. Decline: the run flies on with a grace; nothing saved, nothing paid.
-      await sleep(TT.retryLockoutMs);
+      await evaluate(`(() => { const q = ${QZ}; q.openedAt = q.game.loop.time - ${TT.retryLockoutMs} - 1; return true; })()`); // the lockout over
       // AUD-068: a controller's ring, shown on the pad's first press (Play calls focus.show), lands on Try it.
       const ringOffer = await evaluate(`(() => { const q = ${QZ}; q.registry.set('padMode', true); q.focus.show(); const id = q.focus.items[q.focus.index]?.id ?? null; q.focus.hide(); q.registry.set('padMode', false); return id; })()`);
       ok(ringOffer === 'try', `on the offer the controller's ring starts on Try it, as Enter / Space (AUD-068: ${ringOffer})`);
