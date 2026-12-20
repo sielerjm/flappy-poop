@@ -8,6 +8,7 @@
 //        npm run smoke -- http://host:8000   # any URL (or --url=http://host:8000)
 //        npm run smoke -- --list             # the sections, what each needs, what each covers
 //        npm run smoke -- --only=wide,pad    # those sections, plus the sections they need
+//        npm run smoke -- --artifacts=/tmp/x # where a failed section's screenshots and report go
 //        CHROME=/path/to/chrome npm run smoke
 //
 // --only skips sections; it never reorders them, and everything outside a section
@@ -172,20 +173,24 @@ export function expandOnly(names, sections = SECTIONS) {
 }
 
 /**
- * Command line → { url, only, list, date }. A positional argument or --url= is the URL;
+ * Command line → { url, only, list, date, artifacts }. A positional argument or --url= is the URL;
  * --only=a,b names sections (null: all); --list prints them; --date=YYYY-MM-DD runs every
- * section on that day instead of its pin (null: the pins). Throws on anything else, on a
+ * section on that day instead of its pin (null: the pins); --artifacts=<dir> is the folder for a failed
+ * section's screenshots and report (null: the driver picks one, plan 69). Throws on anything else, on a
  * date that is not a day, or on a name SECTIONS does not have, listing the valid ones.
  */
 export function parseArgs(argv, sections = SECTIONS) {
-  const out = { url: DEFAULT_URL, only: null, list: false, date: null };
+  const out = { url: DEFAULT_URL, only: null, list: false, date: null, artifacts: null };
   for (const arg of argv) {
     if (arg === '--list') out.list = true;
     else if (arg.startsWith('--only=')) out.only = arg.slice('--only='.length).split(',').map((s) => s.trim()).filter(Boolean);
     else if (arg.startsWith('--url=')) out.url = arg.slice('--url='.length);
     else if (arg.startsWith('--date=')) { out.date = arg.slice('--date='.length); pinMs(out.date); }
-    else if (!arg.startsWith('-')) out.url = arg;
-    else throw new Error(`unknown option ${arg} (use --list, --only=a,b, --date=YYYY-MM-DD or --url=…)`);
+    else if (arg.startsWith('--artifacts=')) {
+      out.artifacts = arg.slice('--artifacts='.length);
+      if (!out.artifacts) throw new Error('--artifacts=: name a folder');
+    } else if (!arg.startsWith('-')) out.url = arg;
+    else throw new Error(`unknown option ${arg} (use --list, --only=a,b, --date=YYYY-MM-DD, --artifacts=dir or --url=…)`);
   }
   if (out.only) {
     const names = sections.map((s) => s.name);
