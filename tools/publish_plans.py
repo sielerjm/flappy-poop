@@ -35,7 +35,7 @@ REPO = Path(__file__).resolve().parent.parent
 PLANS = REPO / ".claude" / "plans"
 STATUS_WORDS = ("done", "todo", "in progress", "waiting", "dropped", "failed",
                 "inconclusive", "proposed", "answered", "approved", "skipped")
-FINISHED = ("done", "dropped", "failed", "inconclusive", "skipped")
+FINISHED = ("done", "dropped", "skipped")  # failed and inconclusive are never done: they keep the plan active
 
 
 def git(*args: str) -> str:
@@ -279,11 +279,22 @@ def is_finished(state: str) -> bool:
     return first in FINISHED_WORDS
 
 
+def is_active(r: dict) -> bool:
+    """A step someone is on: in progress, failed or inconclusive (never done), or started
+    (a Started time) and not yet finished."""
+    st = r.get("Status", "")
+    if is_finished(st) or is_wait(r) or status_class(st) == "waiting":
+        return False
+    if status_class(st) in ("in-progress", "failed", "inconclusive"):
+        return True
+    return bool(plain(r.get("Started", ""))) and not plain(r.get("Finished", ""))
+
+
 def is_wait(r: dict) -> bool:
     return plain(r.get("Step", "")).lower().startswith("wait")
 
 
-RANK = {"in-progress": 0, "waiting": 1, "answered": 1, "todo": 2, "proposed": 3}
+RANK = {"in-progress": 0, "inconclusive": 0, "failed": 0, "waiting": 1, "answered": 1, "todo": 2, "proposed": 3}
 
 
 # ---------- roadmap rows ----------
@@ -326,8 +337,10 @@ def classify(row: Row) -> None:
     _, steps = step_rows(row.md) if row.md else ([], [])
     open_ = [r for r in steps if not is_finished(r.get("Status", ""))]
     work = [r for r in open_ if not is_wait(r) and plain(r.get("Route", "")).lower() not in ("michael", "owner")]
-    if any(status_class(r.get("Status", "")) == "in-progress" for r in open_):
-        row.state, row.why = "in-progress", "a step is in progress"
+    active = [r for r in open_ if is_active(r)]
+    if active:
+        kinds = sorted({status_class(r.get("Status", "")) or "started" for r in active})
+        row.state, row.why = "in-progress", "a step is " + " or ".join(k.replace("-", " ") for k in kinds)
     elif re.search(r"\bproposed\b|no plan file|^scoped|\bscoped\b", head):
         row.state, row.why = "proposed", "not approved yet"
     elif steps and not open_:
@@ -357,11 +370,14 @@ OFF_ROAD = ("dropped", "parked", "done")
 
 
 def road_stations(rows: list[Row], il) -> list[str]:
-    """The road: the last done row, then rows in progress, to do, proposed and waiting
-    for the owner, each group in the Plans table's order (its build order), then "...";
-    parked and replaced rows stay in the tables below."""
+    """The road: rows in progress lead, then to do, proposed and waiting for the owner,
+    each group in the Plans table's order (its build order), then "..."; the last done
+    row goes first only while nothing is in progress. Parked and replaced rows stay in
+    the tables below."""
     ahead = sorted([r for r in rows if r.state not in OFF_ROAD], key=lambda r: ROAD_RANK.get(r.state, 1))
     done = [r for r in rows if r.state == "done"]
+    if any(r.state == "in-progress" for r in rows):
+        done = []
     shown = done[-1:] + ahead[:ROAD_AHEAD + (0 if done else 1)]
     out = []
     for r in shown:
@@ -465,9 +481,11 @@ def derived(steps: list[dict]) -> tuple[str, str, str]:
     """Now, Next and Left from the step statuses, never from hand-kept lines."""
     name = lambda s: cut(plain(s.get("Step", "")), 90)
     open_ = [s for s in steps if not is_finished(s.get("Status", ""))]
-    running = [s for s in open_ if status_class(s.get("Status", "")) == "in-progress"]
-    todo = [s for s in open_ if status_class(s.get("Status", "")) != "in-progress"]
-    now = "; ".join(name(s) for s in running) or "no step running"
+    running = [s for s in open_ if is_active(s)]
+    todo = [s for s in open_ if not is_active(s)]
+    tag = lambda s: name(s) + ("" if status_class(s.get("Status", "")) == "in-progress"
+                               else f" ({plain(s.get('Status', '')).split(' ')[0] or 'started'})")
+    now = "; ".join(tag(s) for s in running) or "no step running"
     nxt = name(todo[0]) if todo else "nothing left"
     mins = sum(base_minutes(s.get("Base", "")) for s in open_)
     left = f"{len(open_)} open step{'s' if len(open_) != 1 else ''}" + (f", about {mins} min Base" if mins else "")

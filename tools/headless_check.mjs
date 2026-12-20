@@ -9424,9 +9424,9 @@ export async function run(url = DEFAULT_URL, { only = null, date = null, artifac
       // A trial from the ready screen, flown until `pipes` of its own: held mid-field on grace (through the pipes) in a
       // normal run; in test mode Invincible carries it.
       const flyTrial = async (id, pipes, { maxMs = 25000 } = {}) => {
-        // Started again until it takes (about 4 s): right after a scene.restart (test mode switched on) the home screen can
-        // still be settling, and a start then is refused as a tap would be. A trial the game keeps refusing still fails
-        // below; the log says why.
+        // Started again until it takes (about 4 s): a start the home screen refuses while it settles is tried again. The
+        // callers wait for a restart's new create() first (a start on the old instance is lost). A trial the game keeps
+        // refusing still fails below; the log says why.
         await evaluate(`(__tr.spawns = [], true)`);
         if (!(await until(`${play}.startTrial({ id: '${id}' })`, 40))) {
           console.log(`trials smoke: ${id} would not start: ${await evaluate(`(() => { const p = ${play}; return JSON.stringify({ match: Boolean(p.match), launching: p.launching, state: p.state, open: p.trialsOpenNow(), test: p.isTestMode(), progress: p.trialProgress(), scenes: __flappy.scene.getScenes(true).map((x) => x.sys.settings.key) }); })()`)}`);
@@ -9556,8 +9556,14 @@ export async function run(url = DEFAULT_URL, { only = null, date = null, artifac
       // --- test mode, still 1 Jan: every trial, Invincible; nothing stored or queued ---
       const before = await stored();
       const postsBefore = await evaluate('__tr.posts.length');
-      await evaluate(`(() => { const p = ${play}; p.setTestMode(true); p.setTestSettings({ invincible: true }); __flappy.scene.stop('Over'); p.scene.restart(); return true; })()`);
-      await until(`${play}.state === 'ready' && !${play}.launching && ${play}.isTestMode()`, 80);
+      // Phaser runs a scene.restart() on its next step (as the Advent section's restartPlay): wait for the restarted
+      // scene's 'create', not the old scene's 'ready'. A trial started on the old scene is wiped by the queued restart,
+      // and every trial after it then fails too. (readyBoxes is no marker here: setTestMode re-lays the old home out.)
+      const restartTrials = async (js = '', want = '') => {
+        await evaluate(`(() => { const p = ${play}; globalThis.__trCreated = false; p.events.once('create', () => { globalThis.__trCreated = true; }); ${js}; __flappy.scene.stop('Over'); p.scene.restart(); return true; })()`);
+        await until(`globalThis.__trCreated === true && ${play}.state === 'ready' && !${play}.launching${want}`, 80);
+      };
+      await restartTrials('p.setTestMode(true); p.setTestSettings({ invincible: true })', ` && ${play}.isTestMode()`);
       for (const e of TR.list) {
         const tr = await evaluate(`import('./src/trials.js').then((m) => { const t = m.trialById('${e.id}'); return JSON.stringify({ n: t.n, gravityMul: t.gravityMul }); })`).then(JSON.parse);
         const r = await flyTrial(e.id, 5);
@@ -9581,13 +9587,11 @@ export async function run(url = DEFAULT_URL, { only = null, date = null, artifac
           ok(hit && (await evaluate('__tr.cleared')) === 1 && (await playState()) === 'playing', `${name}: "✓ Cleared!" once at the goal (${TR.goal}), and the run goes on`);
         }
         await crash();
-        await evaluate(`(__flappy.scene.stop('Over'), ${play}.scene.restart(), true)`);
-        await until(`${play}.state === 'ready' && !${play}.launching`, 80);
+        await restartTrials();
       }
       const after = await stored();
       ok(JSON.stringify(after) === JSON.stringify(before) && (await evaluate('__tr.posts.length')) === postsBefore, 'practice stores nothing: no best, ✓, queued post or run row');
-      await evaluate(`(() => { const p = ${play}; p.setTestMode(false); p.scene.restart(); return true; })()`);
-      await until(`${play}.state === 'ready' && !${play}.launching && !${play}.isTestMode()`, 80);
+      await restartTrials('p.setTestMode(false)', ` && !${play}.isTestMode()`);
 
       // --- 15 Jan: still open ---
       await pinClock('2027-01-15');
