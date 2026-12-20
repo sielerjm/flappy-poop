@@ -62,6 +62,6 @@ In the **shop**, fiber costs 1, a mystery box 5, one bean 6 and a super fart (fi
 - A **probiotic** blocks one bad-bacteria hit for the next five pipes, and a probiotic does not save you from a pipe. Bacteria cost 3 score and never end a run.
 - Tap the round **?** on the ready screen for the in-game guide, and the version number at the bottom of any panel for **What’s new**.
 - Controller, keyboard and toilet-mode details are under [Controls](../../README.md#-controls) in the README.
-- Ready for more? Try the [🏅 Tournament](tournament.md), the 🌞 Daily Dump or a 🌐 online race with a friend.
+- Ready for more? Try the [🏅 Tournament](tournament.md), the [🌞 Daily Dump](daily-dump.md) or a [🌐 online race](online-race.md) with a friend.
 
 [← Back to the README](../../README.md#-how-to-play)

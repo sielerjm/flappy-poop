@@ -34,7 +34,7 @@ Once you are both in, each player taps **Ready** when set (tap again for **Not r
 
 ### 6. Race
 
-You both fly the same course, with the [two-player rules](../../README.md#-two-players): the first over each finish line gets **+25**, and a crash costs points but not the race. The other player's name and live score sit in a pill at the top, and their poop flies beside yours as a faded ghost. At each finish line you both tap ready again before the next level.
+You both fly the same course, with the [two-player rules](../../README.md#-two-players): the first over each finish line gets **+25**, and a crash costs points but not the race. The other player's name and live score sit in a pill at the top, and their poop shows as a faded ghost when it is near yours. At each finish line you both tap ready again before the next level.
 
 <img src="img/online-race/06-race.webp" width="280" alt="An online race at level 1: JollyPlunger042's pill with a green dot and their score at the top left, three coins and a bean under it, the poop between pink pipes.">
 

@@ -22,9 +22,9 @@ Tap **+** for more players, up to eight; new rows start as guests with a made-up
 
 ### 4. Fill a row your way
 
-Tap **✕** on a row to choose again: **Paste code** takes that player's user code (their username comes along), **Guest** adds a guest, **Recent** offers someone you added in the last 24 hours, and **Use my player** is you. Here it is greyed out because you are already in.
+Tap **✕** on a row to choose again: **Paste code** takes that player's user code (their username comes along), **Guest** adds a guest, **Recent** offers someone you added in the last 24 hours, and **Use my player** is you. Here it is grayed out because you are already in.
 
-<img src="img/tournament/04-fill-row.webp" width="560" alt="One row emptied, offering Paste code, Guest and Use my player (greyed out).">
+<img src="img/tournament/04-fill-row.webp" width="560" alt="One row emptied, offering Paste code, Guest and Use my player (grayed out).">
 
 ### 5. Draw the bracket
 
