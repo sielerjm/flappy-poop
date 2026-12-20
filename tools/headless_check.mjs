@@ -113,24 +113,24 @@ export const SECTIONS = [
   { name: 'level1', needs: [], about: "level 1's scripted pairs and still pickups; the finish-line texture" },
   { name: 'howto-seen', needs: ['overlays'], about: 'opening How to play stops the ? pulse and stamps this build' },
   { name: 'run', needs: [], about: 'a run starts; the leaderboard mid-run pauses it; the reopen race; board names fit (stubbed rows, the widest names)' },
-  { name: 'farts', about: 'probiotic HUD and its pulse, score popups, normal and super fart, the glow texture' },
-  { name: 'levels', about: "finish line → level break, overlays in the break, the shop, a fart cut at level 2's line" },
-  { name: 'mystery', about: "mystery boxes and draws, the guaranteed kernel and purse, a sweeping gap item, the level bar" },
-  { name: 'death', about: 'death clears coins and power-ups; the game-over run summary' },
-  { name: 'share', about: 'game-over share: the share card, Share through a stubbed navigator.share, cancel, download, Home' },
+  { name: 'farts', needs: ['home', 'run'], about: 'probiotic HUD and its pulse, score popups, normal and super fart, the glow texture' },
+  { name: 'levels', needs: ['farts'], about: "finish line → level break, overlays in the break, the shop, a fart cut at level 2's line" },
+  { name: 'mystery', needs: ['levels'], about: "mystery boxes and draws, the guaranteed kernel and purse, a sweeping gap item, the level bar" },
+  { name: 'death', needs: ['mystery'], about: 'death clears coins and power-ups; the game-over run summary' },
+  { name: 'share', needs: ['death'], about: 'game-over share: the share card, Share through a stubbed navigator.share, cancel, download, Home' },
   { name: 'pad', needs: [], about: 'the gamepad on Play, overlays and the save panel; the tray and game-over rings' },
   { name: 'pad-overlays', needs: [], about: "the controller inside every overlay's ring" },
   { name: 'pipes-after-over', needs: [], about: 'after a game over, new pipes still use the full pipe texture' },
   { name: 'skip', needs: ['pipes-after-over'], about: "the 🏁 skip (test mode's since plan 28, 4.6: boxes no longer hold it) under a postbiotic into level 4" },
   { name: 'final', needs: ['skip'], about: 'the final level: crossing the rectum line wins the run' },
-  { name: 'testmode', about: 'test mode: trigger word, start level, Invincible, power-ups, nothing recorded, Exit' },
-  { name: 'wide', about: 'the wide field: re-fit, column chrome, pre-fill and sweep-in, resize and rotation' },
+  { name: 'testmode', needs: ['home', 'pad'], about: 'test mode: trigger word, start level, Invincible, power-ups, nothing recorded, Exit' },
+  { name: 'wide', needs: ['testmode'], about: 'the wide field: re-fit, column chrome, pre-fill and sweep-in, resize and rotation' },
   { name: 'versus-join', needs: [], about: 'two players: the 👥 toggle, the lobby, a race\'s join screen, claims, countdown (a press in its perfect window books the start boost, plan 74), routed input, leaving' },
   { name: 'versus-match', needs: [], about: 'two players: shared pause (Resume, Quit), level sync and ready check, the count\'s last-step lock (Too early!, the hold, Perfect start!; plan 74), catch-up, respawn, result, the result panel\'s gate, the smoke\'s rematch' },
   { name: 'versus-ghost', needs: [], about: "two players: the ghost at the distance gap and the rival marker on the level bar" },
   { name: 'tournament', needs: [], about: '🏅 tournament (every two-player session): the lobby (guest, pasted code, host, help), the pad in the panel, seeding (↑ ↓, 🎲, drag), the 🏅 pill in a level break, Bracket / Continue after a race, the podium, abandon to the lobby, two players; each race post backed by its half\'s run (2.8); plan 74: Up next before each race, a named guest, Recent and Same players as last time across a reload, the picker\'s forget; guest Save (the name check stubbed): the code\'s id seated, kept in Recent across a reload, the host\'s save untouched' },
   { name: 'daily', needs: [], about: "🌞 Daily Dump: the day's level and shared course, endless (no finish line), no coins or skips, the attempt claimed at the start and final at the crash, nothing on the 🏆 lists, an abandoned run finalised; a run that crosses no pipe gives the attempt back (at its crash, or cut off, at the next sync), and its panel's Play again starts the day's run again" },
-  { name: 'profile', about: "player profiles (plan 08): the own profile (local counters, a locked badge's progress), another player's from a stubbed player_stats (with their day streaks, 34.14), the explanation card (a badge, a career cell, by mouse and controller), the wheel and a drag, the controller walking the grid, not found, offline, a board name opening a profile (not on a drag), the sign-in gate (no username), the save panel's Profile button" },
+  { name: 'profile', needs: ['share'], about: "player profiles (plan 08): the own profile (local counters, a locked badge's progress), another player's from a stubbed player_stats (with their day streaks, 34.14), the explanation card (a badge, a career cell, by mouse and controller), the wheel and a drag, the controller walking the grid, not found, offline, a board name opening a profile (not on a drag), the sign-in gate (no username), the save panel's Profile button" },
   { name: 'education-unlock', needs: [], about: "📚 for everyone (plan 28, 2.3; the section keeps its old name): the 📚 switch from the first boot and remembered across a restart, the old word refused as a name with its line, the off switch hiding 📚, 👥 and 📚 never on together on a wide window, an education run recording nothing, a Daily Dump never an education run, each DOM window inside an iPhone's faked safe area (plan 28, 4.1), the 📚 popup's Show / Hide remembered (4.2)" },
   { name: 'education-quiz', needs: [], about: "📚 the quiz card (plan 21) in an education run's level break: the 📚 pill and its hint, the card answered by tap, key and controller (each answer saved to its card), corn for a right answer by the card's kind (3 / 2 / 1) and none for a wrong one, Next held after a wrong answer, taps under it ignored, every bank card fitting the card, Esc closing it with the resume lockout, the shop at the level's prices" },
   { name: 'education-revive', needs: [], about: "📚 the revive after an education crash (plan 21): three misses end the run with the field and score untouched; wrong then right then Fly on revives without the power-ups at the penalty; a full streak gives coins and power-ups back; nothing lost skips the choice; Quit, warned on every card (plan 26, A2); Esc cannot close it; the field refills at the first right answer and Fly on goes straight on (plan 22)" },
@@ -505,7 +505,8 @@ export async function run(url = DEFAULT_URL, { only = null, date = null, artifac
     if (selected && !selected.has(name)) return;
     await flush(cur); // boot, or the checks between two sections, if any failed there
     const before = checks;
-    ran.push({ name, checks: 0 });
+    console.log(`== section ${name}`); // where each check belongs, for smoke_run's merged shard summary (plan 75)
+    ran.push({ name, checks: 0, t0: realNow() });
     cur = capture(name);
     try {
       await fn();
@@ -519,6 +520,7 @@ export async function run(url = DEFAULT_URL, { only = null, date = null, artifac
       await flush(done);
     }
     ran[ran.length - 1].checks = checks - before;
+    ran[ran.length - 1].s = Math.round((realNow() - ran[ran.length - 1].t0) / 1000);
   };
   try {
     cdp = await connect(port, { sectionName: () => cur.name });
@@ -9778,6 +9780,8 @@ export async function run(url = DEFAULT_URL, { only = null, date = null, artifac
     stopLoadSampler();
     console.log(`timing: load factor mean ${timing.samples ? (timing.sum / timing.samples).toFixed(2) : '1.00'}, max ${timing.max.toFixed(1)} over ${timing.samples} samples`);
     Date.now = realNow;
+    // Each finished section's wall time, for the shard planner's tools/smoke_times.json (plan 75).
+    console.log(`section times (s): ${ran.filter((r) => r.s !== undefined).map((r) => `${r.name} ${r.s}`).join(' · ') || 'none'}`);
     console.log(`\n${checks} checks; by section: ${ran.map((s) => `${s.name} ${s.checks}`).join(' · ') || 'none ran'}`);
     cdp?.close();
     const exited = new Promise((resolve) => proc.once('exit', resolve));
