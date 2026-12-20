@@ -6142,9 +6142,15 @@ export async function run(url = DEFAULT_URL, { only = null, date = null, artifac
         // A revive's Quit warns on every card (plan 26, A2; education-revive checks it): quitQuiz presses it,
         // waits out the hold, and presses again.
         await evaluate(`localStorage.removeItem('flappyPoop.eduSrs'), ${play}.settings.set({ education: true }), true`);
+        // A held button ignores presses; its hold runs on the Quiz scene's own clock, which trails the wall
+        // and the loop clock under slow frames (75.7), so wait for the hold itself, not a fixed time.
+        const unheld = async (btn) => {
+          await tSettle(TT.education.explainMinMs + 200);
+          for (let i = 0; i < tBudget(60) && (await evaluate(`Boolean(${Q}.${btn}?.held)`)); i += 1) await sleep(100);
+        };
         const quitQuiz = async () => {
           await evaluate(`${Q}.leftBtn.press(), true`); // the warning
-          await tSettle(TT.education.explainMinMs + 200);
+          await unheld('leftBtn');
           await evaluate(`${Q}.leftBtn.press(), true`); // Quit
         };
 
@@ -6153,7 +6159,7 @@ export async function run(url = DEFAULT_URL, { only = null, date = null, artifac
         await evaluate(`(() => { const p = ${play}; p.graceLeftMs = 0; p.die(); return true; })()`);
         for (let i = 0; i < tBudget(40) && !(await evaluate(`__flappy.scene.isActive('Quiz') && Boolean(${Q}.card)`)); i += 1) await sleep(100);
         await evaluate(`(() => { const q = ${Q}; q.choose(q.order.findIndex((k) => k !== 'answer')); return true; })()`);
-        await tSettle(TT.education.explainMinMs + 200);
+        await unheld('rightBtn');
         await evaluate(`${Q}.rightBtn.press(), true`);
         await tSettle(300);
         await quitQuiz();
@@ -7615,7 +7621,9 @@ export async function run(url = DEFAULT_URL, { only = null, date = null, artifac
       ok(!w.tallyOnOffer, 'the offer shows no run tally, even once the run has answers');
       ok(!w.res.last.correct && w.res.last.lost === 5 && w.after === w.before - 5 && w.res.rec?.state === 'missed' && w.res.rec.dueAt <= Date.now() && w.res.held && w.res.missed.includes(w.open.id) && w.res.tally === w.tally,
         `wrong: −5 🌽 (${w.before} → ${w.after}), saved as missed, Fly on held, not in the run's tally`);
-      await sleep(TT.education.explainMinMs + 100);
+      // The hold runs on the Quiz scene's clock, which trails the wall under slow frames: wait for it (75.7).
+      await tSettle(TT.education.explainMinMs + 100);
+      for (let i = 0; i < tBudget(60) && (await evaluate(`Boolean(${QZ}.rightBtn.held)`)); i += 1) await sleep(100);
       await evaluate(`${QZ}.rightBtn.press(), true`);
       ok(await waitFor(`!__flappy.scene.isActive('Quiz') && ${P}.state === 'playing'`), 'Fly on after the wait: the run goes on');
       await evaluate(`(clearInterval(globalThis.__sqKeep), ${P}.settings.set({ education: false, eduStartLevel: 1 }), __flappy.scene.stop('Quiz'), ${P}.scene.restart(), true)`);
