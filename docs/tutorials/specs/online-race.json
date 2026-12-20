@@ -1,0 +1,83 @@
+{
+  "slug": "online-race",
+  "title": "🌐 Online race",
+  "date": "2026-11-10",
+  "save": {
+    "name": "Poopy"
+  },
+  "steps": [
+    {
+      "id": "home",
+      "screen": "online-home",
+      "size": "phone",
+      "caption": "With 👥 on, Play opens the 🌐 online home.",
+      "setup": "const P = (n) => n.toString(16).padStart(2, '0').repeat(16); const U = (n) => String(n).padStart(8, '0') + '-0000-4000-8000-000000000000'; const q = []; const calls = []; const S = globalThis.__or = { q, calls, P, U, me: 'Poopy', host: 'Poopy', join: 'asked', list: { friends: [{ peer: P(1), name: 'Rhubarb' }, { peer: P(2), name: 'Pip' }, { peer: P(3), name: 'Marigold' }], incoming: [{ peer: P(4), name: 'Tuck', at: Date.now() }], outgoing: [], blocked: [] }, states: { friends: [{ peer: P(1), state: 'online', name: 'Rhubarb' }, { peer: P(2), state: 'in_game', name: 'Pip' }, { peer: P(3), state: 'offline', name: 'Marigold' }] }, invites: [] }; const net = { warm: async () => ({ ok: true }), serverNow: () => Date.now(), pump() {}, take: () => q.splice(0), send: () => true, peer: () => null, channelState: () => 'joined', close() {}, closeRoom() {}, beacon: () => true, async openRoom() { return { ok: true }; }, async openTopic() { return { ok: true }; }, closeTopic() {}, async rpc(fn, args) { calls.push(fn); if (fn === 'create_room') return { ok: true, data: { ok: true, code: '482913' } }; if (fn === 'join_room') return { ok: true, data: { ok: true, code: args.p_code, status: S.join, host_name: S.host } }; if (fn === 'friend_list') return { ok: true, data: S.list }; if (fn === 'friend_statuses') return { ok: true, data: S.states }; if (fn === 'invite_list') return { ok: true, data: { incoming: S.invites, outgoing: [], topic: 'user:' + P(10) } }; if (fn === 'online_history') return { ok: true, data: { rival: null, recent: [] } }; if (fn === 'mint_friend_code') { const t = Date.now(); return { ok: true, data: { ok: true, code: '615204', expires_ms: t + 900000, server_ms: t } }; } if (fn === 'redeem_friend_code') return { ok: true, data: { ok: true, status: 'pending', name: 'Bramble' } }; if (fn === 'send_invite') { const t = Date.now(); return { ok: true, data: { ok: true, invite: U(101), code: '482913', sent_at: t, expires_at: t + 120000 } }; } return { ok: true, data: { ok: true } }; } }; S.open = (name) => { S.me = name; const account = { enter: async () => ({ ok: true, view: 'home', name, trusted: true, demoted: false, blocked: false }), devices: async () => ({ ok: true, rows: [] }), status: () => ({ linked: true, trusted: true, name }) }; const p = tut.P(); p.onlineNet = net; p.onlineAccount = () => account; p.onlineStatusBeatRef = null; p.openVersusWindow(); }; S.close = async () => { for (let i = 0; i < 3 && document.getElementById('tour-close'); i += 1) { document.getElementById('tour-close').click(); await tut.wait(300); } }; S.id = (id, ms = 10000) => tut.waitFor(() => document.getElementById(id), ms, '#' + id);S.open('Poopy'); await S.id('tour-create'); await tut.wait(800); return document.getElementById('tour-body')?.textContent.slice(0, 120) ?? 'home';"
+    },
+    {
+      "id": "room-code",
+      "screen": "online-room-code",
+      "size": "phone",
+      "caption": "Create room shows a six-digit code to read out or share.",
+      "setup": "document.getElementById('tour-create').click(); await __or.id('tour-code'); return document.getElementById('tour-code').textContent;"
+    },
+    {
+      "id": "join",
+      "screen": "online-join",
+      "size": "phone",
+      "caption": "The other player taps Join with code and types it.",
+      "setup": "const S = __or; await S.close(); S.open('JollyPlunger042'); (await S.id('tour-join')).click(); await S.id('tour-keys'); for (const d of '482913') { document.getElementById('tour-key-' + d).click(); await tut.wait(60); } return 'typed';"
+    },
+    {
+      "id": "knock",
+      "screen": "online-knock",
+      "size": "phone",
+      "caption": "The host sees who wants to race: Let in or Decline.",
+      "setup": "const S = __or; await S.close(); S.open('Poopy'); (await S.id('tour-create')).click(); await S.id('tour-code'); S.q.push({ kind: 'room', action: { type: 'guest', name: 'JollyPlunger042' } }); await S.id('tour-letin'); return 'knock';"
+    },
+    {
+      "id": "ready",
+      "screen": "online-ready",
+      "size": "phone",
+      "caption": "Both tap Ready; the 3-2-1 starts on both screens at once.",
+      "setup": "document.getElementById('tour-letin').click(); (await __or.id('tour-ready')).click(); await tut.wait(500); return 'ready';"
+    },
+    {
+      "id": "race",
+      "screen": "online-race",
+      "size": "phone",
+      "fresh": true,
+      "caption": "The race: the other player's name and live score sit in a pill at the top, your coins and beans under it.",
+      "setup": "await tut.onlineRace(); await tut.wait(2500); return 'racing';",
+      "wait": 300
+    },
+    {
+      "id": "results",
+      "screen": "online-results",
+      "size": "phone",
+      "caption": "At the end, the results panel: Rematch races a new course, Leave goes home.",
+      "setup": "const [L, C] = await Promise.all([import('./src/logic.js'), import('./src/config.js')]); const T = C.TUNING; const p = tut.P(); const OR = () => __flappy.scene.getScene('OnlineRace'); const toLine = (last) => { if (last) { p.level = T.levels.lastLevel; p.applyLevel(); } const end = L.levelEnd(p.level, T); p.pipes.clear(true, true); p.items.clear(true, true); p.beans.clear(true, true); p.nextGapY = null; p.pipesSpawned = end; p.pipesPassed = end; p.finishSpawned = false; p.spawnFinishLine(); p.finishLine.x = p.poop.x + 60; }; toLine(false); await tut.waitFor(() => p.levelBreak && p.state === 'paused' && p.level === 2, 6000, 'the level 1 break'); await tut.waitFor(() => p.levelHint.visible, 4000, 'the break hint'); p.handleChrome('tap'); await tut.waitFor(() => !p.levelBreak && p.state === 'playing', 20000, 'GO into the last level'); p.poop.body.setAllowGravity(false); p.poop.setVelocity(0, 0); p.poop.y = 640; p.graceLeftMs = 1e9; p.score = 290; p.scoreText.setText('290'); __tutRace.bot.h.distance = 251 * 300; await tut.waitFor(() => __tutRace.bot.h.ended, 10000, 'the guest over the last line'); await tut.wait(400); toLine(true); await tut.waitFor(() => OR().result, 15000, 'the results panel'); p.scoreText.setText(String(p.score)); await tut.wait(2500); return JSON.stringify(OR().outcome);"
+    },
+    {
+      "id": "friends",
+      "screen": "online-friends",
+      "size": "phone",
+      "fresh": true,
+      "caption": "🤝 Friends: who is online, a request to answer, and your friend code.",
+      "setup": "const P = (n) => n.toString(16).padStart(2, '0').repeat(16); const U = (n) => String(n).padStart(8, '0') + '-0000-4000-8000-000000000000'; const q = []; const calls = []; const S = globalThis.__or = { q, calls, P, U, me: 'Poopy', host: 'Poopy', join: 'asked', list: { friends: [{ peer: P(1), name: 'Rhubarb' }, { peer: P(2), name: 'Pip' }, { peer: P(3), name: 'Marigold' }], incoming: [{ peer: P(4), name: 'Tuck', at: Date.now() }], outgoing: [], blocked: [] }, states: { friends: [{ peer: P(1), state: 'online', name: 'Rhubarb' }, { peer: P(2), state: 'in_game', name: 'Pip' }, { peer: P(3), state: 'offline', name: 'Marigold' }] }, invites: [] }; const net = { warm: async () => ({ ok: true }), serverNow: () => Date.now(), pump() {}, take: () => q.splice(0), send: () => true, peer: () => null, channelState: () => 'joined', close() {}, closeRoom() {}, beacon: () => true, async openRoom() { return { ok: true }; }, async openTopic() { return { ok: true }; }, closeTopic() {}, async rpc(fn, args) { calls.push(fn); if (fn === 'create_room') return { ok: true, data: { ok: true, code: '482913' } }; if (fn === 'join_room') return { ok: true, data: { ok: true, code: args.p_code, status: S.join, host_name: S.host } }; if (fn === 'friend_list') return { ok: true, data: S.list }; if (fn === 'friend_statuses') return { ok: true, data: S.states }; if (fn === 'invite_list') return { ok: true, data: { incoming: S.invites, outgoing: [], topic: 'user:' + P(10) } }; if (fn === 'online_history') return { ok: true, data: { rival: null, recent: [] } }; if (fn === 'mint_friend_code') { const t = Date.now(); return { ok: true, data: { ok: true, code: '615204', expires_ms: t + 900000, server_ms: t } }; } if (fn === 'redeem_friend_code') return { ok: true, data: { ok: true, status: 'pending', name: 'Bramble' } }; if (fn === 'send_invite') { const t = Date.now(); return { ok: true, data: { ok: true, invite: U(101), code: '482913', sent_at: t, expires_at: t + 120000 } }; } return { ok: true, data: { ok: true } }; } }; S.open = (name) => { S.me = name; const account = { enter: async () => ({ ok: true, view: 'home', name, trusted: true, demoted: false, blocked: false }), devices: async () => ({ ok: true, rows: [] }), status: () => ({ linked: true, trusted: true, name }) }; const p = tut.P(); p.onlineNet = net; p.onlineAccount = () => account; p.onlineStatusBeatRef = null; p.openVersusWindow(); }; S.close = async () => { for (let i = 0; i < 3 && document.getElementById('tour-close'); i += 1) { document.getElementById('tour-close').click(); await tut.wait(300); } }; S.id = (id, ms = 10000) => tut.waitFor(() => document.getElementById(id), ms, '#' + id);S.open('Poopy'); (await S.id('tour-friends')).click(); (await S.id('tour-fr-code-get')).click(); await S.id('tour-fr-code'); await tut.wait(500); return document.getElementById('tour-fr-code').textContent;"
+    },
+    {
+      "id": "add-by-code",
+      "screen": "online-friends-add",
+      "size": "phone",
+      "caption": "Add by code: type a friend's six digits; they get a request to accept.",
+      "setup": "document.getElementById('tour-fr-code-add').click(); await __or.id('tour-keys'); for (const d of '730518') { document.getElementById('tour-key-' + d).click(); await tut.wait(60); } return 'typed';"
+    },
+    {
+      "id": "invite",
+      "screen": "online-invite",
+      "size": "phone",
+      "caption": "A friend online can invite you: one tap on the ✉️ joins their room.",
+      "setup": "const S = __or; document.getElementById('tour-fr-back')?.click(); await tut.wait(300); await S.close(); S.open('Poopy'); (await S.id('tour-friends')).click(); await S.id('tour-fr-back'); S.q.push({ kind: 'user', event: 'invite', invite: { invite: S.U(2), peer: S.P(1), name: 'Rhubarb', sentAt: Date.now() - 20000, expiresAt: Date.now() + 100000 } }); await S.id('tour-fr-inv-0'); await tut.wait(500); return document.getElementById('tour-fr-0').textContent;"
+    }
+  ]
+}
