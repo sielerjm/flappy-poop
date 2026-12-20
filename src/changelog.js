@@ -9,7 +9,7 @@ import { LOCALES } from './i18n.js';
 export const CHANGELOG = [
   {
     version: '0.43.0',
-    date: '2 Jan 2027',
+    date: '20 Dec 2026',
     notes: {
       en: [
         '🌐 Friends: add a friend with a 6-digit friend code. In 🤝 Friends, tap Get my code and send it; your friend taps Add by code and types it in.',
