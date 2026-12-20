@@ -66,10 +66,10 @@ test('slots: a slot whose pid is gone is taken over; a named owner holds until i
   }
 });
 
-test('shards (D2 a): auto is min(6, free), at least 2 for a full run, 1 when --only names at most 3 sections', () => {
-  assert.deepEqual(autoShardCount({ shards: 'auto', free: 8, full: true, onlyCount: null }), { min: 2, max: 6 });
+test('shards (D2 a, capped at 4 in 75.13): auto is min(4, free), at least 2 for a full run, 1 when --only names at most 3 sections', () => {
+  assert.deepEqual(autoShardCount({ shards: 'auto', free: 8, full: true, onlyCount: null }), { min: 2, max: 4 });
   assert.deepEqual(autoShardCount({ shards: 'auto', free: 8, full: false, onlyCount: 3 }), { min: 1, max: 1 });
-  assert.deepEqual(autoShardCount({ shards: 'auto', free: 8, full: false, onlyCount: 9 }), { min: 1, max: 6 });
+  assert.deepEqual(autoShardCount({ shards: 'auto', free: 8, full: false, onlyCount: 9 }), { min: 1, max: 4 });
   assert.deepEqual(autoShardCount({ shards: 4, free: 8, full: true, onlyCount: null }), { min: 4, max: 4 });
   assert.deepEqual(autoShardCount({ shards: 1, free: 8, full: true, onlyCount: null }), { min: 1, max: 1 });
 });

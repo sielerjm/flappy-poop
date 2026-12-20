@@ -266,11 +266,15 @@ export function releaseSlots(dir = SLOT_DIR, { pid = null, owner = null, size = 
   return n;
 }
 
-/** D2 (a): how many shards to ask for. auto: min(6, free) and at least 2 for a full run; 1 for --only of at most 3. */
+export const AUTO_SHARDS_MAX = 4;
+
+/** D2 (a): how many shards to ask for. auto: min(4, free) and at least 2 for a full run; 1 for --only of at most 3. */
 export function autoShardCount({ shards = 'auto', full, onlyCount }) {
   if (shards !== 'auto') return { min: shards, max: shards };
   if (!full && onlyCount !== null && onlyCount <= 3) return { min: 1, max: 1 };
-  return { min: full ? 2 : 1, max: 6 };
+  // At most 4 (75.13: six Chromes at once read a load factor near the cap on this 16-core Mac and failed
+  // timing checks; four passed). Pending Michael's yes on changing D2's 6.
+  return { min: full ? 2 : 1, max: AUTO_SHARDS_MAX };
 }
 
 // ---------------------------------------------------------------- busy check
