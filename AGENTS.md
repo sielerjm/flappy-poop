@@ -290,13 +290,21 @@ to D7: shown only when a pasted player of the last 24 h is not seated and is not
 more open the picker, `picking`, with each name and age, Add, ✕ to forget and Forget all; seating goes through
 `claimFromRecent`, the paste's duplicate rule). Recent lives in `src/tournamentRecent.js` alone (it and `config.js`
 are the only files naming `LEADERBOARD.tournamentRecentKey` / `tournamentRosterKey`, a scan in
-`tests/tournamentRecent.test.js`): `{ id, name, at, first }` per pasted player, never a code, a guest or the host;
-written at Start and slid at each recorded race (`onRace`, D6); dropped 24 h after `at`, 7 days after `first`,
-past 8 (`TUNING.tournament.recent`); pruned once at boot (`main.js` → `pruneRecentAtLoad`); Forget all and the save
+`tests/tournamentRecent.test.js`): `{ id, name, at, first }` per pasted player (plus `saved: true` for a guest Saved here, 2.1), never a code, a guest or
+the host; written at Start and slid at each recorded race (`onRace`, D6), and for a Saved guest at Save (D18); dropped 24 h after `at`, 7 days after `first`,
+past 8 (`TUNING.tournament.recent`; a Saved player outlasts pasted ones at the cap, Stage 2 review); pruned once at boot (`main.js` → `pruneRecentAtLoad`); Forget all and the save
 panel's Sign out remove it (`clearRecent`). A guest's name is a button (plan 74, 1.4): it opens a text field
 (`naming`; `nameGuest` → `cleanGuestName` in `tournamentNames.js`: invisible characters out, whitespace folded,
 16 code points, no clash with another row, none of save.js's `NAME_BLOCKED`); the row stays a guest (`named: true`),
-so the name never leaves the device (`tournamentPayload` posts `{ id: null, name: null }`). Before each race (the
+so the name never leaves the device (`tournamentPayload` posts `{ id: null, name: null }`). A guest row also has
+**Save** (plan 74, 2.1, D16 to D21; never in test mode): a username field filled with the row's name (`enrolling`),
+`saveGuestName` (Create user's `checkNewName`, never with the guest's own name as `current`; no other row's name in any
+case; never the test-mode or education word), then `Play.checkNameAvailable(name, id)` under a new id minted when the
+field opens (taken asks again; no answer goes on with a note, D20; nothing reserves the name, D19). `saveGuest` builds
+the code with `exportCode` on a no-op storage, so the host's save is never read or written. The row becomes a pasted
+player (`{ name, playerId, guest: false }`: it posts its `{ id, name }` and the tournament is linked), Recent keeps it
+at once with `saved: true`, and its code card shows (the code, Copy through `copyValue`, Got it, which only closes it);
+while the entry lives, the row and its picker entry have **Code** (`codeFor` rebuilds the code, D17 (d)). Before each race (the
 bracket's Play, and a result panel's Continue) the panel shows **Up next** (plan 74, 1.5; `view: 'upnext'`): the round,
 "Left half: name" and "Right half: name", each with how it flaps here (`upNextCard` in `tournament.js`: the side's
 `versus.keys` flap keys, "a controller" when a pad is connected, "tap your half" on a touch screen); ‹ Back to the
@@ -359,7 +367,7 @@ names and a `finalFirst` half); they stay as safe fallbacks. **The 🏅 medal bo
 gives the host's player its id (`hostSave` → `ensureId`). When `onRace` records the Final, a tournament
 of `tournament.minPostPlayers` (2 since plan 39, 2.5; submit_tournament's floor) or more with any linked player (`postable`)
 is queued once (`queueFinished`: `tournamentPayload(tour, newId())` with the host device's id into
-`Play.tournamentQueue`, registry `posted` / `tournamentId`) and synced; an all-guest one is `posted: 'none'`.
+`Play.tournamentQueue`, registry `posted` / `tournamentId`) and synced; an all-guest one (a Saved guest is no guest) is `posted: 'none'`.
 **Two players** (plan 39, 2.4b, 2.5): `submit_tournament` accepts 2 players, who race a lone final, gold and
 silver (a draw earns none); the client's `minPostPlayers` is 2, so they post like any other tournament
 (`posted: 'two'` and `tournamentSaveTwo` are gone). **Race scores stay off 🏆** (plan 61, 1 Dec 2026; it reversed plan 39's 42(c), which posted every split-screen racer's score to 🏆). A race respawns a racer after a crash, so its score is no singleplayer run: 🏅 keeps BEST RACE and a race queues no 🏆 post. `racePosts`, `createRacePostQueue`, `fetchBoardName` and `Play.queueRacePosts` / `queueRaceRun` / `postRace` / `racePostQueue` are gone. `clearRacePosts` (src/leaderboard.js:419) drops an older client's `LEADERBOARD.racePostsKey` queue unsent on every load (Play.js:329). The result panel's `versusBoardLine` says 🏅. tests/racePosts.test.js, tests/raceScoresOffBoard.test.js.
@@ -1743,14 +1751,17 @@ src/
                             raceOutcome (score, crashes, 🏁, first across the final
                             line), linkedCount / postable (3+ players and someone
                             linked) / tournamentPayload, and the lobby claims
-                            claimFromCode (in memory only) / claimHost. Fully
-                            unit-tested.
+                            claimFromCode (in memory only) / claimHost, and guest
+                            Save (plan 74, 2.1): saveGuestName / saveGuest / codeFor
+                            (a user code built in memory, never the host's save).
+                            Fully unit-tested.
   tournamentNames.js        Guest names: GUEST_WORDS (clean, short),
                             rollGuestName (AdjectiveNoun###, rerolled on a clash) and
                             cleanGuestName (a typed name, plan 74, 1.4).
   tournamentRecent.js       Recent players and the last roster (plan 74, 1.2 / 1.6), NO
                             Phaser/DOM: the store over LEADERBOARD.tournamentRecentKey
-                            (record at Start, slide at each race, 24 h / 7 days / 8,
+                            (record at Start or a guest's Save with a `saved` mark,
+                            slide at each race, 24 h / 7 days / 8,
                             pruneRecentAtLoad, clearRecent) and rosterStore over
                             tournamentRosterKey. The only file that reads either key.
   versus.js                 Two-player match logic, NO Phaser/DOM: versusAvailable
@@ -2405,7 +2416,7 @@ src/
                             scene's object; over Play, ✕ / Esc only close it; there the 🌐 view is forced
                             on, over Play's 👥 start where two halves do not fit),
                             every two-player session's front door: lobby (count, Paste code / Guest / Use my
-                            player rows, ?, Start), seeding (until the first race:
+                            player rows, a guest's Save and code card, ?, Start), seeding (until the first race:
                             pairs, ⠿ drag, ↑ / ↓, 🎲, Play, Abandon), bracket
                             (results, next match, Play, Abandon on two taps), peek
                             (read-only, from a level break's 🏅 pill), podium (New
@@ -4468,7 +4479,11 @@ tests/                      node --test (schema.test.js, schemaOnline.test.js, s
                             Node's crypto; user codes sign and load without
                             crypto.subtle (plain http)
   tournamentLobby.test.js   the tournament lobby's opening rows: a player with a username
-                            is row 1, none gives two guests
+                            is row 1, none gives two guests; plan 74: Recent, a guest's
+                            name, Up next, Same players; guest Save (where it shows, the
+                            field's refusals, the board's taken / no answer, Copy in the
+                            tap, the code card through −, ✕ and Start, Code, the pad ring,
+                            the host's save byte-identical)
   tournament.test.js        src/tournament.js: brackets for 2–8 players, races and
                             byes, the bronze match, recordResult's refusals, seeding
                             (reseed, reshuffle, the lock), raceOutcome, the code

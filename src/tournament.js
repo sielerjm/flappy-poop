@@ -13,10 +13,11 @@
 // slots. Until the first race is played (canReseed) the host can swap two seeds (reseed) or
 // draw a fresh order (reshuffle); either rebuilds the bracket on the same bye pattern.
 
-import { TUNING } from './config.js';
+import { TUNING, TEST_MODE, EDUCATION } from './config.js';
 import { matchResult } from './versus.js';
-import { importCode } from './save.js';
+import { importCode, exportCode, checkNewName, newId } from './save.js';
 import { cleanGuestName } from './tournamentNames.js';
+import { isTestWord } from './logic.js';
 
 /** The rounds a bracket of `size` slots plays, in race order (bronze before the Final). */
 function roundsFor(size) {
@@ -312,6 +313,51 @@ export function claimFromRecent(entry, players = []) {
   if (!entry?.id || !entry?.name) return { ok: false, error: 'unrecognised' };
   if (players.some((p) => p?.playerId === entry.id)) return { ok: false, error: 'duplicate' };
   return { ok: true, player: { name: entry.name, playerId: entry.id, guest: false } };
+}
+
+// ---------------------------------------------------------------------------
+// Guest Save (plan 74, 2.1; D0084, D16 to D19): a guest row becomes a player as Create user makes one, under a
+// new id, with a user code the host sends them. Built on NO_STORAGE, never through ensureId's write, so the
+// host's save is never read or written. The name is checked here by Create user's rule; the board's check
+// (Play.checkNameAvailable, under the new id) is the panel's, and nothing reserves the name (D19).
+
+/**
+ * Row `i`'s typed name for Save: { ok: true, name } or { ok: false, error: 'notGuest' | 'testWord' (the test-mode
+ * or education word, never a name) | checkNewName's reason ('empty' | 'long' | 'space' | 'emoji' | 'short' |
+ * 'blocked') | 'duplicate' (another row's name, any case) }. The guest's own name is no `current`: a guest name
+ * the guest rule allowed ("Aunt Jo") must pass Create user's rule here.
+ */
+export function saveGuestName(players, i, raw) {
+  if (!players?.[i]?.guest) return { ok: false, error: 'notGuest' };
+  if (isTestWord(raw, TEST_MODE.words) || isTestWord(raw, EDUCATION.words)) return { ok: false, error: 'testWord' };
+  const { ok, name, reason } = checkNewName(raw);
+  if (!ok) return { ok: false, error: reason };
+  const lower = name.toLowerCase();
+  if (players.some((p, j) => p && j !== i && String(p.name).toLowerCase() === lower)) return { ok: false, error: 'duplicate' };
+  return { ok: true, name };
+}
+
+/** A user code for { id, name } (a Saved guest's Recent entry, D17 (d)), no scores, built in memory; null when either is missing. */
+export async function codeFor(entry) {
+  if (!entry?.id || !entry?.name) return null;
+  try {
+    return await exportCode({ id: entry.id, name: entry.name, top: [], exportedAt: null }, { storage: NO_STORAGE });
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Save row `i`'s guest as `raw` under `id` (the one the board was asked about; a new one by default):
+ * { ok: true, player: { name, playerId: id, guest: false }, code } or saveGuestName's { ok: false, error }.
+ * The row is then a pasted player: tournamentPayload posts { id, name } and the tournament is linked.
+ */
+export async function saveGuest(players, i, raw, { id = newId() } = {}) {
+  const res = saveGuestName(players, i, raw);
+  if (!res.ok) return res;
+  const code = await codeFor({ id, name: res.name });
+  if (!code) return { ok: false, error: 'empty' };
+  return { ok: true, player: { name: res.name, playerId: id, guest: false }, code };
 }
 
 /**
