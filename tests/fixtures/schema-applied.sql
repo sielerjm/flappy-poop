@@ -207,7 +207,8 @@
 --     alter table public.player_meta drop column tz, drop column single_best, drop column tz_at.
 --   undo the streak backfill (plan 34, 34.13): drop function public.play_days(text, text);
 --   online play (plan 39): remove every device of a player, by the name a board or online play shows
---   (each links again; the next one is trusted at once; the online name stays):
+--   (each links again; the next one is trusted at once; the online name stays; the player's friend
+--   codes go, plan 74):
 --     select public.admin_reset_online('somebody');
 --   free an online name (a name held online by a made-up id, say; a trusted device's next link sets one again):
 --     delete from public.online_profiles where public.name_key(name) = public.name_key('somebody');
@@ -254,8 +255,8 @@
 --     redeems by how they went (a failed one is a guess or a typo):
 --     select count(*), sum(uses) from public.friend_codes; select ok, count(*) from public.friend_code_attempts group by 1;
 --   undo friend codes (plan 74), before the friends' undo: drop function public.mint_friend_code(),
---     public.redeem_friend_code(text), public.online_friend_code_hash(text); restore online_cleanup and
---     online_fold_friends from git (0.41.2, f16f39c) and run this file; then
+--     public.redeem_friend_code(text), public.online_friend_code_hash(text); restore online_cleanup,
+--     online_fold_friends and admin_reset_online from git (0.41.2, f16f39c) and run this file; then
 --     drop table public.friend_codes, public.friend_code_attempts.
 --     Requests a code filed stay as asks (friendships, pending), which their owner answers as any other.
 --   undo friends (plan 39, 3.1), before the boards' races' undo: drop function public.friend_list(),
@@ -5064,7 +5065,8 @@ $$;
 
 -- The owner's reset (SQL editor only): every device of a player, found by the name a board or online
 -- play shows, is removed (anonymous users deleted), so the next device to link is trusted at once. The
--- online name stays. Returns how many devices went.
+-- player's friend codes go with them (plan 74), so a code a lost device minted files no more requests.
+-- The online name stays. Returns how many devices went.
 create or replace function public.admin_reset_online(p_name text)
 returns int
 language plpgsql
@@ -5090,6 +5092,7 @@ begin
    where u.is_anonymous and u.id in (select o.uid from public.online_players o where o.player_id = v_id);
   delete from public.online_players o where o.player_id = v_id;
   delete from public.online_pairings c where c.player_id = v_id;
+  delete from public.friend_codes c where c.player_id = v_id; -- plan 74
   return v_n;
 end;
 $$;
@@ -5332,7 +5335,8 @@ create index if not exists friend_asks_player on public.friend_asks (player_id, 
 -- code minted, stored only as the pepper's hash of it (online_friend_code_hash), live 15 minutes and 5
 -- requests, and only the player's newest (a mint ends the last). A row stays an hour from its minting
 -- for mint_friend_code's cap (10 an hour per player), then goes (online_cleanup); a merge drops the
--- merged player's codes and a side's that lost trust (online_fold_friends). Readable by no role.
+-- merged player's codes and a side's that lost trust (online_fold_friends), and the owner's reset
+-- (admin_reset_online) drops the player's. Readable by no role.
 create table if not exists public.friend_codes (
   id         bigserial primary key,
   player_id  text not null check (player_id ~ '^[A-Za-z0-9_-]{22}$'),
@@ -7405,7 +7409,7 @@ returns text
 language sql
 immutable
 as $$
-  select '21ead723684c8e5c'::text; -- schema stamp
+  select 'ee975d19a8b878dc'::text; -- schema stamp
 $$;
 revoke execute on function public.schema_version() from public, authenticated;
 grant  execute on function public.schema_version() to anon;

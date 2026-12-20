@@ -3747,7 +3747,8 @@ db/schema.sql               Supabase schema: scores table (player_id = save-code
                             minutes on, uses 0 to 5) and friend_code_attempts (each redeem with
                             an IP hash), readable by no role. mint_friend_code(): a trusted
                             device's six-digit code (100000 to 999999); a new one ends the
-                            player's live one; 10 an hour.
+                            player's live one; 10 an hour. admin_reset_online drops the
+                            player's codes with its devices.
                             redeem_friend_code(p_code): files a friend request to the code's
                             player, who answers it as any request; 5 failed redeems per device
                             and 20 per IP in 10 minutes, 200 a minute in all, then

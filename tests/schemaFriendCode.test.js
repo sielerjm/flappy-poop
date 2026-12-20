@@ -411,12 +411,29 @@ test('a merge drops the merged player\'s code, and the kept player\'s when the k
   assert.deepEqual(await redeem(db, await device(db, 'Tr4'), oc.code), NO_CODE);
 });
 
+test('the owner\'s reset (admin_reset_online) drops the player\'s codes with its devices, and no one else\'s', async () => {
+  const db = await freshDb();
+  const gone = await device(db, 'Rst');
+  const other = await device(db, 'Oth');
+  const gc = await mint(db, gone);
+  const oc = await mint(db, other);
+  assert.equal((await db.query('select public.admin_reset_online($1) as r', ['Rst'])).rows[0].r, 1);
+  assert.equal((await codesOf(db, gone)).length, 0, 'the reset player\'s code is gone');
+  assert.deepEqual(await redeem(db, await device(db, 'Tr1'), gc.code), NO_CODE, 'so it files no request');
+  assert.equal((await codesOf(db, other)).length, 1, 'another player\'s code stays');
+  assert.equal((await redeem(db, await device(db, 'Tr2'), oc.code)).status, 'pending', 'and still works');
+  // The next device to link is trusted at once and mints a fresh code.
+  const again = await addUser(db);
+  assert.equal((await link(db, again, gone.player, 'Rst')).trusted, true);
+  assert.equal(typeof (await mint(db, again)).code, 'string');
+});
+
 test('the header lists both functions as online and says how to undo them; ONLINE_RPCS carries them', () => {
   const listed = [...SQL.matchAll(/^--\s+\* online ([a-z_]+)\(/gm)].map((m) => m[1]);
   for (const fn of ['mint_friend_code', 'redeem_friend_code']) {
     assert.ok(listed.includes(fn), `the header's online list names ${fn}`);
     assert.ok(ONLINE_RPCS.includes(fn), `ONLINE_RPCS has ${fn}`);
   }
-  assert.match(SQL, /undo friend codes \(plan 74\)[\s\S]*?online_cleanup[\s\S]*?online_fold_friends[\s\S]*?drop table public\.friend_codes, public\.friend_code_attempts/,
-    'the undo restores the two functions that use the tables before it drops them');
+  assert.match(SQL, /undo friend codes \(plan 74\)[\s\S]*?online_cleanup[\s\S]*?online_fold_friends[\s\S]*?admin_reset_online[\s\S]*?drop table public\.friend_codes, public\.friend_code_attempts/,
+    'the undo restores the three functions that use the tables before it drops them');
 });
