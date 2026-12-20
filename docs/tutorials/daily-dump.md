@@ -46,7 +46,7 @@ All of December (UTC) the game dresses up, and the Daily Dump gets three extras:
 
 Not every December run hides a wrapped gift: about one run in four does at first, and the odds grow with each run that ends without it. When one shows (from pipe 5 on), fly into it to catch that day's Advent piece.
 
-<img src="img/daily-dump/07-piece.webp" width="280" alt="A December Daily Dump run at level 6: a green gift box with a question mark floats ahead of the poop between snowy pipes.">
+<img src="img/daily-dump/07-piece.webp" width="280" alt="A December Daily Dump run at level 6: the poop in its Santa hat flies into a green gift box with a question mark, which fades as it is caught; a small gift icon shows at the top left.">
 
 ### 8. Found today's gift
 

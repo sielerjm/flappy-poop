@@ -56,7 +56,7 @@
       "screen": "daily-advent-piece",
       "size": "phone",
       "caption": "Some December runs hide a wrapped gift: fly into it to catch the day's Advent piece.",
-      "setup": "const r = await tut.dailyToPiece(); const p = tut.P(); const it = p.items.getChildren().find((c) => c.getData('kind') === 'advent'); const near = p.pipes.getChildren().filter((c) => c.getData('scoring') && Math.abs(c.x - p.poop.x) < 160).sort((a, b) => Math.abs(a.x - p.poop.x) - Math.abs(b.x - p.poop.x))[0]; p.poop.y = near ? near.y + p.diff.gapHeight / 2 : (it.y < 640 ? it.y + 150 : it.y - 150); await tut.wait(200); return r + ' at ' + Math.round(it.x) + ',' + Math.round(it.y);",
+      "setup": "const r = await tut.dailyToPiece(); const p = tut.P(); const it = p.items.getChildren().find((c) => c.getData('kind') === 'advent'); const near = p.pipes.getChildren().filter((c) => c.getData('scoring') && Math.abs(c.x - p.poop.x) < 160).sort((a, b) => Math.abs(a.x - p.poop.x) - Math.abs(b.x - p.poop.x))[0]; p.poop.y = near ? near.y + p.diff.gapHeight / 2 : (it.y < 640 ? it.y + 150 : it.y - 150); await tut.wait(700); return r + ' at ' + Math.round(it.x) + ',' + Math.round(it.y);",
       "wait": 100
     },
     {
