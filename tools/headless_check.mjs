@@ -173,14 +173,14 @@ export function expandOnly(names, sections = SECTIONS) {
 }
 
 /**
- * Command line → { url, only, list, date, artifacts }. A positional argument or --url= is the URL;
+ * Command line → { url, only, list, date, artifacts? }. A positional argument or --url= is the URL;
  * --only=a,b names sections (null: all); --list prints them; --date=YYYY-MM-DD runs every
  * section on that day instead of its pin (null: the pins); --artifacts=<dir> is the folder for a failed
- * section's screenshots and report (null: the driver picks one, plan 69). Throws on anything else, on a
+ * section's screenshots and report (absent: the driver picks one, plan 69). Throws on anything else, on a
  * date that is not a day, or on a name SECTIONS does not have, listing the valid ones.
  */
 export function parseArgs(argv, sections = SECTIONS) {
-  const out = { url: DEFAULT_URL, only: null, list: false, date: null, artifacts: null };
+  const out = { url: DEFAULT_URL, only: null, list: false, date: null };
   for (const arg of argv) {
     if (arg === '--list') out.list = true;
     else if (arg.startsWith('--only=')) out.only = arg.slice('--only='.length).split(',').map((s) => s.trim()).filter(Boolean);
