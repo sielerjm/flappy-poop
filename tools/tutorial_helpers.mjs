@@ -18,12 +18,13 @@ export const HELPERS_SOURCE = String.raw`(() => {
     }
     throw new Error('tut.waitFor timed out: ' + what);
   };
-  /** A made-up player in this page's own save (name only; the save module's own rules apply). */
-  const seedSave = async ({ name } = {}) => {
+  /** A made-up player in this page's own save: name, and top (🏆 runs, e.g. [{ score: 60, toilet: false, level: 5 }],
+   *  whose highest level is the career level Trials read). Coins are per run only (AGENTS.md): give them in a run with P().takeCoins(n). */
+  const seedSave = async ({ name, top } = {}) => {
     const m = await import('./src/save.js');
     const p = P();
-    const next = { ...p.getSaveState(), ...(name ? { name } : {}) };
-    p.setSaveState(m.saveLocal(next));
+    const next = { ...p.getSaveState(), ...(name ? { name } : {}), ...(top ? { top } : {}) };
+    p.setSaveState(m.ensureId(m.saveLocal(next)));
     return p.getSaveState().name;
   };
   /** The profile card's server answer, made up (see the smoke's profile section for the shape). */
@@ -32,10 +33,13 @@ export const HELPERS_SOURCE = String.raw`(() => {
     P().fetchProfile = () => Promise.resolve(globalThis.__profile);
     return true;
   };
-  /** Rows a board shot shows, made up; the wiring per board is added by plan 78's probe (78.3). */
-  const stubBoard = (rows) => {
-    globalThis.__tutBoard = rows;
-    return rows.length;
+  /** Made-up board answers: daily (rows for Play.fetchDailyRows, the 🌞 board; the shape the smoke's daily
+   *  section stubs) and bests (Play.fetchBoardBests' [off the toilet, on it] pair). Only what is given is stubbed. */
+  const stubBoard = ({ daily, bests } = {}) => {
+    const p = P();
+    if (daily !== undefined) p.fetchDailyRows = () => Promise.resolve(daily);
+    if (bests !== undefined) p.fetchBoardBests = () => Promise.resolve(bests);
+    return Object.keys({ ...(daily !== undefined ? { daily } : {}), ...(bests !== undefined ? { bests } : {}) }).join(',') || 'nothing';
   };
   /** The game's DOM button whose text contains label (case-insensitive), clicked. */
   const clickText = async (label, sel = 'button') => {

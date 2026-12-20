@@ -143,6 +143,11 @@ test('a smoke lock or slot dir counts as busy; none, not', () => {
     rmSync(join(d, 'flappy-smoke.lock'), { recursive: true });
     mkdirSync(join(d, 'flappy-smoke-slot-2.lock'));
     assert.equal(lockHeld(d).length, 1);
+    rmSync(join(d, 'flappy-smoke-slot-2.lock'), { recursive: true });
+    mkdirSync(join(d, 'flappy-smoke.slots'));
+    assert.deepEqual(lockHeld(d), [], 'an empty slot pool is free');
+    writeFileSync(join(d, 'flappy-smoke.slots', '3'), 'pid');
+    assert.deepEqual(lockHeld(d), [join(d, 'flappy-smoke.slots')]);
   } finally {
     rmSync(d, { recursive: true, force: true });
   }
@@ -156,5 +161,5 @@ test('the smoke still exports the clock pin the tool borrows (plan 76 must keep 
 
 test('the page helpers parse and name each helper', () => {
   assert.doesNotThrow(() => new Function(HELPERS_SOURCE));
-  for (const name of ['seedSave', 'stubBoard', 'stubProfile', 'wait', 'waitFor']) assert.match(HELPERS_SOURCE, new RegExp(`\\b${name}\\b`));
+  for (const name of ['seedSave', 'stubBoard', 'stubProfile', 'wait', 'waitFor', 'roomLobby', 'onlineRace', 'tournament', 'dailyToPiece', 'trials']) assert.match(HELPERS_SOURCE, new RegExp(`\\b${name}\\b`));
 });

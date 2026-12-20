@@ -11,7 +11,7 @@
 // port (no port 8000, no tools/serve.py) and never runs beside a smoke or another headless Chrome:
 // it exits 2 with "busy" instead (the smoke's lock or slots, or the process scan).
 //
-// A spec: { slug, title, date?, save?: { name }, steps: [{ id, screen, caption, size: "phone"|"wide",
+// A spec: { slug, title, date?, save?: { name, top }, steps: [{ id, screen, caption, size: "phone"|"wide",
 // date?, query?, fresh?, actions?, setup?, wait? }] }
 //   date    YYYY-MM-DD: the page's clock is pinned to that day, 12:00 UTC (the smoke's clock pin)
 //   query   extra address query, e.g. "join=482913"; a step with its own date or query, or fresh:
@@ -172,10 +172,18 @@ export function findBusy(psText, ownPids = []) {
   return found;
 }
 
-/** Smoke locks or slots held in dir (/tmp): flappy-smoke.lock today, flappy-smoke-*.lock after plan 75.10. */
+/**
+ * Smoke locks or slots held in dir (/tmp): flappy-smoke.lock (today), any flappy-smoke-*.lock, and a non-empty
+ * flappy-smoke.slots/ (plan 75's slot pool, D3 a). When plan 75.10 lands, re-check these names against its
+ * tools/smoke_run.mjs (plan 78's roadmap row notes it); findBusy below copies smoke_run's findBusy on purpose,
+ * so this tool keeps working while 75 rewrites that file.
+ */
 export function lockHeld(dir = '/tmp') {
   try {
-    return readdirSync(dir).filter((f) => /^flappy-smoke(?:-[\w-]+)?\.lock$/.test(f)).map((f) => join(dir, f));
+    const held = readdirSync(dir).filter((f) => /^flappy-smoke(?:-[\w-]+)?\.lock$/.test(f)).map((f) => join(dir, f));
+    const slots = join(dir, 'flappy-smoke.slots');
+    if (existsSync(slots) && readdirSync(slots).length) held.push(slots);
+    return held;
   } catch {
     return [];
   }
