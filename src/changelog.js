@@ -8,6 +8,18 @@ import { LOCALES } from './i18n.js';
 
 export const CHANGELOG = [
   {
+    version: '0.43.0',
+    date: '20 Dec 2026',
+    notes: {
+      en: [
+        '🌐 Friends: add a friend with a 6-digit friend code. In 🤝 Friends, tap Get my code and send it; your friend taps Add by code and types it in.',
+      ],
+      'zh-Hans': [
+        '🌐 好友：现在可以用 6 位好友码加好友了。在🤝 好友里点“获取好友码”发给朋友，朋友点“用码加好友”并输入即可。',
+      ],
+    },
+  },
+  {
     version: '0.42.1',
     date: '17 Dec 2026',
     notes: {

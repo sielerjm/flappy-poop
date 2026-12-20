@@ -148,7 +148,7 @@ export const SECTIONS = [
   { name: 'resync', needs: [], about: "the resync (plan 35, 1.4), the live board blocked: two online events in a row sync once and the next one after it settles syncs again; a show after a 1 s hide syncs nothing, after a 31 s one it syncs; a restart keeps the one guard and leaves one online listener" },
   { name: 'online-race', needs: [], about: "the online race (plan 39, 1.7a-1.8) against a scripted guest in the page (its own referee and feed, a 40 ms link; no network): the scene and its Play, Space flapping the one half, the purse under the opponent's pill and a long name fitted to it, the host taking level 1's line, the wait timer and Keep waiting, the shared count and GO, the final line to the guest, one outcome on both, the results panel, Rematch's states and round 2, then Leave from the wait offer back to single player" },
   { name: 'online-reload', needs: [], about: "reload resume (plan 39, 2.3, D4) against a scripted guest in the page (a 40 ms link; no network): the race into level 2 with its level start kept in the tab's record; the guest's reload restarts this race at level 2's start under the overlay; then a real page reload: a stand-in transport under Play, the 🌐 window rejoins (room_state, the channel as the host, nothing left), the race back rewound, both Ready, one GO, level 2 from its first pair with the kept score, purse, beans and level wins, the race to its end and the record gone; 2.3b: a relaunch (a new tab id, the record's beat stale) rejoins and takes the record over; the racing page whose record another page takes steps aside (the transport closed, no leave_room, Play plain, the 🌐 window's line) and, once that page stops beating, looks again and rejoins; a fresh page beside a live beat offers nothing, rejoins nothing, leaves nothing, and its 🌐 window says the race runs in another window" },
-  { name: 'online-friends', needs: [], about: "friends and online status (plan 39, 3.3, Preview G), on a stand-in transport under Play (no network): the 🌐 window beats once linked; the online home's 🤝 Friends with its badge; the Friends screen's order (a request, friends online → in a game → offline with dot and word, a request sent, a recent opponent, Blocked closed); Accept, Add friend, ⋯ Block asked twice, Back with the badge read again; ✕ out of 🌐 says offline once" },
+  { name: 'online-friends', needs: [], about: "friends and online status (plan 39, 3.3, Preview G), on a stand-in transport under Play (no network): the 🌐 window beats once linked; the online home's 🤝 Friends with its badge; the Friends screen's order (a request, friends online → in a game → offline with dot and word, a request sent, a recent opponent, Blocked closed); Accept, Add friend, ⋯ Block asked twice; plan 74: the screen keeps one size, Get my code (the code 3 + 3, its minutes, Copy, New code), Add by code's keypad (sent, and a refused code's line beside it); Back with the badge read again; ✕ out of 🌐 says offline once" },
   { name: 'online-invites', needs: [], about: "invites, the ✉️ (plan 39, 4.2, Preview I), on a stand-in transport under Play (no network) on a 320 phone: invite_list once linked and the topic it names; ✉️ 1 on 🤝 Friends; the inviting 🟢 friend first with the ✉️ and its time, the buttons inside the row under a 16-character name (Michael's ask); a topic invite adds one; the ✉️ tapped: the ready screen as the guest; Invite on a 🟢 friend: the room screen waiting, their no with Resend, Resend in the same room" },
   { name: 'online-join-link', needs: [], about: "a race's share link (plan 39, 4.3): the page opened at ?join=482913 takes the code out of the address bar, opens the 🌐 window by itself, keeps the code through a sign-in that fails (no network here), and joins it on Retry once a stand-in transport links; a code that no longer opens a room says the link has expired" },
   { name: 'skip-splash', needs: [], about: "Skip to home when loaded (plan 35, 4.2): the Settings row (off by default) flips and stores the setting; the page reloaded with it on goes from the splash to Play's ready screen with no Continue press; reloaded with it off, Continue lit still waits for a press" },
@@ -8405,6 +8405,9 @@ export async function run(url = DEFAULT_URL, { only = null, date = null, artifac
             if (fn === 'respond_friend_request') { const o = list.incoming.find((x) => x.peer === args.p_peer); list = { ...list, incoming: [], friends: [...list.friends, { peer: o.peer, name: o.name }] }; return { ok: true, data: { ok: true, status: 'accepted' } }; }
             if (fn === 'send_friend_request') { list = { ...list, outgoing: [...list.outgoing, { peer: args.p_peer, name: 'Opp7', at: Date.now() }] }; return { ok: true, data: { ok: true, status: 'pending' } }; }
             if (fn === 'block_user') { const f = list.friends.find((x) => x.peer === args.p_peer); list = { ...list, friends: list.friends.filter((x) => x !== f), blocked: [...list.blocked, { peer: f.peer, name: f.name }] }; return { ok: true, data: { ok: true } }; }
+            // plan 74, 4.3: the friend code (Stage 3's mint_friend_code and redeem_friend_code)
+            if (fn === 'mint_friend_code') { const t = Date.now(); return { ok: true, data: { ok: true, code: '482913', expires_ms: t + 900000, server_ms: t } }; }
+            if (fn === 'redeem_friend_code') { calls.push('redeem:' + args.p_code); return __fr.redeem === 'pending' ? { ok: true, data: { ok: true, status: 'pending', name: 'Gran' } } : { ok: true, data: { ok: false, error: __fr.redeem } }; }
             return { ok: true, data: null };
           } };
         const account = { enter: async () => ({ ok: true, view: 'home', name: 'Smoke', trusted: true, demoted: false, blocked: false }), devices: async () => ({ ok: true, rows: [] }), status: () => ({ linked: true, trusted: true, name: 'Smoke' }) };
@@ -8412,7 +8415,7 @@ export async function run(url = DEFAULT_URL, { only = null, date = null, artifac
         p.onlineNet = net;
         p.onlineAccount = () => account;
         p.onlineStatusBeatRef = null;
-        globalThis.__fr = { calls };
+        globalThis.__fr = { calls, redeem: 'pending' };
         p.openVersusWindow();
         return true;
       })()`);
@@ -8437,6 +8440,23 @@ export async function run(url = DEFAULT_URL, { only = null, date = null, artifac
       ok(!(await calls()).includes('block_user') && (await text('tour-status'))?.startsWith('Tap Block again'), 'Block asks first');
       await click('tour-fr-block-0');
       ok(await until(`document.getElementById('tour-status')?.textContent === 'bobFriend is blocked'`), 'a second tap blocks');
+      // plan 74, 4.3: the friend code at the screen's top (Preview C, D13 (a)).
+      ok((await evaluate(`document.querySelector('#tournament-panel .card')?.classList.contains('full') ?? null`)) === true, 'the Friends screen keeps one size (its card fills the box and scrolls)');
+      ok(!(await calls()).includes('mint_friend_code'), 'no code minted before Get my code');
+      await click('tour-fr-code-get');
+      ok(await until(`document.getElementById('tour-fr-code')?.textContent === '482 913'`), 'Get my code: the code, 3 + 3');
+      ok((await text('tour-fr-code-left')) === '15 min left' && Boolean(await text('tour-fr-code-copy')) && Boolean(await text('tour-fr-code-new')), 'its minutes, Copy and New code');
+      await click('tour-fr-code-add');
+      ok(await until(`Boolean(document.getElementById('tour-keys'))`), 'Add by code opens the keypad');
+      for (const d of '615204') await click(`tour-key-${d}`);
+      await click('tour-key-go');
+      ok(await until(`document.getElementById('tour-status')?.textContent === 'Friend request sent to Gran'`) && (await calls()).includes('redeem:615204'), 'Add sends the six digits; the line names the owner');
+      ok((await text('tour-keys')) === null, 'the keypad closes');
+      await evaluate(`(__fr.redeem = 'no code', true)`);
+      await click('tour-fr-code-add');
+      for (const d of '615204') await click(`tour-key-${d}`);
+      await click('tour-key-go');
+      ok(await until(`document.getElementById('tour-fr-code-err-add')?.textContent === "That code doesn't work. Check it with your friend, or ask for a new one."`), 'a refused code says so beside the keypad');
       await click('tour-fr-back');
       ok(await until(`Boolean(document.getElementById('tour-create')) && !document.getElementById('tour-friends-badge')`), 'Back: the online home, no request waiting');
       await click('tour-close');

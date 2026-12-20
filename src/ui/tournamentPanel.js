@@ -54,7 +54,7 @@ import { rollGuestName } from '../tournamentNames.js';
 import { panelFrameCss } from './panelFrame.js';
 import { accountBody, accountCss, accountNotes, createAccountState, devicesButton, enterOnline, h as viewH, pairCodeLeft } from './onlineAccountViews.js';
 import { lobbyBody, lobbyCss, lobbyMessage, lobbyTick, netSwitch } from './onlineLobbyViews.js';
-import { friendsBody, friendsButton, friendsCss, inviteTick, openFriends, pollFriends, refreshBadge } from './onlineFriendsViews.js';
+import { codeTick, friendsBody, friendsButton, friendsCss, inviteTick, openFriends, pollFriends, refreshBadge } from './onlineFriendsViews.js';
 import { createOnlineFriends } from '../onlineFriends.js';
 import { createInvites } from '../onlineInvites.js';
 
@@ -69,6 +69,7 @@ export const ROUND_KEYS = { quarter: 'tournamentQuarter', semi: 'tournamentSemi'
 const CSS = `
 ${panelFrameCss(PANEL_ID, { width: 560 })}
 #${PANEL_ID} .card:focus { outline: none; }
+#${PANEL_ID} .card.full { height: 100%; }
 #${PANEL_ID} .card { padding: 20px 20px 16px; border: 4px solid #e85e96; border-radius: 16px; background: #1a0b14; }
 #${PANEL_ID} h2 { margin: 0 0 12px; font-size: 24px; color: #f8a0c8; text-align: center; }
 #${PANEL_ID} .count { display: flex; align-items: center; justify-content: center; gap: 12px; margin: 0 0 12px; font-size: 16px; }
@@ -253,9 +254,10 @@ function newGuest() {
 }
 
 /** Show a view's chrome: ✕ and ? where the view has them, then the body; the ring is re-placed. */
-function show(title, { close = false, help = false } = {}, ...children) {
+function show(title, { close = false, help = false, full = false } = {}, ...children) {
   endDrag(); // a redraw (↑ / ↓, 🎲, the pad) mid-drag: the drag's seed no longer means the same player
   dom.title.textContent = title;
+  dom.card.classList?.toggle?.('full', full); // plan 74 (Michael, Preview C): a view whose length changes keeps one size and scrolls inside
   dom.close.hidden = !close;
   dom.help.hidden = !help;
   dom.body.replaceChildren(...children);
@@ -1159,6 +1161,7 @@ function accountUi() {
     invite: (x) => sendInvite(online, x),
     acceptInvite: (inv) => acceptInvite(online, inv),
     declineInvite: (inv) => declineInvite(online, inv),
+    copy: (code, copiedKey) => shareCode(null, code, copiedKey), // plan 74: Copy on the friend code, inside the tap
   };
 }
 
@@ -1179,10 +1182,10 @@ function lobbyUi() {
  * Share (with the share sheet's text) or Copy (null): both inside the tap, as iOS needs. A share
  * that cannot open copies instead; a refusal says nothing (the code is on screen either way).
  */
-function shareCode(text, code) {
+function shareCode(text, code, copiedKey = null) {
   const nav = globalThis.navigator;
   const value = text || code;
-  const done = () => online && setStatus(tr(text ? 'onlineLinkCopied' : 'onlineCopied'), 'ok');
+  const done = () => online && setStatus(tr(copiedKey ?? (text ? 'onlineLinkCopied' : 'onlineCopied')), 'ok');
   // Michael, 22 Nov: with no share sheet and no clipboard API (a page that is not a secure context,
   // such as a phone on the Mac's LAN address), copy the old way, inside the tap; with no way to copy
   // at all, show the text itself so it can be copied by hand. Never a silent button.
@@ -1264,7 +1267,7 @@ function renderOnline() {
     return;
   }
   if (st.view === 'friends' && online.friends) {
-    show(title, { close: true }, sw, ...friendsBody(accountUi(), st, online.friends, () => backHome(online)));
+    show(title, { close: true, full: true }, sw, ...friendsBody(accountUi(), st, online.friends, () => backHome(online)));
     return;
   }
   if (st.view === 'failed' || st.view === 'left' || (st.view === 'home' && !online.lobby)) {
@@ -1525,6 +1528,8 @@ function pollOnline(o) {
     if (o.invites.prune()) redrawInvites(o);
     else if (o.st.view === 'friends') inviteTick(accountUi());
   }
+  // plan 74: the friend code's minutes, and its end, once a second (whether or not invites are read)
+  if (o.on && !view && o.ticks % Math.round(1000 / ONLINE_POLL_MS) === 0 && o.st.view === 'friends') codeTick(accountUi(), o.st);
   const changed = o.lobby.poll();
   if (o.lobby.state.room.phase === 'playing' && handOffRace(o)) return;
   if (!o.on || view) return;
@@ -1706,6 +1711,7 @@ function keypadPaste(e) {
   if (!digits) return;
   e.preventDefault?.();
   const target = online.st.view === 'home' && online.lobby ? online.lobby.state : online.st;
+  if (target.busy) return; // a code in flight keeps its digits (the Stage 4 review)
   target.typed = digits;
   setStatus('');
   renderLobby();

@@ -45,7 +45,7 @@ export function h(tag, attrs = {}, ...children) {
 
 /** The sign-in side's view state. */
 export function createAccountState() {
-  return { view: 'linking', nameDraft: '', typed: '', rows: [], history: null, name: '', trusted: false, demoted: false, removed: false, blocked: false, code: '', expiresAt: 0, removeArmed: null, removeArmedAt: 0, busy: false, friends: null, badge: 0, friendOpen: null, friendArmed: null, friendArmedAt: 0, blockedOpen: false };
+  return { view: 'linking', nameDraft: '', typed: '', rows: [], history: null, name: '', trusted: false, demoted: false, removed: false, blocked: false, code: '', expiresAt: 0, removeArmed: null, removeArmedAt: 0, busy: false, friends: null, badge: 0, friendOpen: null, friendArmed: null, friendArmedAt: 0, blockedOpen: false, myCode: null, codeAdd: false, codeErr: null, listGen: 0 };
 }
 
 const mmss = (ms) => {
@@ -88,7 +88,7 @@ export function keypad(ui, st, goLabel, onGo) {
     boxes.push(h('span', { class: i === st.typed.length ? 'cur' : '' }, st.typed[i] ?? ''));
   }
   const press = (d) => {
-    if (st.typed.length >= 6) return;
+    if (st.typed.length >= 6 || st.busy) return; // a code in flight keeps its digits (its answer is about them)
     st.typed += d;
     st.hit = { id: `tour-key-${d}`, at: Date.now() };
     ui.setStatus('');
@@ -96,6 +96,7 @@ export function keypad(ui, st, goLabel, onGo) {
   };
   const digits = ['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((d) => button(`tour-key-${d}`, d, 'outline', () => press(d)));
   const back = button('tour-key-back', '⌫', 'outline', () => {
+    if (st.busy) return;
     st.typed = st.typed.slice(0, -1);
     st.hit = { id: 'tour-key-back', at: Date.now() };
     ui.rerender();

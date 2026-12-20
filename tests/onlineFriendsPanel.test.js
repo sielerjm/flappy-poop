@@ -493,3 +493,182 @@ test('3.6: a pairing answered after 🌐 was switched off pairs the device but s
   assert.equal(k.live().length, 0, 'no online timer');
   assert.ok(el('tour-start'), 'still the local lobby');
 });
+
+// Plan 74, 4.3 (Preview C accepted 17 Dec): the friend code at the top of the Friends screen.
+
+const MINT = (ms = 15 * 60e3) => () => ({ ok: true, data: { ok: true, code: '482913', expires_ms: 9_000_000_000 + ms, server_ms: 9_000_000_000 } });
+const openFriendsScreen = async (k) => {
+  k.open();
+  await flush();
+  el('tour-friends').click();
+  await flush();
+};
+const typeCode = (digits) => {
+  for (let i = 0; i < 6; i += 1) el('tour-key-back').click();
+  for (const d of digits) el(`tour-key-${d}`).click();
+};
+
+test('4.3: My friend code: Get my code mints once and shows the code 3 + 3 with its minutes, Copy and New code; nothing is minted before the tap', async () => {
+  const k = setup({ answers: { mint_friend_code: MINT() } });
+  await openFriendsScreen(k);
+  assert.equal(k.calls.filter((c) => c[1] === 'mint_friend_code').length, 0, 'opening the screen mints nothing (10 an hour)');
+  assert.ok(textOf(el('tour-fr-code-get')).includes(t('en', 'friendCodeGet')));
+  assert.equal(el('tour-fr-code'), null);
+  el('tour-fr-code-get').click();
+  await flush();
+  assert.equal(textOf(el('tour-fr-code')), '482 913');
+  assert.equal(textOf(el('tour-fr-code-left')), t('en', 'friendCodeLeft').replace('{n}', '15'));
+  assert.ok(el('tour-fr-code-copy') && el('tour-fr-code-new'));
+  assert.equal(el('tour-fr-code-get'), null);
+  el('tour-fr-code-new').click();
+  await flush();
+  assert.equal(k.calls.filter((c) => c[1] === 'mint_friend_code').length, 2, 'New code mints again');
+  closeTournamentPanel();
+});
+
+test('4.3: Copy writes the code inside the tap and says Friend code copied', async () => {
+  const k = setup({ answers: { mint_friend_code: MINT() } });
+  const wrote = [];
+  const nav = globalThis.navigator;
+  Object.defineProperty(globalThis, 'navigator', { value: { clipboard: { writeText: (v) => (wrote.push(v), Promise.resolve()) } }, configurable: true, writable: true });
+  try {
+    await openFriendsScreen(k);
+    el('tour-fr-code-get').click();
+    await flush();
+    el('tour-fr-code-copy').click();
+    assert.deepEqual(wrote, ['482913'], 'written in the click itself, nothing awaited first');
+    await flush();
+    assert.equal(el('tour-status').textContent, t('en', 'friendCodeCopied'));
+  } finally {
+    Object.defineProperty(globalThis, 'navigator', { value: nav, configurable: true, writable: true });
+  }
+  closeTournamentPanel();
+});
+
+test('4.3: while a code is live the poll reads friend_list again, so a redeemed request shows; with none it reads only the dots', async () => {
+  const k = setup({ answers: { mint_friend_code: MINT() } });
+  k.setList({ ...LIST, incoming: [] });
+  await openFriendsScreen(k);
+  const lists = () => k.calls.filter((c) => c[1] === 'friend_list').length;
+  let n = lists();
+  k.pollTicks(TUNING.online.status.pollMs / POLL_MS);
+  await flush();
+  assert.equal(lists(), n, 'no code: the dots only');
+  el('tour-fr-code-get').click();
+  await flush();
+  k.setList({ ...k.getList(), incoming: [{ peer: P(9), name: 'CodeAsker', at: Date.now() }] });
+  n = lists();
+  k.pollTicks(TUNING.online.status.pollMs / POLL_MS);
+  await flush();
+  assert.ok(lists() > n, 'a live code: the lists again');
+  assert.ok(textOf(el('tour-fr-in-0')).includes('CodeAsker'), 'the request shows with Decline and Accept');
+  assert.ok(el('tour-fr-yes-0') && el('tour-fr-no-0'));
+  assert.equal(textOf(el('tour-fr-code')), '482 913', 'the code still shows');
+  closeTournamentPanel();
+});
+
+test('4.3: a code that runs out is redrawn by the second tick: the note and Get my code again', async () => {
+  const k = setup({ answers: { mint_friend_code: MINT(1) } });
+  await openFriendsScreen(k);
+  el('tour-fr-code-get').click();
+  await flush();
+  await new Promise((r) => setTimeout(r, 5));
+  k.pollTicks(1000 / POLL_MS);
+  await flush();
+  assert.equal(el('tour-fr-code'), null);
+  assert.equal(textOf(el('tour-fr-code-expired')), t('en', 'friendCodeExpired'));
+  assert.ok(el('tour-fr-code-get'));
+  closeTournamentPanel();
+});
+
+test('4.3: Add by code: the keypad, six digits, Add sends them and the line names the owner; the keypad closes', async () => {
+  const k = setup({ answers: { redeem_friend_code: { ok: true, data: { ok: true, status: 'pending', name: 'Gran' } } } });
+  await openFriendsScreen(k);
+  assert.equal(el('tour-keys'), null, 'closed on the way in');
+  el('tour-fr-code-add').click();
+  assert.ok(el('tour-keys'));
+  assert.equal(textOf(el('tour-fr-code-how')), t('en', 'friendCodeAddHow'));
+  typeCode('615204');
+  assert.equal(el('tour-key-go').disabled, false);
+  el('tour-key-go').click();
+  await flush();
+  assert.deepEqual(k.calls.filter((c) => c[1] === 'redeem_friend_code').map((c) => c[2]), [{ p_code: '615204' }]);
+  assert.equal(el('tour-status').textContent, t('en', 'friendAddedSent').replace('{name}', 'Gran'));
+  assert.equal(el('tour-keys'), null);
+  closeTournamentPanel();
+});
+
+test('4.3: a refused code says so beside the keypad (not the status line), keeps the digits, and the words go once a digit changes', async () => {
+  const k = setup({ answers: { redeem_friend_code: { ok: true, data: { ok: false, error: 'no code' } } } });
+  await openFriendsScreen(k);
+  el('tour-fr-code-add').click();
+  typeCode('615204');
+  el('tour-key-go').click();
+  await flush();
+  assert.equal(textOf(el('tour-fr-code-err-add')), t('en', 'friendCodeNone'));
+  assert.equal(el('tour-status').textContent, '', 'nothing under the keypad');
+  assert.equal(textOf(el('tour-boxes')).replace(/\s/g, ''), '615204', 'the digits stay, to fix one');
+  el('tour-key-back').click();
+  assert.equal(el('tour-fr-code-err-add'), null);
+  assert.equal(textOf(el('tour-fr-code-how')), t('en', 'friendCodeAddHow'));
+  typeCode('012345');
+  el('tour-key-go').click();
+  await flush();
+  assert.equal(textOf(el('tour-fr-code-err-add')), t('en', 'friendCodeBad'));
+  assert.equal(k.calls.filter((c) => c[1] === 'redeem_friend_code').length, 1, 'a code from 0 costs no call');
+  el('tour-fr-back').click();
+  await flush();
+  el('tour-friends').click();
+  await flush();
+  assert.equal(el('tour-keys'), null, 'back on Friends: the keypad closed, its words gone');
+  assert.equal(el('tour-fr-code-err-add'), null);
+  closeTournamentPanel();
+});
+
+test('4.3: a refused mint says so under the code; a device that lost its pairing sees the pending screen', async () => {
+  const k = setup({ answers: { mint_friend_code: { ok: true, data: { ok: false, error: 'rate limited' } } } });
+  await openFriendsScreen(k);
+  el('tour-fr-code-get').click();
+  await flush();
+  assert.equal(textOf(el('tour-fr-code-err-mint')), t('en', 'friendCodeMintLimited'));
+  const k2 = setup({ answers: { mint_friend_code: { ok: false, error: 'not trusted' } } });
+  closeTournamentPanel();
+  await openFriendsScreen(k2);
+  el('tour-fr-code-get').click();
+  await flush();
+  assert.ok(el('tour-fr-pending'), 'the pending screen');
+  closeTournamentPanel();
+});
+
+test('4.3 (Michael, Preview C): the Friends screen keeps one size and scrolls inside; the online home fits its content', async () => {
+  const k = setup();
+  k.open();
+  await flush();
+  const card = () => el('tour-status').parent;
+  assert.equal(card().classList.contains('full'), false);
+  el('tour-friends').click();
+  await flush();
+  assert.equal(card().classList.contains('full'), true);
+  el('tour-fr-back').click();
+  await flush();
+  assert.equal(card().classList.contains('full'), false);
+  closeTournamentPanel();
+});
+
+test('4.3 (Stage 4 review): while a code is in flight its digits stay: keys, ⌫ and a paste change nothing, so its refusal still shows', async () => {
+  const k = setup({ answers: { redeem_friend_code: { ok: true, data: { ok: false, error: 'no code' } } } });
+  await openFriendsScreen(k);
+  el('tour-fr-code-add').click();
+  typeCode('615204');
+  k.hold.add('redeem_friend_code');
+  el('tour-key-go').click();
+  await flush();
+  el('tour-key-back').click();
+  el('tour-key-1').click();
+  await el('tournament-panel').fire('paste', { clipboardData: { getData: () => '999 999' } });
+  assert.equal(textOf(el('tour-boxes')).replace(/\s/g, ''), '615204');
+  k.release('redeem_friend_code');
+  await flush();
+  assert.equal(textOf(el('tour-fr-code-err-add')), t('en', 'friendCodeNone'));
+  closeTournamentPanel();
+});
