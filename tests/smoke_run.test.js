@@ -298,7 +298,7 @@ const LS_FILES = [
 ].join('\n');
 const URL_ = 'http://localhost:8000';
 
-test('treeKey: a sha256 hex that changes with one blob hash, the date, only and url', () => {
+test('treeKey: a sha256 hex that changes with one blob hash, the date and only, not the url', () => {
   const base = treeKey(LS_FILES, { url: URL_ });
   assert.match(base, /^[0-9a-f]{64}$/);
   assert.equal(treeKey(LS_FILES, { url: URL_ }), base, 'same input, same key');
@@ -310,7 +310,7 @@ test('treeKey: a sha256 hex that changes with one blob hash, the date, only and 
   assert.notEqual(treeKey(LS_FILES, { url: URL_, date: '2026-12-25' }), treeKey(LS_FILES, { url: URL_, date: '2026-12-26' }));
   assert.notEqual(treeKey(LS_FILES, { url: URL_, only: ['home'] }), base, 'only');
   assert.notEqual(treeKey(LS_FILES, { url: URL_, only: ['home'] }), treeKey(LS_FILES, { url: URL_, only: ['home', 'levels'] }));
-  assert.notEqual(treeKey(LS_FILES, { url: 'http://localhost:8001' }), base, 'url');
+  assert.equal(treeKey(LS_FILES, { url: 'http://localhost:8001' }), base, 'no url in the key since plan 75 (any port passes the same tree)');
 });
 
 test('isCleanTree: only empty porcelain output is clean; modified and untracked lines are dirty', () => {
@@ -434,7 +434,7 @@ test('planRun: an empty --changed selection never passes (mode none)', () => {
 
 test('parseRunArgs: defaults', () => {
   assert.deepEqual(parseRunArgs([]), {
-    url: 'http://localhost:8000', only: null, changed: null, date: null, force: false, waitMs: 600000, stallMs: 180000,
+    url: 'http://localhost:8000', only: null, changed: null, date: null, force: false, waitMs: 600000, stallMs: 180000, shards: 'auto', snapshot: null,
   });
 });
 
