@@ -8,6 +8,7 @@
 //        npm run smoke -- http://host:8000   # any URL (or --url=http://host:8000)
 //        npm run smoke -- --list             # the sections, what each needs, what each covers
 //        npm run smoke -- --only=wide,pad    # those sections, plus the sections they need
+//        npm run smoke -- --artifacts=/tmp/x # where a failed section's screenshots and report go
 //        CHROME=/path/to/chrome npm run smoke
 //
 // --only skips sections; it never reorders them, and everything outside a section
@@ -19,10 +20,13 @@
 // (the Phaser.Game handle main.js exposes for exactly this).
 
 import { spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { LEADERBOARD } from '../src/config.js';
+import {
+  TIMEOUT, artifactDir, artifactName, browserLine, consoleBuffer, consoleLine, formatReport, pruneRuns, sectionSlice, withTimeout,
+} from './smoke_artifacts.mjs';
 
 /** The live project's host (from the Data API URL the game ships): no smoke page may send it anything. */
 export const LIVE_HOST = new URL(LEADERBOARD.dataApi).host;
@@ -172,9 +176,10 @@ export function expandOnly(names, sections = SECTIONS) {
 }
 
 /**
- * Command line → { url, only, list, date }. A positional argument or --url= is the URL;
+ * Command line → { url, only, list, date, artifacts? }. A positional argument or --url= is the URL;
  * --only=a,b names sections (null: all); --list prints them; --date=YYYY-MM-DD runs every
- * section on that day instead of its pin (null: the pins). Throws on anything else, on a
+ * section on that day instead of its pin (null: the pins); --artifacts=<dir> is the folder for a failed
+ * section's screenshots and report (absent: the driver picks one, plan 69). Throws on anything else, on a
  * date that is not a day, or on a name SECTIONS does not have, listing the valid ones.
  */
 export function parseArgs(argv, sections = SECTIONS) {
@@ -184,8 +189,11 @@ export function parseArgs(argv, sections = SECTIONS) {
     else if (arg.startsWith('--only=')) out.only = arg.slice('--only='.length).split(',').map((s) => s.trim()).filter(Boolean);
     else if (arg.startsWith('--url=')) out.url = arg.slice('--url='.length);
     else if (arg.startsWith('--date=')) { out.date = arg.slice('--date='.length); pinMs(out.date); }
-    else if (!arg.startsWith('-')) out.url = arg;
-    else throw new Error(`unknown option ${arg} (use --list, --only=a,b, --date=YYYY-MM-DD or --url=…)`);
+    else if (arg.startsWith('--artifacts=')) {
+      out.artifacts = arg.slice('--artifacts='.length);
+      if (!out.artifacts) throw new Error('--artifacts=: name a folder');
+    } else if (!arg.startsWith('-')) out.url = arg;
+    else throw new Error(`unknown option ${arg} (use --list, --only=a,b, --date=YYYY-MM-DD, --artifacts=dir or --url=…)`);
   }
   if (out.only) {
     const names = sections.map((s) => s.name);
@@ -247,8 +255,12 @@ function launchChrome() {
   return { proc, port, profile };
 }
 
-/** Minimal DevTools-protocol client over the page target. */
-async function connect(port) {
+/**
+ * Minimal DevTools-protocol client over the page target. Every page console call and every browser
+ * message (Log domain, minus the blocked live host) also goes into consoleBuf, tagged with
+ * sectionName(), for a failed section's report (plan 69).
+ */
+async function connect(port, { sectionName = () => 'boot' } = {}) {
   let targets = null;
   for (let i = 0; i < 60 && !targets; i += 1) {
     try {
@@ -264,6 +276,7 @@ async function connect(port) {
   const pending = new Map();
   const exceptions = [];
   const consoleErrors = [];
+  const consoleBuf = consoleBuffer();
   /** Every request or socket the page opened to the live project (LIVE_HOST), refused or not: the run's last check wants none. */
   const liveHits = [];
   const liveUrl = (u) => {
@@ -281,8 +294,12 @@ async function connect(port) {
     } else if (m.method === 'Runtime.exceptionThrown') {
       const d = m.params.exceptionDetails;
       exceptions.push((d.exception?.description ?? d.text ?? '').split('\n').slice(0, 2).join(' '));
-    } else if (m.method === 'Runtime.consoleAPICalled' && (m.params.type === 'error' || m.params.type === 'warning')) {
-      consoleErrors.push(m.params.args.map((a) => a.value ?? a.description).join(' '));
+    } else if (m.method === 'Runtime.consoleAPICalled') {
+      consoleBuf.push(consoleLine(sectionName(), m.params));
+      if (m.params.type === 'error' || m.params.type === 'warning') consoleErrors.push(m.params.args.map((a) => a.value ?? a.description).join(' '));
+    } else if (m.method === 'Log.entryAdded') {
+      const line = browserLine(sectionName(), m.params.entry ?? {});
+      if (line) consoleBuf.push(line);
     } else if (m.method === 'Network.requestWillBeSent' && liveUrl(m.params.request?.url)) {
       liveHits.push(`${m.params.request.method} ${m.params.request.url.split('?')[0]}`);
     } else if (m.method === 'Network.webSocketCreated' && liveUrl(m.params.url)) {
@@ -306,11 +323,17 @@ async function connect(port) {
     return r.result?.value;
   };
   await send('Runtime.enable');
+  await send('Log.enable');
   await send('Page.enable');
-  return { send, evaluate, exceptions, consoleErrors, liveHits, close: () => ws.close() };
+  return { send, evaluate, exceptions, consoleErrors, consoleBuf, liveHits, close: () => ws.close() };
 }
 
-export async function run(url = DEFAULT_URL, { only = null, date = null } = {}) {
+/** How long one artifact capture (a screenshot, the scene read) may take before it becomes a note (plan 69). */
+const ARTIFACT_MS = 5000;
+/** The page's active scenes and Play's state, for a failed section's report. */
+const STATE_JS = `(() => { try { if (typeof __flappy === 'undefined') return JSON.stringify({ scenes: null, play: null }); return JSON.stringify({ scenes: __flappy.scene.getScenes(true).map((s) => s.scene.key), play: __flappy.scene.getScene('Play')?.state ?? null }); } catch (e) { return JSON.stringify({ scenes: null, play: 'unreadable: ' + e.message }); } })()`;
+
+export async function run(url = DEFAULT_URL, { only = null, date = null, artifacts = null } = {}) {
   const selected = only ? new Set(expandOnly(only)) : null;
   if (selected) console.log(`sections: ${[...selected].join(', ')}`);
   // The clock pin (plan 17, 1.9): this process's Date.now takes the page's offset too, since
@@ -322,10 +345,56 @@ export async function run(url = DEFAULT_URL, { only = null, date = null } = {}) 
   const { proc, port, profile } = launchChrome();
   const failures = [];
   let checks = 0;
+  let cdp;
+  // Failure artifacts (plan 69): a failed section (or the boot, end or driver checks) leaves two
+  // screenshots and a report in one folder per run. A capture can only add a note: line; it never
+  // changes a result, hides a failure or holds the run past ARTIFACT_MS a call.
+  const art = artifactDir({ flag: artifacts, env: process.env.FLAPPY_SMOKE_ARTIFACTS, tmp: tmpdir(), runId: process.env.FLAPPY_SMOKE_RUN_ID || `${process.pid}-${realNow()}` });
+  let artifactsWritten = false;
+  const capture = (name) => ({ name, failed: [], threw: null, mark: cdp ? cdp.consoleBuf.lines.length : 0, exMark: cdp ? cdp.exceptions.length : 0, firstShot: null });
+  let cur = capture('boot');
+  const shoot = () => (cdp
+    ? withTimeout(cdp.send('Page.captureScreenshot', { format: 'png' }), ARTIFACT_MS).catch((err) => ({ error: err.message }))
+    : Promise.resolve({ error: 'no page connection' }));
+  const flush = async (c) => {
+    if (!c || (!c.failed.length && !c.threw)) return;
+    const notes = [];
+    const why = (r) => (r === TIMEOUT ? `timed out after ${ARTIFACT_MS / 1000} s` : r?.error ?? r?.message ?? 'no image');
+    try {
+      const first = await (c.firstShot ?? Promise.resolve({ error: 'not taken' }));
+      const end = await shoot();
+      let state = null;
+      if (cdp) {
+        const r = await withTimeout(cdp.send('Runtime.evaluate', { expression: STATE_JS, returnByValue: true }), ARTIFACT_MS).catch(() => null);
+        try { state = r && r !== TIMEOUT && typeof r.result?.value === 'string' ? JSON.parse(r.result.value) : null; } catch { state = null; }
+        if (r === TIMEOUT) notes.push(`scene read timed out after ${ARTIFACT_MS / 1000} s`);
+      }
+      mkdirSync(art.dir, { recursive: true });
+      for (const [kind, shot] of [['first', first], ['end', end]]) {
+        if (shot && shot !== TIMEOUT && shot.data) writeFileSync(join(art.dir, artifactName(c.name, kind)), Buffer.from(shot.data, 'base64'));
+        else notes.push(`${kind} screenshot not saved: ${why(shot)}`);
+      }
+      if (cdp?.consoleBuf.dropped) notes.push(`console buffer full (${cdp.consoleBuf.cap} lines): ${cdp.consoleBuf.dropped} later lines dropped`);
+      const report = formatReport({
+        section: c.name, failed: c.failed, threw: c.threw, state, notes,
+        exceptions: cdp ? cdp.exceptions.slice(c.exMark) : [], consoleLines: cdp ? sectionSlice(cdp.consoleBuf, c.mark) : [],
+      });
+      writeFileSync(join(art.dir, artifactName(c.name, 'report')), report);
+      artifactsWritten = true;
+      for (const n of notes) console.log(`note: artifacts ${c.name}: ${n}`);
+    } catch (err) {
+      console.log(`note: artifacts for ${c.name} not saved: ${err.message}`);
+    }
+  };
   const ok = (cond, label) => {
     checks += 1;
     console.log(`${cond ? 'ok  ' : 'FAIL'} ${label}`);
-    if (!cond) failures.push(label);
+    if (!cond) {
+      failures.push(label);
+      cur.failed.push(label);
+      // The first failure's screenshot is sent now, not awaited (D2 a), so Chrome takes it before the next step changes the screen.
+      if (!cur.firstShot) cur.firstShot = shoot();
+    }
   };
   /** Sections run so far, with their check counts. section(name) must name the next one in SECTIONS; --only skips the rest. */
   const ran = [];
@@ -335,14 +404,25 @@ export async function run(url = DEFAULT_URL, { only = null, date = null } = {}) 
     if (name !== next) throw new Error(`section '${name}' is out of order: SECTIONS expects '${next}' next`);
     reached += 1;
     if (selected && !selected.has(name)) return;
+    await flush(cur); // boot, or the checks between two sections, if any failed there
     const before = checks;
     ran.push({ name, checks: 0 });
-    await fn();
+    cur = capture(name);
+    try {
+      await fn();
+    } catch (err) {
+      cur.threw = String(err);
+      if (!cur.firstShot) cur.firstShot = shoot(); // a throw is the failure: its shot is the first one
+      throw err;
+    } finally {
+      const done = cur;
+      cur = capture(`after-${name}`);
+      await flush(done);
+    }
     ran[ran.length - 1].checks = checks - before;
   };
-  let cdp;
   try {
-    cdp = await connect(port);
+    cdp = await connect(port, { sectionName: () => cur.name });
     const { evaluate, exceptions } = cdp;
     // Hermetic input: a controller paired to this machine is visible to headless Chrome too, and
     // its presses would reach the game mid-check. The page sees no pads; the pad checks below go
@@ -9526,6 +9606,8 @@ export async function run(url = DEFAULT_URL, { only = null, date = null } = {}) 
       ok(exceptions.length === ex0, exceptions.length > ex0 ? `page exceptions: ${exceptions.slice(ex0).join(' | ')}` : 'no page exceptions');
     });
 
+    await flush(cur);
+    cur = capture('end');
     const f2 = await frame();
     await sleep(500);
     ok((await frame()) > f2, 'game loop still advancing at the end');
@@ -9536,10 +9618,17 @@ export async function run(url = DEFAULT_URL, { only = null, date = null } = {}) 
     const hits = cdp.liveHits;
     ok(hits.length === 0, hits.length ? `the page sent ${hits.length} request(s) to the live project ${LIVE_HOST}:\n  ${[...new Set(hits)].join('\n  ')}` : `no request or socket to the live project (${LIVE_HOST})`);
   } catch (err) {
+    await flush(cur);
+    cur = capture('driver');
     ok(false, `driver error: ${err.message}`);
     if (cdp?.exceptions.length) console.log(`  page exceptions:\n  ${cdp.exceptions.join('\n  ')}`);
     if (cdp?.consoleErrors.length) console.log(`  console errors/warnings:\n  ${cdp.consoleErrors.join('\n  ')}`);
   } finally {
+    await flush(cur);
+    if (artifactsWritten) {
+      console.log(`artifacts: ${art.dir}`);
+      if (art.managed) pruneRuns(tmpdir(), 5);
+    }
     Date.now = realNow;
     console.log(`\n${checks} checks; by section: ${ran.map((s) => `${s.name} ${s.checks}`).join(' · ') || 'none ran'}`);
     cdp?.close();
@@ -9564,7 +9653,7 @@ if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).
     process.exit(0);
   }
   console.log(`headless_check: ${args.url}${args.only ? ` (--only=${args.only.join(',')})` : ''}${args.date ? ` (--date=${args.date})` : ''}`);
-  const failures = await run(args.url, { only: args.only, date: args.date });
+  const failures = await run(args.url, { only: args.only, date: args.date, artifacts: args.artifacts });
   console.log(failures.length ? `\n${failures.length} check(s) failed` : '\nall checks passed');
   process.exit(failures.length ? 1 : 0);
 }
