@@ -56,8 +56,8 @@ export function parseRunArgs(argv) {
     else if (arg.startsWith('--shards=')) {
       const v = arg.slice('--shards='.length);
       if (v === 'auto') out.shards = 'auto';
-      else if (/^[1-8]$/.test(v)) out.shards = Number(v);
-      else throw new Error('--shards: auto, or a count from 1 to 8');
+      else if (/^[1-4]$/.test(v)) out.shards = Number(v);
+      else throw new Error('--shards: auto, or a count from 1 to 4 (the Chrome slots)');
     }
     else if (arg === '--changed') out.changed = 'main';
     else if (arg.startsWith('--changed=')) {
@@ -222,6 +222,11 @@ function tryTake(path, holder, { isAlive, now }) {
     // Move it aside first (atomic: only one taker wins), then take the free path.
     const aside = `${path}.stale-${process.pid}-${now()}-${Math.random().toString(36).slice(2, 8)}`;
     try { renameSync(path, aside); } catch { return false; }
+    // Another taker may have put a fresh holder there between our check and the rename: put it back.
+    if (!slotIsStale(aside, { isAlive, now })) {
+      try { renameSync(aside, path); } catch { /* the path was retaken: the moved holder is lost either way */ }
+      return false;
+    }
     rmSync(aside, { recursive: true, force: true });
     try { mkdirSync(path); } catch { return false; }
   }
@@ -270,6 +275,11 @@ export function releaseSlots(dir = SLOT_DIR, { pid = null, owner = null, size = 
 
 export const AUTO_SHARDS_MAX = 4;
 
+/** Auto runs on 4, 2 or 1 shards, never 3 (Stage 3 review: 3 is the one count that failed idle). */
+export function autoTrim(n) {
+  return n === 3 ? 2 : n;
+}
+
 /** D2 (a): how many shards to ask for. auto: min(4, free) and at least 2 for a full run; 1 for --only of at most 3. */
 export function autoShardCount({ shards = 'auto', full, onlyCount }) {
   if (shards !== 'auto') return { min: shards, max: shards };
@@ -284,7 +294,8 @@ export function autoShardCount({ shards = 'auto', full, onlyCount }) {
 const SHELL_OR_TOOL = /^(?:\S*\/)?-?(?:ba|z|k|da|fi|c|tc|a)?sh(?:\s|$)|^(?:\S*\/)?(?:grep|egrep|pgrep|rg|ps|sudo|env|watch|tail|less|cat|ssh)(?:\s|$)/;
 
 /** The lines of `ps -axo pid=,args=` that are another smoke, sw_check, a screenshot driver or a headless Chrome. */
-export function findBusy(psText, ownPids = [], { slotted = false } = {}) {
+export function findBusy(psText, ownPids = [], { heldSlots = [] } = {}) {
+  const held = new Set(heldSlots.map(String));
   const own = new Set(ownPids.map(String));
   const found = [];
   for (const raw of String(psText).split('\n')) {
@@ -296,9 +307,12 @@ export function findBusy(psText, ownPids = [], { slotted = false } = {}) {
     const script = /(?:^|[\s/])(?:headless_check|sw_check)\.m?js\b/.test(args) || /(?:^|[\s/])[^\s/]*shot[^\s/]*\.m?js\b/.test(args);
     const exe = args.split(/\s--/)[0].split('/').pop();
     const headlessChrome = /chrom/i.test(exe) && /\s--headless\b/.test(args);
-    // Beside held slots, a smoke's own driver and its Chrome (a flappy-smoke-s<n>- profile) are counted by
-    // the slots, not refused; sw_check, screenshot drivers and other headless Chromes still are (D3).
-    if (slotted && ((isNode && /(?:^|[\s/])headless_check\.m?js\b/.test(args)) || (headlessChrome && /--user-data-dir=\S*\/flappy-smoke-s\d+-/.test(args)))) continue;
+    // A smoke's Chrome on a slot with a live holder (a flappy-smoke-s<slot>- profile) is counted by the slots,
+    // not refused, and so are headless_check drivers while any slot is held; an unslotted run's Chrome
+    // (flappy-smoke-u-), sw_check, screenshot drivers and other headless Chromes still are (D3).
+    const slotOf = /--user-data-dir=\S*\/flappy-smoke-s(\d+)-/.exec(args);
+    if (headlessChrome && slotOf && held.has(slotOf[1])) continue;
+    if (held.size && isNode && /(?:^|[\s/])headless_check\.m?js\b/.test(args)) continue;
     if ((isNode && script) || headlessChrome) found.push(`${m[1]} ${args}`);
   }
   return found;
@@ -764,14 +778,18 @@ async function cli() {
       if (Date.now() - t0 > args.waitMs) return report('busy', { note: `an older smoke run holds ${LOCK_DIR} (pid ${holder})` });
       await defaultSleep(2000);
     }
-    const slots = await takeSlots(SLOT_DIR, { min: want.min, max: Math.min(want.max, subset.length), waitMs: Math.max(0, args.waitMs - (Date.now() - t0)) });
+    const cap = Math.min(want.max, subset.length);
+    const slots = await takeSlots(SLOT_DIR, { min: Math.min(want.min, cap), max: cap, waitMs: Math.max(0, args.waitMs - (Date.now() - t0)) });
     if (!slots.ok) {
       const who = slots.holders.map((h) => h.owner ?? `pid ${h.pid}`);
       return report('busy', { note: `no ${want.min} free Chrome slot(s) of ${SLOT_COUNT} in ${Math.round(args.waitMs / 1000)} s; held by ${[...new Set(who)].join(', ') || 'nobody'}` });
     }
     haveSlots = true;
+    if (args.shards === 'auto' && autoTrim(slots.slots.length) < slots.slots.length) {
+      for (const i of slots.slots.splice(autoTrim(slots.slots.length))) rmSync(join(SLOT_DIR, `slot-${i}`), { recursive: true, force: true });
+    }
 
-    const busy = findBusy(execFileSync('ps', ['-axo', 'pid=,args='], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }), [process.pid], { slotted: true });
+    const busy = findBusy(execFileSync('ps', ['-axo', 'pid=,args='], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }), [process.pid], { heldSlots: slotHolders(SLOT_DIR).map((h) => h.slot) });
     if (busy.length) {
       return report('busy', { note: `already running: ${busy.slice(0, 3).join(' | ')}${busy.length > 3 ? ` (and ${busy.length - 3} more)` : ''}` });
     }
@@ -834,7 +852,7 @@ async function cli() {
       artifactsRoot = args.artifacts || join(tmpdir(), `${ARTIFACT_PREFIX}${id}`);
       const logs = shards.map((_, k) => join(shardDir, `shard-${k + 1}.log`));
       for (const l of logs) writeFileSync(l, '');
-      command = `node tools/headless_check.mjs --url=${args.url}${plan.only ? ` --only=${plan.only.join(',')}` : ''} in ${shards.length} shards`;
+      command = `node tools/headless_check.mjs --url=${args.url}${plan.only ? ` --only=${plan.only.join(',')}` : ''} in ${shards.length} shards${snap ? ` (snapshot ${snap.sha.slice(0, 12)})` : ''}`;
       runs = await Promise.all(shards.map((shard, k) => runWatched(process.execPath, buildSmokeArgs({
         url: args.url, only: shard, date: args.date, artifacts: join(artifactsRoot, `shard-${k + 1}`),
       }), {

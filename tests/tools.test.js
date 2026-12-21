@@ -146,9 +146,9 @@ test('headless_check reads Chrome\'s DevTools port from DevToolsActivePort (plan
 
 test('headless_check launches Chrome on DevTools port 0 with a profile named by shard (plan 75, 75.3)', async () => {
   const { profilePrefix } = await import('../tools/headless_check.mjs');
-  assert.equal(profilePrefix({}), 'flappy-smoke-s0-');
+  assert.equal(profilePrefix({}), 'flappy-smoke-u-'); // unslotted: not exempt from another run's busy scan
   assert.equal(profilePrefix({ FLAPPY_SMOKE_SHARD: '3' }), 'flappy-smoke-s3-');
-  assert.equal(profilePrefix({ FLAPPY_SMOKE_SHARD: '../x' }), 'flappy-smoke-s0-'); // only a plain number names a shard
+  assert.equal(profilePrefix({ FLAPPY_SMOKE_SHARD: '../x' }), 'flappy-smoke-u-'); // only a plain number names a shard
   assert.match(smokeSrc, /--remote-debugging-port=0/);
   assert.ok(!/9300 \+ Math\.floor\(Math\.random/.test(smokeSrc), 'no random fixed port: two runs could pick the same one');
 });

@@ -326,10 +326,10 @@ export function parseDevToolsActivePort(text) {
   return port >= 1 && port <= 65535 ? port : null;
 }
 
-/** The temp profile's name prefix: `flappy-smoke-s<shard>-`, from FLAPPY_SMOKE_SHARD (a plain number; else 0). */
+/** The temp profile's name prefix: `flappy-smoke-s<slot>-` from FLAPPY_SMOKE_SHARD (a plain number, the slot
+ * smoke_run holds); an unslotted run (bare `npm run smoke`) is `flappy-smoke-u-`, which another run's busy scan refuses. */
 export function profilePrefix(env = process.env) {
-  const shard = /^\d+$/.test(env.FLAPPY_SMOKE_SHARD ?? '') ? env.FLAPPY_SMOKE_SHARD : '0';
-  return `flappy-smoke-s${shard}-`;
+  return /^\d+$/.test(env.FLAPPY_SMOKE_SHARD ?? '') ? `flappy-smoke-s${env.FLAPPY_SMOKE_SHARD}-` : 'flappy-smoke-u-';
 }
 
 /**

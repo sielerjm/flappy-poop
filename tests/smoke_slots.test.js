@@ -74,25 +74,32 @@ test('shards (D2 a, capped at 4 in 75.13): auto is min(4, free), at least 2 for 
   assert.deepEqual(autoShardCount({ shards: 1, free: 8, full: true, onlyCount: null }), { min: 1, max: 1 });
 });
 
-test('--shards: auto by default, a count 1 to 8, else an error', () => {
+test('--shards: auto by default, a count 1 to 4, else an error', () => {
   assert.equal(parseRunArgs([]).shards, 'auto');
   assert.equal(parseRunArgs(['--shards=4']).shards, 4);
   assert.equal(parseRunArgs(['--shards=auto']).shards, 'auto');
   assert.throws(() => parseRunArgs(['--shards=0']), /--shards/);
-  assert.throws(() => parseRunArgs(['--shards=9']), /--shards/);
+  assert.throws(() => parseRunArgs(['--shards=5']), /--shards/); // above the 4 slots (Stage 3 review)
   assert.throws(() => parseRunArgs(['--shards=two']), /--shards/);
 });
 
-test('findBusy beside slots: a slotted smoke\'s node and Chrome are not busy; an unslotted headless Chrome is', () => {
+test('findBusy beside slots (Stage 3 review): only a Chrome on a live held slot is exempt; an unslotted smoke Chrome is busy', () => {
   const ps = [
     '  301 /usr/local/bin/node tools/headless_check.mjs --url=http://localhost:8085 --only=home',
     '  302 /Applications/Google Chrome.app/Contents/MacOS/Google Chrome --headless=new --mute-audio --remote-debugging-port=0 --user-data-dir=/var/folders/x/T/flappy-smoke-s2-AbC123 --no-first-run',
     '  303 /Applications/Google Chrome.app/Contents/MacOS/Google Chrome --headless=new --remote-debugging-port=9556 --user-data-dir=/var/folders/x/T/flappy-tutorial-LEJ51V',
     '  304 node tools/sw_check.mjs http://localhost:8000',
+    '  305 /Applications/Google Chrome.app/Contents/MacOS/Google Chrome --headless=new --user-data-dir=/var/folders/x/T/flappy-smoke-u-ZZ --no-first-run',
+    '  306 /Applications/Google Chrome.app/Contents/MacOS/Google Chrome --headless=new --user-data-dir=/var/folders/x/T/flappy-smoke-s3-QQ --no-first-run',
   ].join('\n');
-  const busy = findBusy(ps, [], { slotted: true });
-  assert.deepEqual(busy.map((l) => l.split(' ')[0]), ['303', '304']);
-  assert.equal(findBusy(ps, []).length, 4, 'without slots held, every one is busy as before');
+  assert.deepEqual(findBusy(ps, [], { heldSlots: [2] }).map((l) => l.split(' ')[0]), ['303', '304', '305', '306'], 'slot 3 is not held: its Chrome is an orphan');
+  assert.deepEqual(findBusy(ps, [], { heldSlots: [2, 3] }).map((l) => l.split(' ')[0]), ['303', '304', '305']);
+  assert.equal(findBusy(ps, []).length, 6, 'without slots held, every one is busy as before');
+});
+
+test('auto never runs 3 shards (Stage 3 review)', async () => {
+  const { autoTrim } = await import('../tools/smoke_run.mjs');
+  assert.deepEqual([1, 2, 3, 4].map(autoTrim), [1, 2, 2, 4]);
 });
 
 test('treeKey: the pass record no longer depends on the URL or port', () => {
@@ -151,4 +158,19 @@ test('snapshotKey: by commit, only and date; freePort gives a port', async () =>
   assert.notEqual(a, smokeRunNs.snapshotKey('a'.repeat(40), { only: ['home'] }));
   const port = await smokeRunNs.freePort();
   assert.ok(Number.isInteger(port) && port > 1024 && port < 65536, String(port));
+});
+
+test('slots (Stage 3 review): a taker that finds a fresh holder after moving a stale one aside puts it back', async () => {
+  const { mkdtempSync, mkdirSync, writeFileSync, readFileSync } = await import('node:fs');
+  const { join } = await import('node:path');
+  const { tmpdir } = await import('node:os');
+  const dir = mkdtempSync(join(tmpdir(), 'slots-race-'));
+  mkdirSync(join(dir, 'slot-0'));
+  writeFileSync(join(dir, 'slot-0', 'holder.json'), JSON.stringify({ pid: 111 }));
+  // pid 111 reads dead on the first look (stale), alive on the re-check after the rename: a racer re-took it.
+  let calls = 0;
+  const isAlive = (pid) => (Number(pid) === 111 ? (calls++ > 0) : true);
+  const got = await takeSlots(dir, { min: 1, max: 1, size: 1, pid: 222, isAlive, waitMs: 0 });
+  assert.equal(got.ok, false);
+  assert.equal(JSON.parse(readFileSync(join(dir, 'slot-0', 'holder.json'), 'utf8')).pid, 111, 'the holder is back in place');
 });
