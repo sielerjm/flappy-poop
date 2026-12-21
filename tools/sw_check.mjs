@@ -18,7 +18,8 @@
 //   7 ?nosw removes the worker and our caches
 //   8 the kill switch (tools/sw-off.js over sw.js): caches gone, unregistered, one reload, no loop
 //   and, over the whole run: the worker never requested another origin; no page exception.
-// Run it through smoke-runner after its pgrep wait (it uses its own Chrome and port, but shares the CPU).
+// Run it with all four smoke slots held (smoke_run.mjs slot take --owner swcheck --n 4; it uses its own Chrome
+// and port, but shares the CPU), then release them.
 //
 // Usage: node tools/sw_check.mjs [--port=8036] [--keep]   (--keep leaves the temp site for a look)
 import { spawn } from 'node:child_process';

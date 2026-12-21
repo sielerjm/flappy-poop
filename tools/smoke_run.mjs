@@ -1,22 +1,24 @@
 #!/usr/bin/env node
 /**
- * smoke_run.mjs: one guarded run of the headless smoke, with a short summary (plan 65, step 2.2).
+ * smoke_run.mjs: one guarded run of the headless smoke, with a short summary (plan 65, step 2.2; shards plan 75).
  *
- * Usage:  npm run smoke:run -- [--url=http://localhost:8000] [--only=a,b | --changed[=main]]
- *                              [--date=YYYY-MM-DD] [--artifacts=dir] [--force] [--wait=600] [--stall=180]
+ * Usage:  npm run smoke:run -- [--url=http://localhost:8000] [--only=a,b | --changed[=main]] [--shards=auto|1-4]
+ *                              [--snapshot=<rev>] [--date=YYYY-MM-DD] [--artifacts=dir] [--force] [--wait=600] [--stall=180]
+ *         node tools/smoke_run.mjs slot list | take --owner X [--n N] [--wait s] | release --owner X
  *
  * A local --url on any port: when nothing answers there, tools/serve.py is started on that port for this checkout.
- * What it adds around tools/headless_check.mjs: one run at a time on this machine (a lock directory),
- * a refusal when another smoke, sw_check, screenshot driver or headless Chrome is already running, the
- * dev server started and stopped when it is not up (and a check that it serves THIS checkout), a watchdog
- * for a run that goes silent, --changed (only the sections the branch's changed files need, see
- * tools/smoke_map.mjs), a 24 h record so a full pass on an unchanged clean tree is not run twice, and a
- * summary of at most 15 lines. It never kills a process it did not start. A failed section's screenshots
- * and report go to a folder the summary names on an `ARTIFACTS:` line (plan 69).
+ * What it adds around tools/headless_check.mjs: Chrome slots for the whole Mac (SLOT_COUNT in /tmp/flappy-smoke.slots;
+ * one per shard, all or nothing below the minimum), the run split into shards by tools/smoke_shards.mjs and merged
+ * into one summary, a refusal when sw_check, a screenshot driver or a headless Chrome not on a held slot is running,
+ * --snapshot (a commit from a temp copy on a free port), the dev server started and stopped when it is not up (and a
+ * check that it serves THIS checkout), a watchdog for a run that goes silent, --changed (only the sections the
+ * branch's changed files need, see tools/smoke_map.mjs), a 24 h record so a full pass on an unchanged clean tree is
+ * not run twice, and a summary of at most 15 lines. It never kills a process it did not start. A failed section's
+ * screenshots and report go to a folder the summary names on an `ARTIFACTS:` line (plan 69).
  *
  * Output: the first two stdout lines are `LOG: <path>` and `SUMMARY: <path>` (both under os.tmpdir()), then
  * the summary. Exit: 0 pass (or a recorded pass), 1 fail, 2 error, 3 busy, 4 nothing to run.
- * Created by Michael Sieler. Last updated: 2026-12-20.
+ * Created by Michael Sieler. Last updated: 2026-12-21.
  */
 import { spawn, execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
