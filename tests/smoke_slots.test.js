@@ -174,3 +174,11 @@ test('slots (Stage 3 review): a taker that finds a fresh holder after moving a s
   assert.equal(got.ok, false);
   assert.equal(JSON.parse(readFileSync(join(dir, 'slot-0', 'holder.json'), 'utf8')).pid, 111, 'the holder is back in place');
 });
+
+test('busy scan (End review): this run\'s own slots do not exempt leftovers of a killed run', async () => {
+  const { otherHeldSlots } = await import('../tools/smoke_run.mjs');
+  const holders = [{ slot: 0, pid: 500 }, { slot: 1, pid: 500 }, { slot: 2, pid: 777 }, { slot: 3, owner: 'previewer-78', pid: 500 }];
+  assert.deepEqual(otherHeldSlots(holders, 500), [2, 3]);
+  const ps = '  401 /Applications/Google Chrome.app/Contents/MacOS/Google Chrome --headless=new --user-data-dir=/var/folders/x/T/flappy-smoke-s0-AA --no-first-run';
+  assert.equal(findBusy(ps, [], { heldSlots: otherHeldSlots(holders, 500) }).length, 1, 'a Chrome on our own new slot 0 is a leftover');
+});

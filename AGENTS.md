@@ -4093,7 +4093,10 @@ tests/                      node --test (schema.test.js, schemaOnline.test.js, s
                             the 📚 glyph's box (educationInfo: thumb-sized, clear of
                             the track, hit before the switch)
   serve.test.js             npm start points at tools/serve.py; bind + URL print;
-                            the no-store handler
+                            the no-store handler; --port and --root (plan 75)
+  smoke_slots.test.js       smoke_run.mjs's Chrome slots (take, wait, stale, race, release), --shards,
+                            the busy scan beside held slots, autoTrim (plan 75)
+  smoke_shards.test.js      tools/smoke_shards.mjs: needs groups and the shard planner (plan 75)
   leaderboard.test.js       LEADERBOARD config shape (limit 25, visibleRows 14); submitScore headers / body /
                             400 / throw / timeout; disabled config makes no request;
                             fetchTop parsing + order; fetchRank; submitPlan matrix
@@ -4538,7 +4541,7 @@ tests/                      node --test (schema.test.js, schemaOnline.test.js, s
                             reads GAME_WIDTH (the field is this.scale.width), and
                             Play.js reads this.scale.width only to fit the field (its
                             world is this.fieldW: a half of the canvas in a match).
-  smoke_run.test.js         tools/smoke_run.mjs and tools/smoke_map.mjs (41 tests): lock and wait, busy
+  smoke_run.test.js         tools/smoke_run.mjs and tools/smoke_map.mjs: the old lock, busy
                             check, server handling, --changed mapping, exit codes, the summary format
                             (with its ARTIFACTS line); every smoke section is placed in MAP or ALWAYS.
   smoke_artifacts.test.js   tools/smoke_artifacts.mjs (14 tests): folder choice and pruning, file names,
@@ -4606,7 +4609,12 @@ tools/
   publish_plans.py          The owner's pinned plans page (17 Dec 2026): renders .claude/plans/ (roadmap,
                             conventions, every plan on it) into Claude outputs/plans/index.html; a session
                             publishes it at each stop ("The plans page" under How to work on it).
-  serve.py                  npm start: bind 0.0.0.0:8000, print laptop + phone URLs;
+  smoke_shards.mjs          plan 75: needsGroups (sections chained by needs stay together) and
+                            planShards (longest first onto the lightest shard, by smoke_times.json).
+  smoke_times.json          each section's seconds in a serial full run; refresh from a serial run's
+                            "section times (s):" line.
+  load_burn.mjs             node tools/load_burn.mjs <cores> [--max=50m]: busy CPU load for timing proofs.
+  serve.py                  npm start: bind 0.0.0.0:8000 (--port, --root: plan 75, threaded), print laptop + phone URLs;
                             NoStoreHandler sends Cache-Control: no-store on every
                             response so a reload never serves a mix of cached and
                             fresh ES modules (an old scene with a new config.js
@@ -4656,8 +4664,8 @@ tools/
                             *.supabase.co unresolvable. Check 1's probe aims at the shipped Supabase URL, read in Node, and a check confirms the page booted with no board on a dev host (763a8ce). Covers registration after the lazy sounds,
                             an offline launch, a same-VERSION push, a VERSION bump, Reload online
                             and offline, ?nosw, the kill switch, and that no cross-origin request
-                            passes through the worker. Run it through smoke-runner after the smoke,
-                            never beside one (the wrapper's lock does not cover sw_check).
+                            passes through the worker. Run it with the four smoke slots held
+                            (smoke_run.mjs slot take --owner swcheck --n 4), never beside a smoke.
   schema_check.mjs          npm run schema:check: which db/schema.sql the live database
                             last ran (its schema_version(), one read-only call): this
                             file, the fixture's (this file has changes to apply),
@@ -5125,7 +5133,7 @@ node tools/smoke_run.mjs slot list     # who holds the Chrome slots; slot take -
 npm run smoke:run -- --changed     # only the sections the files changed since main map to
 npm run smoke:run -- --only=wide,pad   # just those (plus what they need)
 npm run smoke     # the bare runner, no slot (another smoke:run sees it as busy): headless Chrome drives the real game
-                  # (needs Google Chrome; CHROME=/path overrides), about 16 min.
+                  # (needs Google Chrome; CHROME=/path overrides), about 20 min. The smoke's Chrome runs with --mute-audio.
 npm run smoke -- --list            # the sections and what each needs
 node tools/sw_check.mjs   # the service worker in its own headless Chrome (see "Service worker")
 uv run --with pillow python3 tools/process_art.py   # rebuild poop set / items / bean from assets/src/

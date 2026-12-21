@@ -277,7 +277,15 @@ export function releaseSlots(dir = SLOT_DIR, { pid = null, owner = null, size = 
 
 export const AUTO_SHARDS_MAX = 4;
 
-/** Auto runs on 4, 2 or 1 shards, never 3 (Stage 3 review: 3 is the one count that failed idle). */
+/**
+ * The slots another run holds (End review): this run's own slots are left out, so a Chrome left on one of
+ * them by a killed run (whose stale slot this run just took) still reads busy.
+ */
+export function otherHeldSlots(holders, ownPid) {
+  return holders.filter((h) => h.owner || Number(h.pid) !== Number(ownPid)).map((h) => h.slot);
+}
+
+/** Auto runs on 4, 2 or 1 shards, never 3 (Stage 3 review: 3 is the one count that failed idle); applied to the slots taken and to the planned groups. */
 export function autoTrim(n) {
   return n === 3 ? 2 : n;
 }
@@ -784,14 +792,14 @@ async function cli() {
     const slots = await takeSlots(SLOT_DIR, { min: Math.min(want.min, cap), max: cap, waitMs: Math.max(0, args.waitMs - (Date.now() - t0)) });
     if (!slots.ok) {
       const who = slots.holders.map((h) => h.owner ?? `pid ${h.pid}`);
-      return report('busy', { note: `no ${want.min} free Chrome slot(s) of ${SLOT_COUNT} in ${Math.round(args.waitMs / 1000)} s; held by ${[...new Set(who)].join(', ') || 'nobody'}` });
+      return report('busy', { note: `no ${Math.min(want.min, cap)} free Chrome slot(s) of ${SLOT_COUNT} in ${Math.round(args.waitMs / 1000)} s; held by ${[...new Set(who)].join(', ') || 'nobody'}` });
     }
     haveSlots = true;
     if (args.shards === 'auto' && autoTrim(slots.slots.length) < slots.slots.length) {
       for (const i of slots.slots.splice(autoTrim(slots.slots.length))) rmSync(join(SLOT_DIR, `slot-${i}`), { recursive: true, force: true });
     }
 
-    const busy = findBusy(execFileSync('ps', ['-axo', 'pid=,args='], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }), [process.pid], { heldSlots: slotHolders(SLOT_DIR).map((h) => h.slot) });
+    const busy = findBusy(execFileSync('ps', ['-axo', 'pid=,args='], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }), [process.pid], { heldSlots: otherHeldSlots(slotHolders(SLOT_DIR), process.pid) });
     if (busy.length) {
       return report('busy', { note: `already running: ${busy.slice(0, 3).join(' | ')}${busy.length > 3 ? ` (and ${busy.length - 3} more)` : ''}` });
     }
@@ -830,7 +838,9 @@ async function cli() {
 
     let times = {};
     try { times = JSON.parse(readFileSync(join(root, 'tools', 'smoke_times.json'), 'utf8')).sections ?? {}; } catch { /* the median for all */ }
-    const shards = slots.slots.length === 1 ? [subset.map((x) => x.name)] : planShards(subset, times, slots.slots.length);
+    let shards = slots.slots.length === 1 ? [subset.map((x) => x.name)] : planShards(subset, times, slots.slots.length);
+    // Auto never runs 3 shards, also when a subset plans into 3 groups (End review).
+    if (args.shards === 'auto' && autoTrim(shards.length) < shards.length) shards = planShards(subset, times, autoTrim(shards.length));
     if (shards.length < slots.slots.length) {
       // Fewer groups than slots: give the spare slots back at once.
       for (const i of slots.slots.slice(shards.length)) rmSync(join(SLOT_DIR, `slot-${i}`), { recursive: true, force: true });
