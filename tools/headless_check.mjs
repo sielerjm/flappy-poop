@@ -8857,8 +8857,11 @@ export async function run(url = DEFAULT_URL, { only = null, date = null, artifac
       // A fart: the stock key stays poop-fart while the two hatted fart frames alternate on the stink frames' clock.
       await evaluate(`(() => { const p = ${play}; p.effects.addBean(); p.effects.addBean(); p.setCharged(true); p.activatePower(); return true; })()`);
       const farts = [];
+      // Stops once both frames have shown (75.13): on a busy machine each read is slow, and twelve of them
+      // outlasted the fart, so the crash below landed in the stink that follows it.
       for (let i = 0; i < 12; i += 1) {
         farts.push(await evaluate(`${play}.poopStockKey + '|' + ${play}.poop.texture.key`));
+        if (new Set(farts.map((f) => f.split('|')[1])).size >= 2) break;
         await sleep(TT.beans.stinkFrameMs / 2);
       }
       const shownFarts = new Set(farts.filter((f) => f.startsWith('poop-fart|')).map((f) => f.split('|')[1]));
