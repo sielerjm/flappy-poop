@@ -353,6 +353,25 @@ def classify(row: Row) -> None:
         row.state, row.why = "todo", "no step table read"
 
 
+def unlisted_rows(listed: set[str]) -> list[Row]:
+    """Plans with a step running but no roadmap row yet (a row can lag while another
+    session holds the roadmap lock): shown in Now and on the road, marked as such."""
+    out = []
+    for f in sorted(PLANS.glob("[0-9]*-*.plan.md")):
+        if f.name in listed:
+            continue
+        md = f.read_text(encoding="utf-8")
+        num = f.name.split("-", 1)[0]
+        name = plan_title(md, f.name)
+        r = Row([num, f"[{name}]({f.name})", "no roadmap row yet"], ["#", "Plan", "Status"])
+        r.md = md
+        classify(r)
+        if r.state == "in-progress":
+            r.why += "; no roadmap row yet"
+            out.append(r)
+    return out
+
+
 def roadmap_rows(rm_md: str) -> list[Row]:
     for h, rs in tables(section(rm_md, "Plans")):
         if "Plan" in h and "Status" in h:
@@ -360,7 +379,7 @@ def roadmap_rows(rm_md: str) -> list[Row]:
             for r in rows:
                 r.read()
                 classify(r)
-            return rows
+            return rows + unlisted_rows({r.file for r in rows if r.file})
     return []
 
 
@@ -546,7 +565,8 @@ def build(out: Path) -> Path:
     stations = road_stations(rows, il)
     running = [r for r in rows if r.state == "in-progress"]
     ready = [r for r in rows if r.state == "todo"]
-    rname = lambda r: f'row #{html.escape(r.num)} (<a href="#p{html.escape(r.num)}-plan">{html.escape(r.name)}</a>)' if r.state == "in-progress" else f"row #{html.escape(r.num)} ({html.escape(r.name)})"
+    kind = lambda r: "plan" if r.status == "no roadmap row yet" else "row #"
+    rname = lambda r: f'{kind(r)}{" " if kind(r) == "plan" else ""}{html.escape(r.num)} (<a href="#p{html.escape(r.num)}-plan">{html.escape(r.name)}</a>)' if r.state == "in-progress" else f"{kind(r)}{' ' if kind(r) == 'plan' else ''}{html.escape(r.num)} ({html.escape(r.name)})"
     now_s = ", ".join(rname(r) for r in running) or "no plan has a step in progress"
     next_s = rname(ready[0]) if ready else "no row is ready to run; the rest wait on the owner or a date"
 
