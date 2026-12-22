@@ -105,7 +105,7 @@ export class HowTo extends Phaser.Scene {
     const tutorials = tutorialItems(locale, { daily: dailyGlyphNow(this.registry, T) }).map(({ slug, label }, i) => ({
       slug,
       link: sv.link(
-        sv.add(this.add.text(cx, tutorialsY + 76 + i * 68, label, { ...STYLE, fontSize: '32px', color: '#f8a0c8', padding: { x: 16, y: 12 } }).setOrigin(0.5)),
+        sv.add(this.add.text(cx, tutorialsY + 80 + i * 84, label, { ...STYLE, fontSize: '32px', color: '#f8a0c8', padding: { x: 16, y: 20 } }).setOrigin(0.5)),
         () => openNewTab(tutorialUrl(slug)),
       ),
     }));
