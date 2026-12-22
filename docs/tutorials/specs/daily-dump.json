@@ -1,0 +1,88 @@
+{
+  "slug": "daily-dump",
+  "title": "🌞 Daily Dump",
+  "date": "2026-11-10",
+  "save": {
+    "name": "Poopy"
+  },
+  "steps": [
+    {
+      "id": "sun",
+      "screen": "home-daily",
+      "size": "phone",
+      "caption": "The 🌞 at the top of the home screen glows until you have played today.",
+      "setup": "const p = tut.P(); tut.stubBoard({ daily: [] }); await tut.wait(800); return p.dailyHalo?.visible ? 'glowing' : 'no glow';"
+    },
+    {
+      "id": "popup",
+      "screen": "daily-popup",
+      "size": "phone",
+      "caption": "Tap it: the Daily Dump window shows today's level and Play.",
+      "setup": "const p = tut.P(); p.handleChrome('daily'); await tut.waitFor(() => __flappy.scene.isActive('Daily'), 5000, 'the Daily window'); const D = __flappy.scene.getScene('Daily'); await tut.waitFor(() => D.mode() === 'play', 8000, 'Play'); await tut.wait(400); return D.button?.getText?.() ?? D.mode();"
+    },
+    {
+      "id": "run",
+      "screen": "daily-run",
+      "size": "phone",
+      "caption": "The day's course: the same pipes for everyone, and it never ends.",
+      "setup": "const p = tut.P(); globalThis.__dd = { follow: async (ms, stop) => { p.graceLeftMs = 1e9; p.poop.body.setAllowGravity(false); for (let t = 0; t < ms; t += 50) { const g = p.pipes.getChildren().filter((c) => c.getData('scoring') && c.x > p.poop.x - 60).sort((a, b) => a.x - b.x)[0]; const y = g ? g.y + p.diff.gapHeight / 2 : 640; p.poop.y += (y - p.poop.y) * 0.25; p.poop.setVelocity(0, 0); if (stop && stop()) return true; await tut.wait(50); } return false; } }; __flappy.scene.getScene('Daily').press(); await tut.waitFor(() => p.state === 'playing', 10000, 'the Daily run'); await __dd.follow(7000); return p.dailyHud.text + ', score ' + p.score;",
+      "wait": 200
+    },
+    {
+      "id": "result",
+      "screen": "daily-result",
+      "size": "phone",
+      "caption": "One crash ends the day: your score, your place and a countdown to tomorrow's course.",
+      "setup": "globalThis.__ddRows = [['Rhubarb', 212, 171], ['Marigold', 158, 126], ['Pip', 97, 80], ['Poopy', 64, 64], ['Tuck', 51, 41], ['Bramble', 38, 30], ['Clover', 22, 17], ['Sprout', 12, 9], ['Nutmeg', 6, 4]].map(([name, score, pipes], i) => ({ rank: i + 1, name, score, level: 5, pipes, me: name === 'Poopy', total: 9 })); globalThis.fetch = async (url) => { const u = String(url); if (u.endsWith('/rpc/daily_board')) return new Response(JSON.stringify(globalThis.__ddRows), { status: 200 }); if (u.endsWith('/rpc/submit_daily_score')) return new Response('\"ok\"', { status: 200 }); return new Response('{\"message\":\"stub\"}', { status: 503 }); }; (await import('./src/config.js')).LEADERBOARD.dataApi = 'https://stub.invalid/rest/v1'; const p = tut.P(); p.score = 64; p.scoreText.setText('64'); p.pipesPassed = p.daily.startPipes + 64; p.poop.body.setAllowGravity(true); p.graceLeftMs = 0; p.die(); await tut.waitFor(() => __flappy.scene.isActive('Over'), 8000, 'Over'); const O = __flappy.scene.getScene('Over'); await tut.waitFor(() => O.dailyRank != null, 15000, 'the rank'); await tut.wait(1500); return O.rankText?.text;"
+    },
+    {
+      "id": "board",
+      "screen": "board-daily",
+      "size": "phone",
+      "caption": "Tap your score for the 🌞 board: everyone who flew today's course.",
+      "setup": "const O = __flappy.scene.getScene('Over'); await tut.wait(1200); O.openDailyBoard(); await tut.waitFor(() => __flappy.scene.isActive('Leaderboard'), 5000, 'the board'); await tut.wait(1500); return __flappy.scene.getScene('Leaderboard').title?.text;"
+    },
+    {
+      "id": "december",
+      "screen": "home-december",
+      "size": "phone",
+      "date": "2026-12-05",
+      "caption": "All December the home screen dresses up, a 🎅 stands in for the 🌞, and a round Advent button sits at the top left.",
+      "setup": "const p = tut.P(); await tut.waitFor(() => __flappy.textures.exists('advent') && p.state === 'ready', 15000, 'advent art'); tut.stubBoard({ daily: [] }); const t0 = Date.now(); let ok = true; try { await tut.waitFor(() => !__flappy.registry.get('lazyAudio'), 60000, 'December sounds'); } catch { ok = false; } await tut.wait(1500); return 'december, sounds ' + (ok ? 'in after ' + (Date.now() - t0) + ' ms' : 'still loading: ' + [...p.load.list.entries].map((f) => f.key + ':' + f.state).join(' ') + ' inflight ' + [...p.load.inflight.entries].map((f) => f.key).join(' '));"
+    },
+    {
+      "id": "piece",
+      "date": "2026-12-05",
+      "screen": "daily-advent-piece",
+      "size": "phone",
+      "caption": "Some December runs hide a wrapped gift: fly into it to catch the day's Advent piece.",
+      "setup": "const r = await tut.dailyToPiece(); const p = tut.P(); const it = p.items.getChildren().find((c) => c.getData('kind') === 'advent'); const near = p.pipes.getChildren().filter((c) => c.getData('scoring') && Math.abs(c.x - p.poop.x) < 160).sort((a, b) => Math.abs(a.x - p.poop.x) - Math.abs(b.x - p.poop.x))[0]; p.poop.y = near ? near.y + p.diff.gapHeight / 2 : (it.y < 640 ? it.y + 150 : it.y - 150); await tut.wait(700); return r + ' at ' + Math.round(it.x) + ',' + Math.round(it.y);",
+      "wait": 100
+    },
+    {
+      "id": "found",
+      "date": "2026-12-05",
+      "screen": "daily-result-advent",
+      "size": "phone",
+      "caption": "The result says you found today's gift.",
+      "setup": "globalThis.__ddRows = [['Marigold', 187, 150, true], ['Poopy', 73, 73, true], ['Rhubarb', 66, 54, false], ['Pip', 40, 31, true], ['Tuck', 19, 14, false]].map(([name, score, pipes, gift], i) => ({ rank: i + 1, name, score, level: 6, pipes, gift, me: name === 'Poopy', total: 5 })); globalThis.fetch = async (url) => { const u = String(url); if (u.endsWith('/rpc/daily_board')) return new Response(JSON.stringify(globalThis.__ddRows), { status: 200 }); if (u.endsWith('/rpc/submit_daily_score')) return new Response('\"ok\"', { status: 200 }); return new Response('{\"message\":\"stub\"}', { status: 503 }); }; (await import('./src/config.js')).LEADERBOARD.dataApi = 'https://stub.invalid/rest/v1'; const p = tut.P(); await tut.waitFor(() => { const it = p.items.getChildren().find((c) => c.getData('kind') === 'advent' && c.active); if (it) { p.poop.y = it.y; p.poop.setVelocity(0, 0); } return !it; }, 8000, 'the catch'); const caught = Boolean(p.giftIcon?.visible); await tut.wait(600); p.score = 73; p.scoreText.setText('73'); p.pipesPassed = p.daily.startPipes + 73; p.poop.body.setAllowGravity(true); p.graceLeftMs = 0; p.die(); await tut.waitFor(() => __flappy.scene.isActive('Over'), 8000, 'Over'); const O = __flappy.scene.getScene('Over'); await tut.waitFor(() => O.dailyRank != null, 15000, 'the rank'); await tut.wait(1500); return O.rankText?.text + ', caught ' + caught;"
+    },
+    {
+      "id": "book",
+      "date": "2026-12-05",
+      "screen": "advent-book",
+      "size": "phone",
+      "caption": "Each piece goes into the Advent book, a 24-piece jigsaw. Open it from the round button.",
+      "setup": "const p = tut.P(); globalThis.__ddBoxes = p.readyBoxes; __flappy.scene.stop('Over'); p.scene.restart(); await tut.waitFor(() => p.readyBoxes !== globalThis.__ddBoxes && p.state === 'ready', 10000, 'home'); await tut.wait(800); p.handleChrome('advent'); await tut.waitFor(() => __flappy.scene.isActive('Advent') && __flappy.textures.exists('advent-puzzle'), 10000, 'the book'); const B = __flappy.scene.getScene('Advent'); await tut.wait(300); await tut.waitFor(() => !B.flight, 10000, 'the flight'); await tut.wait(800); return B.countText?.text;"
+    },
+    {
+      "id": "storm",
+      "screen": "daily-storm",
+      "size": "phone",
+      "date": "2026-12-07",
+      "caption": "Snowstorms blow through December's Daily Dump: the wind slows you and each tap lifts you a little less.",
+      "setup": "const p = tut.P(); globalThis.__dd = { follow: async (ms, stop) => { p.graceLeftMs = 1e9; p.poop.body.setAllowGravity(false); for (let t = 0; t < ms; t += 50) { const g = p.pipes.getChildren().filter((c) => c.getData('scoring') && c.x > p.poop.x - 60).sort((a, b) => a.x - b.x)[0]; const y = g ? g.y + p.diff.gapHeight / 2 : 640; p.poop.y += (y - p.poop.y) * 0.25; p.poop.setVelocity(0, 0); if (stop && stop()) return true; await tut.wait(50); } return false; } }; await tut.waitFor(() => __flappy.textures.exists('advent') && p.state === 'ready', 15000, 'advent art'); let i = 0; const seq = [0.99, 0.999999]; p.adventRng = () => seq[i++ % seq.length]; p.startDaily(); await tut.waitFor(() => p.state === 'playing', 10000, 'the Daily run'); await __dd.follow(1500); p.stormRun.starts = [p.pipesPassed + 2]; await __dd.follow(20000, () => p.stormRun.level >= 1); await __dd.follow(1500); return 'storm level ' + p.stormRun.level + ', banner ' + p.stormBanner.visible;",
+      "wait": 100
+    }
+  ]
+}

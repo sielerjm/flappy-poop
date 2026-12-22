@@ -4563,6 +4563,11 @@ tests/                      node --test (schema.test.js, schemaOnline.test.js, s
                             launched. Kept-on-purpose items sit in its allowlists with a
                             reason (ALLOWED_EXPORTS: the test hooks); an entry that stops
                             being true fails; self-tests prove each scanner can fail
+  tutorialShots.test.js     tools/tutorial_shots.mjs (plan 78): spec checks and refusals
+                            (no live board, no ?onlinetest), image names, pins, --check
+                            on temp fixtures (missing, unlinked, over-size, Liquid), the
+                            busy guard on smoke locks and slots, the muted Chrome, and that
+                            tools/tutorial_helpers.mjs parses
 
 .github/ISSUE_TEMPLATE/     GitHub issue forms: bug.yml and feature.yml opened from
                             Feedback; education.yml (plan 28: a card report, a broken link, an idea; label `education`) from the
@@ -4702,6 +4707,15 @@ tools/
                             3 quota, 4 DeepL or network failed. tests/deeplCheck.test.js.
   deepl/lib.mjs             Its pure helpers (pairs, masking, glossary parsing, batches, cache keys,
                             placeholder and glossary checks, report text); no network, no key.
+  tutorial_shots.mjs        node tools/tutorial_shots.mjs <slug> [--only=<step id>] shoots a README
+                            tutorial from docs/tutorials/specs/<slug>.json into
+                            docs/tutorials/img/<slug>/NN-<id>.webp (headless Chrome, muted, its own
+                            server on a free port, the clock pinned, the live board blocked, every
+                            board and room stubbed); --check <slug|all> checks pages, specs and
+                            images (links, 150 KB each, 6 MB in all); exits 2 "busy" while a smoke
+                            holds Chrome. Not part of the smoke. tests/tutorialShots.test.js.
+  tutorial_helpers.mjs      `globalThis.tut` injected into each shot: seedSave, stubBoard, clickText,
+                            roomLobby, onlineRace, tournament, dailyToPiece, trials.
   supabase_stubs.mjs        The one PGlite preamble: roles with Supabase's default privileges,
                             and the auth / realtime stand-ins. Every PGlite boot uses it;
                             schema_check.mjs imports it lazily so push.mjs needs no more files.
@@ -4976,6 +4990,9 @@ tools/
 
 docs/                       Living specs kept with the code: save-code-spec.md (the
                             user code, fp1.<payload>.<sig>), finish-divider.svg.
+  tutorials/                The README's step-by-step tutorials (plan 78): <slug>.md pages,
+                            index.json (the slugs), specs/<slug>.json (what each step shoots)
+                            and img/<slug>/ (the shots, never edited by hand).
 .claude/plans/              Live build plans numbered in build order
                             (NN-name.plan.md), indexed by ROADMAP.md (live rows only,
                             order, dependencies, open decisions, plus an "Open items
@@ -5199,6 +5216,8 @@ Before a push (the 2026-11-15-c audit's open item; `npm run push` does the stamp
   copied it to `.git/hooks/pre-push`; use `npm run push`, which restamps first. `--no-verify` bypasses it.
 - To pull the worker from every player: copy `tools/sw-off.js` over `sw.js` and push. To bring it
   back, restore `sw.js` from git and push.
+- A screen a README tutorial shows changed? Re-shoot that tutorial and run
+  `node tools/tutorial_shots.mjs --check all` (see "Where to put new things").
 - Art or a sound changed under an existing name needs a `VERSION` bump (their URLs carry `?v=`, not
   a hash), or a cached page keeps the old file.
 - Run the full `npm run smoke:run` and `node tools/sw_check.mjs`, then `npm run push`. A recorded
@@ -5461,6 +5480,10 @@ only owner waits left, every step finished), then from its Status words (parked,
   A new section → a `SECTIONS` entry (with `about`) and a `section()` call in the
   same order; leave `needs` out (it then runs after everything before it) until
   `--only=<it>` passes alone with the same checks as the full run.
+- A change to a screen a tutorial shows (a spec in `docs/tutorials/specs/` names it) → re-shoot
+  that tutorial (`node tools/tutorial_shots.mjs <slug>`), Read the new images, fix the page's
+  text and alt text, and run `node tools/tutorial_shots.mjs --check all` before the push.
+  A new tutorial → a page, a spec, its slug in `docs/tutorials/index.json` and a README link.
 - Multi-step work worth planning → a numbered markdown plan in `.claude/plans/`
   (next free `NN-`, `Created:` date inside) plus a row in `.claude/plans/ROADMAP.md`;
   when Status is complete, move it into `.claude/plans/Archive/` and mark the row.
