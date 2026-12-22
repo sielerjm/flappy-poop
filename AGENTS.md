@@ -508,7 +508,7 @@ input; a post that raises nothing still renames the player's trial rows, all tri
 and flagged `me`); `trial_bests` (every rev, held bests included; entries `{ id, rev, best, stored }`: best = the higher of the stored row and an unreleased held post, stored = the stored row's own pipes or null for a held-only best); `player_stats.trial` (`id`, `best`, `place`, `maxPipes`);
 `run_row_problem`'s trial branch (the catalog id, level 3, score = `data.pipes`) and `run_limits`' `trial_pair_ms` and `trial_level`;
 `hold_run` / `release_run` trial branches (a held run takes the player's row off that trial's board and stays off until a release or a
-higher run); `fold_player` (keeps the larger per `(trial, rev)` and leaves the kept player's trial rows under one name) and `player_by_name` (reaches a player who only flew trials). Every
+higher run; a trial post held only because its run had not arrived goes onto the board when the run does, plan 77); `fold_player` (keeps the larger per `(trial, rev)` and leaves the kept player's trial rows under one name) and `player_by_name` (reaches a player who only flew trials). Every
 trial branch is explicit; a trial row never falls into a Daily `else`. Tests: `levelDiff`, `trials`, `playTrial`, `trialProfile`, `trialSchema`, `trialSync`, `trialWire`,
 and the smoke's `trials` section.
 
@@ -729,6 +729,7 @@ or 🌞 post whose run is still queued after a paced send waits (`postWaits`, `w
 per racer of a counted online race (`online_count_race`, from the agreed numbers; it replaces a row a
 device wrote first under that run id). `post_is_race`, `post_must_hold`, `post_run`, `hold_run` and `release_run`
 match mode `single` only (plan 61): a race run never explains, holds or releases a 🏆 row, and `hold_run`'s fallback skips race-backed steps. `board_post` refuses a raise that a race run explains (held or not, any level) or that equals a `score_retractions` row, unless an unheld single run backs it: no hold, no step, whatever `require_run` says. `streak_days` still counts `single` only.
+**A held post is released when its run arrives** (plan 77, AUD-270): with `require_run` on, a post that reaches the server before its run is held with no `run_id`. After its insert loop `submit_runs` calls `release_runless_holds(v_id)` (internal, revoked from the API roles; inside its own exception block, so a failed release never loses the runs), which puts each of the player's unreleased holds that an unheld stored run now backs (`post_run`'s match), or whose named run is no longer held, onto its board through `apply_held_post`, the per-board body `release_run` shares. The row takes the name the player shows on that board now, else their latest held name there; if another player shows under it, the post stays held. Each hold is applied in its own block, so one that fails stays held and the rest still go. 👑 `dethroned` is not counted for a released post. Nothing on the client changed. tests/heldRelease.test.js.
 **Race halves** (plan 61 removed plan 39's 2.8 summary): a split-screen race's half keeps no run summary. `Play.runSummaryMode` returns null for any match half, so no `race` run leaves a device; only the server writes mode `race` rows, for counted online races. Each press flaps the half it belongs to (and would count in its summary, were one kept): `onPointerDown` / `onPointerUp` (`localPointer`, the pointer's `downX`), `onFlapKey` / `onFlapKeyUp` (single player only), `versusInput` (a key group's flap key, a pad's A or RT), `onVersusKeyUp`, `onPadPress`.
 
 **Retractions** (plan 61): `score_retractions` (owner-only; `fold_player` moves it) holds the race bests `db/plan61-repair.sql` took off a player's 🏆 rows: every race-backed raise of each repaired player (a player raised by two races had both pulled onto their devices), and each held race post it set aside. The anon `own_retractions(p_player_id)` (jsonb) lists them. `Play.dropRetractions` (Play.js:2500; `fetchRetractions` in src/leaderboard.js:1102, `dropRetracted` in src/save.js:228, the submit store's forget) runs before `pullBoardBests`, once per page load and id and again after a Load (`forgetBoardCache`): a top entry with a retraction's score, level and 🚽 leaves, and a last confirmed submit of that kind holding that score is forgotten, so the real best below it posts. `board_post` refuses a post equal to a retraction unless an unheld single run backs it. tests/retractions.test.js.
@@ -3575,7 +3576,8 @@ db/schema.sql               Supabase schema: scores table (player_id = save-code
                             a held run's post is kept in held_scores and answered and
                             paced as one that raised nothing, and a best it already set
                             steps back (score_steps); board_settings.require_run holds
-                            a raise with no run too; post_must_hold / post_run match a
+                            a raise with no run too, until submit_runs stores that run
+                            (plan 77: release_runless_holds, apply_held_post); post_must_hold / post_run match a
                             post to its single run by content (plan 61: never a race
                             run; board_post refuses a race-backed raise and a
                             score_retractions match; own_retractions is the owner's
@@ -3877,6 +3879,8 @@ tests/                      node --test (schema.test.js, schemaOnline.test.js, s
                             store and queue writes, the pinned run row, Over, Retry, the
                             overlay and HUD, the home 💪 and the Advent button's date)
   trialProfile.test.js      plan 33: trialProfileRows and the profile's 💪 section
+  heldRelease.test.js       plan 77: a post held for want of its run is released by the next submit_runs (🏆, 🌞, 💪),
+                            and what must stay held stays held; real SQL in PGlite.
   trialSchema.test.js       plan 33: trial_scores, submit_trial_score, trial_board, trial_bests,
                             player_stats.trial, the run row's trial contract, holds, fold_player
                             (db/schema.sql in PGlite as the anon role)
@@ -5438,7 +5442,8 @@ only owner waits left, every step finished), then from its Status words (parked,
   refuses a row with a key it does not know).
 - Hold one run (its best leaves the board for others; nothing is deleted) → `select public.hold_run('<player
   id>', '<run id>');`, undo with `release_run`; `select * from public.admin_runs('<username>');` lists a
-  player's runs. `select public.admin_set_require_run(true);` holds a raise with no run behind it too.
+  player's runs. `select public.admin_set_require_run(true);` holds a raise with no run behind it too;
+  that one is released by itself when the run arrives (plan 77), so it needs no `release_run`.
 - Hide a player (in place of deleting their rows) → `select public.admin_flag_player('<username>', '<note>');`;
   undo with `admin_unflag_player('<username>')`; `select * from public.admin_flagged();` lists who is
   hidden. Their own device sees its rows as before; the 🏆 board splices their own rows in at
