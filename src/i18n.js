@@ -144,6 +144,11 @@ Chinese: translated by Claude, checked by DeepL`,
     bugReport: 'Bug',
     featureRequest: 'Feature request',
     feedbackLink: 'Bug or feature request?',
+    // The README tutorials' links on the help pages (plan 80): the pages are English, so zh-Hans says so.
+    tutorialsTitle: '\u{1F4D6} Step-by-step tutorials',
+    tutorialLink: '\u{1F4D6} Step-by-step tutorial',
+    tutorialStart: 'Getting started',
+    tutorialOnline: 'Online race',
     saveTitle: 'YOUR PLAYER',
     saveIntro: 'Save your scores and play as you on any device.',
     saveNameLabel: 'Username',
@@ -1118,6 +1123,10 @@ Chinese: translated by Claude, checked by DeepL`,
     bugReport: '问题反馈',
     featureRequest: '功能建议',
     feedbackLink: '问题或功能建议？',
+    tutorialsTitle: '\u{1F4D6} 图文教程（英文）',
+    tutorialLink: '\u{1F4D6} 图文教程（英文）',
+    tutorialStart: '新手入门',
+    tutorialOnline: '在线比赛',
     saveTitle: '你的玩家',
     saveIntro: '保存分数，在任何设备上都能用你的玩家来玩。',
     saveNameLabel: '用户名',
@@ -1981,6 +1990,16 @@ export function t(locale, key) {
   const pack = STRINGS[isLocale(locale) ? locale : DEFAULT_LOCALE] ?? STRINGS[DEFAULT_LOCALE];
   if (Object.prototype.hasOwnProperty.call(pack, key)) return pack[key];
   return STRINGS[DEFAULT_LOCALE][key] ?? key;
+}
+
+/** How to play's tutorial links (plan 80): [{ slug, label }], one per page in TUTORIALS; `daily` is the 🌞 or December's 🎅. */
+export function tutorialItems(locale, { daily = '\u{1F31E}' } = {}) {
+  return [
+    { slug: 'getting-started', label: `\u{1F446} ${t(locale, 'tutorialStart')}` },
+    { slug: 'tournament', label: `\u{1F3C5} ${t(locale, 'itemTournamentName')}` },
+    { slug: 'online-race', label: `\u{1F310} ${t(locale, 'tutorialOnline')}` },
+    { slug: 'daily-dump', label: `${daily} ${t(locale, 'itemDailyName')}` },
+  ];
 }
 
 /**

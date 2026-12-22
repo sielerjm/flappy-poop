@@ -8,6 +8,18 @@ import { LOCALES } from './i18n.js';
 
 export const CHANGELOG = [
   {
+    version: '0.43.1',
+    date: '22 Dec 2026',
+    notes: {
+      en: [
+        '📖 The help pages now link to step-by-step tutorials with pictures: Getting started, Tournament, Online race and Daily Dump. Find them at the bottom of How to play, or tap (?) in a mode.',
+      ],
+      'zh-Hans': [
+        '📖 帮助页面现在附有图文教程（英文）的链接：新手入门、锦标赛、在线比赛和每日一拉。在“玩法说明”最下方，或点各模式里的 (?) 就能找到。',
+      ],
+    },
+  },
+  {
     version: '0.43.0',
     date: '20 Dec 2026',
     notes: {

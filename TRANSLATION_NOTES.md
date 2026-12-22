@@ -264,6 +264,10 @@ Short, playful, clear. Fit a 720×1280 logical field; How to play / About body w
 | bugReport | Bug | 问题反馈 |
 | featureRequest | Feature request | 功能建议 |
 | feedbackLink | Bug or feature request? | 问题或功能建议？ |
+| tutorialsTitle | 📖 Step-by-step tutorials (How to play's heading over the tutorial links; the pages are in English, so zh says 英文) | 📖 图文教程（英文） |
+| tutorialLink | 📖 Step-by-step tutorial (the link under a (?) card's text) | 📖 图文教程（英文） |
+| tutorialStart | Getting started | 新手入门 |
+| tutorialOnline | Online race | 在线比赛 |
 | saveTitle | YOUR PLAYER | 你的玩家 |
 | saveIntro | Save your scores and play as you on any device. | 保存分数，在任何设备上都能用你的玩家来玩。 |
 | saveNameLabel | Username | 用户名 |

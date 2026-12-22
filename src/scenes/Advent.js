@@ -411,7 +411,7 @@ export class Advent extends Phaser.Scene {
   /** The (?) card: how the pieces turn up, a piece a day to 24 December, the trees (T8; Gate A 11j / 11k). */
   openHelp() {
     if (this.helpOpen || !isTopOverlay(this)) return;
-    this.help = helpCard(this, t(this.locale, 'adventBookHelp'), () => this.closeHelp());
+    this.help = helpCard(this, t(this.locale, 'adventBookHelp'), () => this.closeHelp(), { tutorial: { locale: this.locale, slug: 'daily-dump' } });
     this.helpOpen = true;
   }
 

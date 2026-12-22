@@ -1,9 +1,9 @@
 import '../phaserReady.js'; // first: Phaser exists before this module runs (plan 35, 1.2)
 import { EDUCATION, GAME_HEIGHT, TUNING as T } from '../config.js';
-import { versionText, chromeIntent, overlayOutsideHit, dailyGlyphNow, dailyDay, adventSeason } from '../logic.js';
+import { versionText, chromeIntent, overlayOutsideHit, dailyGlyphNow, dailyDay, adventSeason, openNewTab, tutorialUrl } from '../logic.js';
 import { createFocus, pressable } from '../ui/focus.js';
 import { isTopOverlay, openChangelog } from '../ui/overlayStack.js';
-import { t, howToItems, metaFontSize } from '../i18n.js';
+import { t, howToItems, tutorialItems, metaFontSize } from '../i18n.js';
 import { TOILET_EMOJI } from '../save.js';
 import { createScrollView } from '../ui/scrollView.js';
 
@@ -99,7 +99,18 @@ export class HowTo extends Phaser.Scene {
       nextY = Math.max(y + ROW_PITCH, bottom + 60);
     });
 
-    const feedbackY = lastBottom + 70;
+    // The README tutorials (plan 80): one link each, in a new tab, so a paused run stays.
+    const tutorialsY = lastBottom + 80;
+    sv.add(this.add.text(cx, tutorialsY, t(locale, 'tutorialsTitle'), { ...STYLE, fontSize: '36px' }).setOrigin(0.5));
+    const tutorials = tutorialItems(locale, { daily: dailyGlyphNow(this.registry, T) }).map(({ slug, label }, i) => ({
+      slug,
+      link: sv.link(
+        sv.add(this.add.text(cx, tutorialsY + 76 + i * 68, label, { ...STYLE, fontSize: '32px', color: '#f8a0c8', padding: { x: 16, y: 12 } }).setOrigin(0.5)),
+        () => openNewTab(tutorialUrl(slug)),
+      ),
+    }));
+
+    const feedbackY = tutorials.at(-1).link.y + 110;
     const feedbackLink = sv.link(sv.add(this.add.text(cx, feedbackY, t(locale, 'feedbackLink'), { ...STYLE, fontSize: '36px', color: '#f8a0c8' }).setOrigin(0.5)), () =>
       this.scene.get('Play')?.handleChrome('feedback'),
     );
@@ -122,10 +133,10 @@ export class HowTo extends Phaser.Scene {
     sv.finish(versionY);
 
     this.input.keyboard?.on('keydown-ESC', () => this.close());
-    // Controller: left / right walk ✕, the feedback link and the version line (scrolled into view), up / down scroll the rows.
+    // Controller: left / right walk ✕, the tutorial links, the feedback link and the version line (scrolled into view), up / down scroll the rows.
     this.scroll = sv;
     this.focus = createFocus(this, T, {
-      items: [pressable('close', close), pressable('feedback', feedbackLink, { event: 'pointerup', scrolled: true }), pressable('changelog', versionLink, { event: 'pointerup', scrolled: true })],
+      items: [pressable('close', close), ...tutorials.map(({ slug, link }) => pressable(`tutorial:${slug}`, link, { event: 'pointerup', scrolled: true })), pressable('feedback', feedbackLink, { event: 'pointerup', scrolled: true }), pressable('changelog', versionLink, { event: 'pointerup', scrolled: true })],
       scrolled: sv,
       onVertical: (dir) => sv.scrollBy(dir === 'up' ? T.focus.scrollStepPx : -T.focus.scrollStepPx),
     });
