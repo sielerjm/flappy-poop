@@ -19,6 +19,18 @@ Tip: on iPhone, turn **Silent mode off** to hear sound.
 | [👥 Two players](#two-players) | [🌞 Daily Dump](#daily-dump) |
 | [🏆 Save codes & leaderboard](#save-codes--leaderboard) | [🎅 December](#december) |
 | [💪 Trials](#trials) | [🛠️ For developers](#for-developers) |
+| [📖 Tutorials](#-tutorials) | |
+
+![Finish line](docs/finish-divider.svg)
+
+## 📖 Tutorials
+
+Short step-by-step guides with a screenshot at every step:
+
+- [👆 Getting started](docs/tutorials/getting-started.md): your first run, pickups and the shop.
+- [🏅 Tournament](docs/tutorials/tournament.md): 2 to 8 players on one device, from the lobby to the podium.
+- [🌐 Online race](docs/tutorials/online-race.md): race a friend on another phone with a room code.
+- [🌞 Daily Dump](docs/tutorials/daily-dump.md): one shared course a day, and December's Advent pieces.
 
 ![Finish line](docs/finish-divider.svg)
 
@@ -31,6 +43,8 @@ Tip: on iPhone, turn **Silent mode off** to hear sound.
 - Each gut segment ends at a **checkered finish line**. Cross it for a short break, then keep going.
 - Level 7 (the rectum) is the last: clear it and you win — **YOU MADE IT OUT!**
 - After a crash: **Play again** starts the next run at once, **Home** goes back to the home screen, and **Share** sends a picture of your run with the game's link. Beat your best and the panel says so.
+
+**Step by step →** [Getting started](docs/tutorials/getting-started.md)
 
 Open the round **?** on the ready screen anytime for the in-game guide (pickups, levels, controls, toilet mode, two players, tournament, and what each tray button does). Tap the version number at the bottom of any panel for **What’s new**.
 
@@ -187,6 +201,8 @@ A **👥** toggle sits under the toilet switch on every screen. On a window wide
 
 Two players on two devices, by code (0.25.0; pause, rejoin, friends and invites 0.28.0). With 👥 on, Play opens the tournament window; its **🌐** switch picks online (on a phone it is always on). You need a username: pick one there if you have none.
 
+**Step by step →** [Online race tutorial](docs/tutorials/online-race.md)
+
 1. One player taps **Create room** and reads out the six-digit code (it lasts 15 minutes; a fresh one comes by itself). The other taps **Join with code** and types it on the game's keypad. A device can type 5 wrong codes and join 10 rooms in 10 minutes (devices on one network share a larger limit); after that it waits a few minutes.
 2. The host sees "<name> wants to race" and taps **Let in** (or **Decline**, which makes a new code). Both tap **Ready**, and the 3-2-1 starts on both screens at once.
 3. The race uses the two-player rules above. The other player is the ghost, with their name and live score in a pill at the top. Both play on the narrower of the two screens.
@@ -198,13 +214,15 @@ Two players on two devices, by code (0.25.0; pause, rejoin, friends and invites 
 
 **📱 Devices.** Your first device online is trusted. Another device of the same player (after you sign in with your code) waits until you type the 6-digit pairing code that a trusted device shows. While it waits it races by code and its races are saved like any other; 🤝 Friends, 🏁 Recent races and 📱 Devices open only once it is paired. A device can switch to a different player online up to 10 times an hour. **🏁 Recent races** lists your last online races, private to you and shown only on a paired device. A race is saved when both devices report the same result: the winner earns gold and the loser silver on the 🏅 board, up to a daily limit (10 counted races a day per pair of players, 20 per player). A race shorter than 3 minutes is not saved, and neither is one left half-way.
 
-**🤝 Friends.** The online home has a **🤝 Friends** button. A friend is added only from a saved race together, played on two paired devices: tap **Add as a friend** on the results panel, or **Add friend** in an opponent's ⋯ under Recent opponents. There is no search, so nobody can look you up. The other player gets a request to **Accept** or **Decline**; you can take back one you sent. Each friend shows a dot and a word: 🟢 Online (in 🌐), 🟡 In a game, ⚪ Offline. The ⋯ on a row removes a friend or blocks a player (both ask twice). Blocking ends any friendship, stops their requests, and takes your races out of each other's lists; you can unblock from the Blocked list. You can send up to 20 requests a day, and 3 to the same player in a week.
+**🤝 Friends.** The online home has a **🤝 Friends** button. Add a friend with a **6-digit friend code** (0.43.0): in 🤝 Friends, tap **Get my code** and send it; your friend taps **Add by code** and types it in ([step by step](docs/tutorials/online-race.md#8--friends-and-your-friend-code)). After a saved race together you can also tap **Add as a friend** on the results panel, or **Add friend** in an opponent's ⋯ under Recent opponents. There is no search, so nobody can look you up. The other player gets a request to **Accept** or **Decline**; you can take back one you sent. Each friend shows a dot and a word: 🟢 Online (in 🌐), 🟡 In a game, ⚪ Offline. The ⋯ on a row removes a friend or blocks a player (both ask twice). Blocking ends any friendship, stops their requests, and takes your races out of each other's lists; you can unblock from the Blocked list. You can send up to 20 requests a day, and 3 to the same player in a week.
 
 **✉️ Invites.** In 🌐 online mode, a friend who shows 🟢 Online has an **Invite** button. The friend sees a ✉️ with a ring that runs down over 2 minutes; one tap joins your room, and **✕** turns it down. You see "Waiting for <name>", and **Resend** after a no or when the time runs out. Waiting invites show as a ✉️ count on 🤝 Friends. Invites work only while both of you are in 🌐 online mode. You can send 5 a minute, 10 an hour to one friend and 100 a day. **Share** on a room's code screen sends a link that joins the room; a link to a closed room says it has expired.
 
 ### 🏅 Tournament
 
 2–8 players on one device, two at a time, in a knockout bracket. The 👥 start opens the lobby (the **?** in its corner explains the rules; **✕** goes back to single player). A controller works throughout: the d-pad moves a gold ring, **A** presses, **B** closes the lobby, the help card or the bracket you opened mid-race.
+
+**Step by step →** [Tournament tutorial](docs/tutorials/tournament.md)
 
 1. Set the number of players (new rows start as guests), then fill each row: **Paste code** (that player's user code: their username comes along), **Guest** (a made-up name like *JollyPlunger042*; tap it to type a nickname; **Save** makes them a player with their own user code to send them), **Recent** (a player you pasted or saved in the last 24 hours) or **Use my player** (yours). A fresh page also offers **Same players as last time**.
 2. **Start** draws the bracket: quarter-finals (from 5 players), semi-finals, a **bronze match**, then the **Final**. Byes fill the gaps; with 3 players, one semi and the Final, and the semi loser takes bronze; with 2, just the Final.
@@ -219,6 +237,8 @@ A pasted code shares that player's secret save id with the host device for the t
 ![Finish line](docs/finish-divider.svg)
 
 ## 🌞 Daily Dump
+
+**Step by step →** [Daily Dump tutorial](docs/tutorials/daily-dump.md)
 
 One try a day, the same course for everyone, Wordle style. Tap the **🌞** at the top of the home screen (it glows until you have played today):
 
