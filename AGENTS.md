@@ -5190,6 +5190,8 @@ Before a push (the 2026-11-15-c audit's open item; `npm run push` does the stamp
   copied it to `.git/hooks/pre-push`; use `npm run push`, which restamps first. `--no-verify` bypasses it.
 - To pull the worker from every player: copy `tools/sw-off.js` over `sw.js` and push. To bring it
   back, restore `sw.js` from git and push.
+- A screen a README tutorial shows changed? Re-shoot that tutorial and run
+  `node tools/tutorial_shots.mjs --check all` (see "Where to put new things").
 - Art or a sound changed under an existing name needs a `VERSION` bump (their URLs carry `?v=`, not
   a hash), or a cached page keeps the old file.
 - Run the full `npm run smoke:run` and `node tools/sw_check.mjs`, then `npm run push`. A recorded
