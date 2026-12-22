@@ -37,7 +37,8 @@
 --   * call enrol_research(...)     join the education tester pilot with the invite code (2026-11-13)
 --   * call submit_research_events(...) a pilot participant's answer events, under their research id
 --   * call delete_research(...)    withdraw from the pilot: the participant and their answers are deleted
---   * call submit_runs(...)        a batch of run summaries, as numbers (plan 30); stored owner-only, 90 days
+--   * call submit_runs(...)        a batch of run summaries, as numbers (plan 30); stored owner-only, 90 days; a post
+--                                  held for want of one of them then goes onto its board (plan 77)
 --   * call score_board(...)        the 🏆 top list as one player sees it: their own rows at their own best (names, never ids); a page from p_offset (plan 28)
 --   * call schema_version()        which version of this file the database last ran (a stamp of the file; 2026-11-13)
 --   * call play_days(...)          the days the player played, for their day streaks (plan 34): their own id only, days only;
@@ -161,6 +162,7 @@
 --   hold one run (its best leaves the board for others; nothing is deleted), and release it:
 --     select public.hold_run('<player id>', '<run id>'); select public.release_run('<player id>', '<run id>');
 --   hold a best with no run behind it as well: select public.admin_set_require_run(true);
+--     (such a post goes onto its board by itself once its run is stored: submit_runs, plan 77)
 --   who is hidden: select * from public.admin_flagged();
 --   remove a ghost row (a test name, say): delete from public.scores where name = 'somebody';
 --   raise the score cap: edit the CHECK below, the submit_score guard, and
@@ -300,6 +302,10 @@
 --     that raises nothing renames; a fold keeps one trial name) and trial_bests (each best says its
 --     stored row's pipes) from git (0.40.1, f5ce751) and run this file; then drop function
 --     public.name_ok(text).
+--   undo plan 77 (a post held for want of its run goes onto its board when the run is stored, AUD-270): restore
+--     submit_runs and release_run from git (0.43.0, 016483c) and run this file; then drop function
+--     public.release_runless_holds(text), public.apply_held_post(text, public.held_scores, text). The posts it
+--     released stay on their boards (held_scores rows with released_at and run_id set); hold_run takes one off.
 --   undo the boards' races (plan 39, 2.4b), before online races' undo: restore finish_match, submit_score,
 --     submit_tournament, run_row_problem, post_must_hold, post_run, hold_run and release_run from git
 --     (2.4a) and run this file; then drop function public.online_count_race(bigint),
@@ -3916,8 +3922,10 @@ revoke execute on function public.run_row_problem(jsonb, bigint) from public, an
 -- device's clock as it sends (epoch ms). A row that cannot be stored is left out and counted in
 -- run_rejects; a row already stored (player and run id) is skipped. One batch per player per 5 s
 -- ('rate limited': the device keeps them). Errors raise only for the batch itself ('bad ...').
--- The answer never depends on the rows. Each call also deletes this player's rows older than 90
--- days, except held rows and a hidden player's.
+-- The answer never depends on the rows. Then the player's posts held for want of a run that a stored
+-- run now matches go onto their boards (release_runless_holds, plan 77), in a block of their own, so a
+-- release that fails leaves the runs stored and the answer as it was. Each call also deletes this
+-- player's rows older than 90 days, except held rows and a hidden player's.
 create or replace function public.submit_runs(p_player_id text, p_sent_at bigint, p_rows jsonb)
 returns void
 language plpgsql
@@ -3964,6 +3972,11 @@ begin
       (e ->> 'length_ms')::int, (e ->> 'paused_ms')::int, v_offset, e ->> 'version', coalesce(e -> 'data', '{}'::jsonb))
     on conflict (player_id, run_id) do nothing;
   end loop;
+  begin
+    perform public.release_runless_holds(v_id);
+  exception when others then
+    null; -- the runs stay stored; the holds wait for the next call
+  end;
   if not public.player_hidden(v_id) then
     delete from public.run_log r where r.player_id = v_id and r.received_at < now() - interval '90 days' and not r.held;
   end if;
@@ -4120,6 +4133,9 @@ revoke execute on function public.admin_runs(text) from public, anon, authentica
 -- post that raised nothing. The player's own views read held_scores too. A post is matched to its
 -- run by content: the same player, 🚽, score and level (a Daily: the same day and score). Only a
 -- post that would raise the player's row, or make their first, needs a run. Owner-only tables.
+-- A post held for want of its run (run_id null) goes onto its board once a matching unheld run is
+-- stored: submit_runs ends with release_runless_holds (plan 77, AUD-270). One an owner-held run
+-- matched (run_id set) waits for release_run.
 
 -- Owner only (SQL editor): turn require_run on or off.
 create or replace function public.admin_set_require_run(p_on boolean)
@@ -4301,8 +4317,11 @@ $$;
 revoke execute on function public.hold_run(text, text) from public, anon, authenticated;
 
 -- release_run (owner only): undo hold_run. The run counts again, and every held best of that
--- player with the run's content goes onto the board through the normal rules (the higher score
--- wins; a Daily day keeps the first, a December day the higher, plan 17; a 💪 trial the higher, plan 33).
+-- player with the run's content goes onto the board through the normal rules (apply_held_post: the higher
+-- score wins; a Daily day keeps the first, a December day the higher, plan 17; a 💪 trial the higher, plan 33),
+-- released by this run (held_scores.run_id, plan 77), under the name the player shows on that board now, else
+-- the name of their latest held post there unless another player now shows under it (then it stays held, plan 77
+-- D4, and the player's next submit_runs tries it again).
 -- True when the run was found and held. Plan 61: a race run counts again for review only and puts nothing
 -- on the 🏆 board. Each board has its own branch; the signature stays (moderation calls it by these arguments).
 create or replace function public.release_run(p_player_id text, p_run_id text)
@@ -4328,39 +4347,120 @@ begin
              and case when r.mode = 'single' then hs.board = 'scores' and hs.toilet = r.toilet and hs.level = r.level
                       when r.mode = 'daily' then hs.board = 'daily' and hs.day = r.day
                       when r.mode = 'trial' then hs.board = 'trial' and hs.trial = r.trial and hs.trial_rev = r.trial_rev
-                      else false end loop
-    if h.board = 'scores' then
-      perform pg_advisory_xact_lock(hashtext('board:scores'));
-      insert into public.scores (player_id, name, score, toilet, level, updated_at, hidden)
-      values (v_id, coalesce((select s.name from public.scores s where s.player_id = v_id order by s.updated_at desc limit 1), h.name),
-              h.score, h.toilet, h.level, h.posted_at, public.player_hidden(v_id))
-      on conflict (player_id, toilet) do update
-        set score      = greatest(public.scores.score, excluded.score),
-            level      = case when excluded.score > public.scores.score then excluded.level else public.scores.level end,
-            updated_at = case when excluded.score > public.scores.score then excluded.updated_at else public.scores.updated_at end;
-      insert into public.score_steps (player_id, toilet, score, level, run_id, at) values (v_id, h.toilet, h.score, h.level, r.run_id, h.posted_at);
-    elsif h.board = 'daily' then
-      insert into public.daily_scores (player_id, day, name, score, level, pipes, submitted_at)
-      values (v_id, h.day, h.name, h.score, h.level, coalesce(h.pipes, 0), h.posted_at)
-      on conflict (player_id, day) do update -- December keeps the higher (plan 17); else the first post stays
-        set score = excluded.score, level = excluded.level, pipes = excluded.pipes, submitted_at = excluded.submitted_at
-        where public.advent_season(excluded.day) and excluded.score > public.daily_scores.score;
-    elsif h.board = 'trial' then -- plan 33: the higher best stays, under the name the player shows now
-      perform pg_advisory_xact_lock(hashtext('trial:' || v_id));
-      insert into public.trial_scores (player_id, trial, rev, name, pipes, posted_at, updated_at)
-      values (v_id, h.trial, h.trial_rev,
-              coalesce((select x.name from public.trial_scores x where x.player_id = v_id order by x.updated_at desc limit 1), h.name),
-              coalesce(h.pipes, h.score), h.posted_at, now())
-      on conflict (player_id, trial, rev) do update
-        set pipes = excluded.pipes, posted_at = excluded.posted_at, updated_at = now()
-        where excluded.pipes > public.trial_scores.pipes;
-    end if;
-    update public.held_scores set released_at = now() where id = h.id;
+                      else false end
+           order by hs.id loop
+    perform public.apply_held_post(v_id, h, r.run_id);
   end loop;
   return true;
 end;
 $$;
 revoke execute on function public.release_run(text, text) from public, anon, authenticated;
+
+-- apply_held_post (plan 77; internal): held post h onto its board as released by run p_run_id, through the rules
+-- release_run always had: the higher score wins (a 🏆 row, with its score_steps row; a 💪 trial), a Daily day keeps
+-- the first and a December day the higher (plan 17). Its name (D4): the one the player shows on that board now when
+-- they have a row there (release_run's rule for 🏆 and 💪 before, now the Daily's too), else the name of their latest
+-- held post on that board (what their own view shows, as own_best; a rename made while posts wait stands), unless
+-- another player now shows under it (name_blocked; a held post blocks nobody, so the name may have gone meanwhile):
+-- then it stays held and the answer is false (release_runless_holds tries it again at the player's next sync). True
+-- when it was released (held_scores.released_at and run_id set). Takes runs:<id> (its callers hold it already), then
+-- board:scores, board:daily:<day> or trial:<id>, the order hold_run keeps.
+create or replace function public.apply_held_post(v_id text, h public.held_scores, p_run_id text)
+returns boolean
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_name text;
+begin
+  perform pg_advisory_xact_lock(hashtext('runs:' || v_id));
+  v_name := case h.board
+              when 'scores' then (select s.name from public.scores s where s.player_id = v_id order by s.updated_at desc limit 1)
+              when 'daily' then (select d.name from public.daily_scores d where d.player_id = v_id order by d.submitted_at desc limit 1)
+              when 'trial' then (select x.name from public.trial_scores x where x.player_id = v_id order by x.updated_at desc limit 1)
+            end;
+  if v_name is null then
+    select coalesce((select x.name from public.held_scores x
+                     where x.player_id = v_id and x.board = h.board and x.released_at is null
+                     order by x.posted_at desc, x.id desc limit 1), h.name)
+    into v_name;
+    if public.name_blocked(public.name_key(v_name), v_id) then
+      return false;
+    end if;
+  end if;
+  update public.held_scores x set released_at = now(), run_id = p_run_id where x.id = h.id and x.released_at is null;
+  if not found then
+    return false;
+  end if;
+  if h.board = 'scores' then
+    perform pg_advisory_xact_lock(hashtext('board:scores'));
+    insert into public.scores (player_id, name, score, toilet, level, updated_at, hidden)
+    values (v_id, v_name, h.score, h.toilet, h.level, h.posted_at, public.player_hidden(v_id))
+    on conflict (player_id, toilet) do update
+      set score      = greatest(public.scores.score, excluded.score),
+          level      = case when excluded.score > public.scores.score then excluded.level else public.scores.level end,
+          updated_at = case when excluded.score > public.scores.score then excluded.updated_at else public.scores.updated_at end;
+    insert into public.score_steps (player_id, toilet, score, level, run_id, at) values (v_id, h.toilet, h.score, h.level, p_run_id, h.posted_at);
+  elsif h.board = 'daily' then
+    perform pg_advisory_xact_lock(hashtext('board:daily:' || h.day::text));
+    insert into public.daily_scores (player_id, day, name, score, level, pipes, submitted_at)
+    values (v_id, h.day, v_name, h.score, h.level, coalesce(h.pipes, 0), h.posted_at)
+    on conflict (player_id, day) do update -- December keeps the higher (plan 17); else the first post stays
+      set score = excluded.score, level = excluded.level, pipes = excluded.pipes, submitted_at = excluded.submitted_at
+      where public.advent_season(excluded.day) and excluded.score > public.daily_scores.score;
+  elsif h.board = 'trial' then -- plan 33: the higher best stays
+    perform pg_advisory_xact_lock(hashtext('trial:' || v_id));
+    insert into public.trial_scores (player_id, trial, rev, name, pipes, posted_at, updated_at)
+    values (v_id, h.trial, h.trial_rev, v_name, coalesce(h.pipes, h.score), h.posted_at, now())
+    on conflict (player_id, trial, rev) do update
+      set pipes = excluded.pipes, posted_at = excluded.posted_at, updated_at = now()
+      where excluded.pipes > public.trial_scores.pipes;
+  end if;
+  return true;
+end;
+$$;
+revoke execute on function public.apply_held_post(text, public.held_scores, text) from public, anon, authenticated;
+
+-- release_runless_holds (plan 77, AUD-270; internal): this player's posts held for want of a run (run_id null: held
+-- with require_run on before their run was stored), or whose run is no longer held (release_run left it held for its
+-- name, D4; a post whose owner-held run is still held waits for release_run), that a stored unheld run now matches, as
+-- post_must_hold matches a post (post_run: a 🏆 post a single run of its 🚽, score and level; a 🌞 post a Daily run of
+-- its day and score; a 💪 post a run of its trial, rev and pipes), go onto their boards through apply_held_post, oldest
+-- first, as released by that run (the latest). Each in a block of its own: one that raises stays held and the rest
+-- still go; one apply_held_post leaves held (D4) is tried again on the next call. The number released. submit_runs
+-- calls it after storing a batch. Takes runs:<id> itself.
+create or replace function public.release_runless_holds(v_id text)
+returns int
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  h public.held_scores%rowtype;
+  v_run text;
+  v_n int := 0;
+begin
+  perform pg_advisory_xact_lock(hashtext('runs:' || v_id));
+  for h in select * from public.held_scores hs
+           where hs.player_id = v_id and hs.released_at is null
+             and (hs.run_id is null
+                  or exists (select 1 from public.run_log r where r.player_id = v_id and r.run_id = hs.run_id and not r.held))
+           order by hs.id loop
+    v_run := public.post_run(v_id, h.toilet, h.score, h.level, h.day, h.trial, h.trial_rev);
+    continue when v_run is null;
+    begin
+      if public.apply_held_post(v_id, h, v_run) then
+        v_n := v_n + 1;
+      end if;
+    exception when others then
+      null; -- this one stays held; the others still go
+    end;
+  end loop;
+  return v_n;
+end;
+$$;
+revoke execute on function public.release_runless_holds(text) from public, anon, authenticated;
 
 -- ===========================================================================
 -- 💪 Trials (plan 33, from 1 Jan 2027): the post, the board and the player's own bests. The table and the
@@ -4375,7 +4475,7 @@ revoke execute on function public.release_run(text, text) from public, anon, aut
 -- the player's rows under another name take this one, plan 71) or that is held, else 'ok'; the game drops its queued post on 'ok' and 'kept'. Held (plan 30, as board_post and
 -- the December Daily do): the post's only matching runs (trial, rev, pipes) are held, or it has none and require_run
 -- is on, so the run row comes first (submit_runs) and the game keeps the post back until its run has gone; a held
--- post is kept in held_scores and changes no row. A raise renames the player's other trial rows, so a rename frees
+-- post is kept in held_scores and changes no row until its run is stored (submit_runs then releases it, plan 77). A raise renames the player's other trial rows, so a rename frees
 -- the old name (name_blocked counts trial names). A post that raises nothing but renames is paced as a raise is; the
 -- 5 s run from the player's last trial post, rename or held post (plan 71).
 create or replace function public.submit_trial_score(p_player_id text, p_name text, p_trial text, p_rev int, p_pipes int)
@@ -7409,7 +7509,7 @@ returns text
 language sql
 immutable
 as $$
-  select 'ee975d19a8b878dc'::text; -- schema stamp
+  select 'd8824e11b1a70826'::text; -- schema stamp
 $$;
 revoke execute on function public.schema_version() from public, authenticated;
 grant  execute on function public.schema_version() to anon;
