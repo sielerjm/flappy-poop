@@ -781,6 +781,13 @@ export const EDUCATION = {
   backupMaxBytes: 1_000_000, // the largest backup a restore reads, file or pasted text (plan 28, 3.1b; a backup of every card is about 20 kB)
 };
 
+// The README's step-by-step tutorials (plan 78), linked from the help pages (plan 80). A slug goes here only once its page
+// is on main (tests/tutorialLinks.test.js checks docs/tutorials/index.json). The pages are in English only.
+export const TUTORIALS = {
+  baseUrl: 'https://github.com/sielerjm/flappy-poop/blob/main/docs/tutorials/',
+  slugs: ['getting-started', 'tournament', 'online-race', 'daily-dump'], // How to play lists them in this order
+};
+
 // Share from the game-over panel (src/share.js): the image's file name, the share
 // sheet title, and the link in the message (always the live game, even from localhost).
 export const SHARE = {

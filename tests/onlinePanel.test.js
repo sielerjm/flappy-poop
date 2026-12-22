@@ -606,10 +606,12 @@ test('Michael 24 Nov: over a running Versus, ? with 🌐 off is the tournament h
   await el('tour-help-btn').click();
   assert.equal(el('tour-title').textContent, t('en', 'tournamentHowTitle'));
   assert.equal(el('tour-help').children.length, t('en', 'tournamentHowBody').split('\n').length);
+  assert.ok(el('tour-help-tutorial').getAttribute('href').endsWith('/docs/tutorials/tournament.md'), 'the tournament tutorial (plan 80)');
   await el('tour-help-ok').click();
   await el('tour-online').click();
   await flush();
   await el('tour-help-btn').click();
   assert.equal(el('tour-title').textContent, t('en', 'onlineHowTitle'));
+  assert.ok(el('tour-help-tutorial').getAttribute('href').endsWith('/docs/tutorials/online-race.md'), 'the online tutorial (plan 80)');
   closeTournamentPanel();
 });

@@ -2327,9 +2327,10 @@ src/
                             createRectGlow(): rounded-rect halo (canvas shadow
                             with the box cut out) for the home user button's "Sign in" prompt.
     helpCard.js             The (?) button and its card (plan 17, 1b.2e, 1c.7): helpButton(scene, x, y, onTap),
-                            helpCard(scene, text, onClose, { title, titleColor, icon }), a rounded panel over a dimmed window with its own ✕
+                            helpCard(scene, text, onClose, { title, titleColor, icon, tutorial }), a rounded panel over a dimmed window with its own ✕
                             (plan 54, Stage 4: an optional bold title in a color, with icon(x, y)'s object at its left);
                             used by the Daily window and the Advent book (its (?) and tap-a-piece cards).
+                            `tutorial: { locale, slug }` (plan 80) adds a link to that README tutorial under the text.
     snowfall.js             Snow (plan 17): createSnowfall(scene, area, snow, rng) (36 white dots drifting down,
                             `TUNING.advent.snow`; { setVisible, destroy }; null under prefers-reduced-motion,
                             prefersReducedMotion), makeFlakes, stepFlakes (pure; optional rng: a recycled flake re-enters at a fresh x, plan 57). One renderer for the home screen and
@@ -3242,7 +3243,7 @@ src/
                             then one row per tray button left to right (ⓘ 🌐 💬 🏆 🔊 ⚙;
                             the 🔊 Sound row also carries the iPhone Silent-mode note)
                             (howToItems; the pipe icon is a cropped cap slice, the rows
-                            from levels on are emoji: EMOJI_ROWS) and a feedback link, inside createScrollView(). Ready-screen How
+                            from levels on are emoji: EMOJI_ROWS), the README tutorials' links (tutorialItems, plan 80) and a feedback link, inside createScrollView(). Ready-screen How
                             to play is readyHit()'s 'howto' box, so it does not start a run.
                             Opened from About, X/Esc/tap-outside closes HowTo and
                             About together. useAdvancedWrap on body text.
@@ -4563,6 +4564,7 @@ tests/                      node --test (schema.test.js, schemaOnline.test.js, s
                             launched. Kept-on-purpose items sit in its allowlists with a
                             reason (ALLOWED_EXPORTS: the test hooks); an entry that stops
                             being true fails; self-tests prove each scanner can fail
+  tutorialLinks.test.js     The in-game tutorial links (plan 80): every slug is a page in this tree, a new tab only
   tutorialShots.test.js     tools/tutorial_shots.mjs (plan 78): spec checks and refusals
                             (no live board, no ?onlinetest), image names, pins, --check
                             on temp fixtures (missing, unlinked, over-size, Liquid), the
@@ -5483,7 +5485,11 @@ only owner waits left, every step finished), then from its Status words (parked,
 - A change to a screen a tutorial shows (a spec in `docs/tutorials/specs/` names it) → re-shoot
   that tutorial (`node tools/tutorial_shots.mjs <slug>`), Read the new images, fix the page's
   text and alt text, and run `node tools/tutorial_shots.mjs --check all` before the push.
-  A new tutorial → a page, a spec, its slug in `docs/tutorials/index.json` and a README link.
+  A new tutorial → a page, a spec, its slug in `docs/tutorials/index.json` and a README link, then
+  (same push or later, never before) its in-game link: the slug in `TUTORIALS.slugs` (`src/config.js`),
+  a row in `tutorialItems` (`src/i18n.js`) and, if its mode has a (?), that card's link
+  (`helpCard`'s `tutorial`, or `tour-help-tutorial` in the tournament panel). `openNewTab` opens it,
+  never the game's own tab (`tests/tutorialLinks.test.js`, plan 80).
 - Multi-step work worth planning → a numbered markdown plan in `.claude/plans/`
   (next free `NN-`, `Created:` date inside) plus a row in `.claude/plans/ROADMAP.md`;
   when Status is complete, move it into `.claude/plans/Archive/` and mark the row.

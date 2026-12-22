@@ -4,9 +4,9 @@
 
 import { isLocale, DEFAULT_LOCALE, t } from './i18n.js';
 import { createJsonStore } from './store.js';
-import { TUNING, LEADERBOARD } from './config.js';
+import { TUNING, LEADERBOARD, TUTORIALS } from './config.js';
 
-export const VERSION = '0.43.0'; // bumped when art under an existing name changes (Boot's ?v= cache-bust)
+export const VERSION = '0.43.1'; // bumped when art under an existing name changes (Boot's ?v= cache-bust)
 /** The version line (About, How to play and Settings only: VERSION_LINE_OVERLAYS): `v{VERSION} beta` in the locale's words (i18n versionLine); What's new passes older versions. */
 export function versionText(locale, version = VERSION) {
   return t(locale, 'versionLine').replace('{version}', version);
@@ -292,6 +292,19 @@ export function openExternalUrl(url, api = globalThis) {
     return 'navigate';
   }
   return 'none';
+}
+
+/**
+ * openExternalUrl in a new tab or not at all: its same-tab fallback would navigate the game away and lose the run or
+ * the lobby. Returns 'window' or 'none'.
+ */
+export function openNewTab(url, api = globalThis) {
+  return openExternalUrl(url, { open: (...args) => api.open?.(...args) });
+}
+
+/** A README tutorial's page on GitHub (plan 80); null for a slug that is not in TUTORIALS. */
+export function tutorialUrl(slug, { baseUrl, slugs } = TUTORIALS) {
+  return slugs.includes(slug) ? `${baseUrl}${slug}.md` : null;
 }
 
 /** Deterministic PRNG (mulberry32). Returns a function in [0, 1). */

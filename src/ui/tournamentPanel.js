@@ -42,7 +42,7 @@
 import { FIELD, LEADERBOARD, TUNING as T } from '../config.js';
 import { browserStorage } from '../store.js';
 import { t } from '../i18n.js';
-import { createRng, dailyDay, fieldWidth, focusNearest, focusStep } from '../logic.js';
+import { createRng, dailyDay, fieldWidth, focusNearest, focusStep, tutorialUrl } from '../logic.js';
 import { createOnlineLobby } from '../onlineLobby.js';
 import { parseCode } from '../online.js';
 import { ONLINE_HOST_KEY, raceStartPlan, resumePlan } from '../onlineRace.js';
@@ -109,6 +109,8 @@ ${panelFrameCss(PANEL_ID, { width: 560 })}
 #${PANEL_ID} .podium p { margin: 8px 0; font-size: 22px; text-align: center; }
 #${PANEL_ID} .saved { margin: 12px 0 0; font-size: 14px; text-align: center; color: #c9b8dc; }
 #${PANEL_ID} .help p { margin: 0 0 10px; font-size: 16px; line-height: 1.4; }
+#${PANEL_ID} .tutorial { margin: 0; text-align: center; }
+#${PANEL_ID} .tutorial a { display: inline-block; padding: 10px 12px; font-size: 16px; font-weight: bold; color: #f8a0c8; }
 #${PANEL_ID} .status { min-height: 1.4em; margin: 10px 0 0; font-size: 14px; color: #c9b8dc; }
 #${PANEL_ID} .status.error { color: #ff8da8; }
 #${PANEL_ID} .slot button.who { padding: 4px 0; text-align: left; font-weight: normal; color: #ffffff; background: transparent; }
@@ -1052,9 +1054,10 @@ function showHelp() {
   setStatus('');
   // 🌐 on (plan 39, Michael 24 Nov): how to invite and join first, then a line on tournaments; 🌐 off: the tournament's own.
   const [titleKey, bodyKey] = online?.on ? ['onlineHowTitle', 'onlineHowBody'] : ['tournamentHowTitle', 'tournamentHowBody']; // named whole: tests/orphans.test.js reads them
+  const tutorial = h('a', { id: 'tour-help-tutorial', href: tutorialUrl(online?.on ? 'online-race' : 'tournament'), target: '_blank', rel: 'noopener noreferrer' }, tr('tutorialLink')); // plan 80
   const ok = h('button', { type: 'button', id: 'tour-help-ok', 'data-primary': '' }, tr('tournamentGotIt'));
   ok.addEventListener('click', () => leaveHelp());
-  show(tr(titleKey), { close: true }, h('div', { class: 'help', id: 'tour-help' }, ...tr(bodyKey).split('\n').map((line) => h('p', {}, line))), h('div', { class: 'actions' }, ok));
+  show(tr(titleKey), { close: true }, h('div', { class: 'help', id: 'tour-help' }, ...tr(bodyKey).split('\n').map((line) => h('p', {}, line))), h('p', { class: 'tutorial' }, tutorial), h('div', { class: 'actions' }, ok));
 }
 
 function leaveHelp() {

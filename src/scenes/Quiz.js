@@ -1,6 +1,6 @@
 import '../phaserReady.js'; // first: Phaser exists before this module runs (plan 35, 1.2)
 import { GAME_HEIGHT, LEVELS, TUNING as T } from '../config.js';
-import { canRestart, chromeIntent, fitScale, issueUrl, openExternalUrl, wrapCjk } from '../logic.js';
+import { canRestart, chromeIntent, fitScale, issueUrl, openNewTab, wrapCjk } from '../logic.js';
 import { createFocus, pressable } from '../ui/focus.js';
 import { createGlow, createRectGlow } from '../ui/glow.js';
 import { createCountLine } from '../ui/countLine.js';
@@ -347,7 +347,7 @@ export class Quiz extends Phaser.Scene {
    * game away and lose the run, so it is not offered one. 'window' when a tab opened, else 'none'.
    */
   openUrl(url) {
-    return openExternalUrl(url, { open: (...args) => globalThis.open?.(...args) });
+    return openNewTab(url);
   }
 
   /**

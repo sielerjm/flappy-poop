@@ -217,7 +217,7 @@ export class Daily extends Phaser.Scene {
   /** The (?) card (December): the 🎅 choice and the Advent rules, over this popup; not an overlay of its own. */
   openHelp() {
     if (this.helpOpen || !isTopOverlay(this)) return;
-    this.help = helpCard(this, t(this.locale, 'dailyHelp'), () => this.closeHelp());
+    this.help = helpCard(this, t(this.locale, 'dailyHelp'), () => this.closeHelp(), { tutorial: { locale: this.locale, slug: 'daily-dump' } });
     this.helpOpen = true;
   }
 
