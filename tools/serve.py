@@ -1,24 +1,27 @@
 #!/usr/bin/env python3
 """serve.py — serve the repo root and print laptop + phone URLs.
 
-Created by Michael Sieler. Last updated: 2026-11-07.
+Created by Michael Sieler. Last updated: 2026-12-20 (plan 75: --port, --root, threaded).
 
-Input:  none (serves the repository root).
-Output: http.server on 0.0.0.0:8000; prints http://localhost:8000 and any
-        LAN IPv4 as http://<ip>:8000 so a phone on the same Wi-Fi can connect.
+Usage:  python3 tools/serve.py [--port 8000] [--root DIR]
+Input:  the folder to serve (default: this repository's root), so a worktree
+        serves itself on its own port.
+Output: a threaded http.server on 0.0.0.0:<port>; prints http://localhost:<port>
+        and any LAN IPv4 as http://<ip>:<port> so a phone on the same Wi-Fi can connect.
         localhost on a phone is the phone itself, not this laptop.
         Every response carries Cache-Control: no-store, so a reload never mixes
         cached ES modules with fresh ones (an old scene file with a new config.js
         looked like a broken leaderboard once). GitHub Pages caches for ~10 min;
         there, Settings > Reload game refetches.
 """
+import argparse
 import http.server
 import os
 import socket
 import socketserver
 from pathlib import Path
 
-PORT = 8000
+DEFAULT_PORT = 8000
 HOST = "0.0.0.0"
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -44,8 +47,12 @@ def lan_ips():
     return ips
 
 
-class ReuseTCPServer(socketserver.TCPServer):
+class ReuseThreadingServer(socketserver.ThreadingMixIn, socketserver.TCPServer):
+    """One thread per request (as http.server.ThreadingHTTPServer), so several Chromes loading
+    the game at once, or one stalled connection, never queue the rest."""
+
     allow_reuse_address = True
+    daemon_threads = True
 
 
 class NoStoreHandler(http.server.SimpleHTTPRequestHandler):
@@ -57,8 +64,17 @@ class NoStoreHandler(http.server.SimpleHTTPRequestHandler):
         super().end_headers()
 
 
+def parse_args(argv=None):
+    parser = argparse.ArgumentParser(description="Serve a checkout with no caching.")
+    parser.add_argument("--port", type=int, default=DEFAULT_PORT, help="port to listen on (default 8000)")
+    parser.add_argument("--root", default=str(ROOT), help="folder to serve (default: this repository)")
+    return parser.parse_args(argv)
+
+
 def main():
-    os.chdir(ROOT)
+    args = parse_args()
+    PORT = args.port
+    os.chdir(Path(args.root).expanduser().resolve())
     print(f"Laptop:  http://localhost:{PORT}")
     ips = lan_ips()
     if ips:
@@ -66,8 +82,8 @@ def main():
             print(f"Phone:   http://{ip}:{PORT}  (same Wi-Fi; not localhost)")
     else:
         print("Phone:   could not detect a LAN IP; check System Settings > Wi-Fi")
-    print("Ctrl-C to stop.")
-    with ReuseTCPServer((HOST, PORT), NoStoreHandler) as httpd:
+    print("Ctrl-C to stop.", flush=True)
+    with ReuseThreadingServer((HOST, PORT), NoStoreHandler) as httpd:
         try:
             httpd.serve_forever()
         except KeyboardInterrupt:

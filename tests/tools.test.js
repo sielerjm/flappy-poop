@@ -133,3 +133,55 @@ test('the smoke never reaches the live project: blocked before the first load, e
   assert.match(smokeSrc, /ok\(hits\.length === 0,/, 'the last checks want none');
   assert.match(smokeSrc, /__flappyBoard/, 'and the page booted with no board');
 });
+
+test('headless_check reads Chrome\'s DevTools port from DevToolsActivePort (plan 75, 75.3)', async () => {
+  const { parseDevToolsActivePort } = await import('../tools/headless_check.mjs');
+  assert.equal(parseDevToolsActivePort('53917\n/devtools/browser/0b7c-uuid\n'), 53917);
+  assert.equal(parseDevToolsActivePort('9222'), 9222);
+  assert.equal(parseDevToolsActivePort(''), null); // Chrome has not written it yet
+  assert.equal(parseDevToolsActivePort('0\n/devtools/browser/x'), null);
+  assert.equal(parseDevToolsActivePort('70000\n'), null);
+  assert.equal(parseDevToolsActivePort('not a port\n'), null);
+});
+
+test('headless_check launches Chrome on DevTools port 0 with a profile named by shard (plan 75, 75.3)', async () => {
+  const { profilePrefix } = await import('../tools/headless_check.mjs');
+  assert.equal(profilePrefix({}), 'flappy-smoke-u-'); // unslotted: not exempt from another run's busy scan
+  assert.equal(profilePrefix({ FLAPPY_SMOKE_SHARD: '3' }), 'flappy-smoke-s3-');
+  assert.equal(profilePrefix({ FLAPPY_SMOKE_SHARD: '../x' }), 'flappy-smoke-u-'); // only a plain number names a shard
+  assert.match(smokeSrc, /--remote-debugging-port=0/);
+  assert.ok(!/9300 \+ Math\.floor\(Math\.random/.test(smokeSrc), 'no random fixed port: two runs could pick the same one');
+});
+
+test('smoke timing (plan 75, 75.6): the load factor is the median frame interval over 60 fps, between 1 and 3', async () => {
+  const { loadFactorFrom } = await import('../tools/headless_check.mjs');
+  assert.equal(loadFactorFrom([]), 1); // nothing measured yet
+  assert.equal(loadFactorFrom([16.7, 16.6, 16.8]), 1); // a full frame rate is never below 1
+  assert.equal(loadFactorFrom([33.3, 33.4, 33.4, 200]), 2); // the median, so one long stall does not set it
+  assert.equal(loadFactorFrom([100, 120, 140]), 3); // capped at 3
+  assert.equal(loadFactorFrom([25, 25, 25]), 1.5);
+});
+
+test('smoke timing (plan 75, 75.6): budgets and differences grow with the factor, frame counts shrink, bounds and windows stay', async () => {
+  const { scaleTiming } = await import('../tools/headless_check.mjs');
+  assert.equal(scaleTiming('budget', 5000, 1), 5000);
+  assert.equal(scaleTiming('budget', 5000, 2.5), 12500);
+  assert.equal(scaleTiming('budget', 30, 1.5), 45); // a poll count
+  assert.equal(scaleTiming('budget', 7, 1.5), 11); // rounded up: never fewer polls than asked
+  assert.equal(scaleTiming('absdiff', 50, 2), 100);
+  assert.equal(scaleTiming('frames', 60, 2), 30);
+  assert.equal(scaleTiming('frames', 30, 1.5), 20);
+  assert.equal(scaleTiming('lower', 900, 3), 900);
+  assert.equal(scaleTiming('window', 100, 3), 100);
+  assert.throws(() => scaleTiming('nap', 1, 1), /class/);
+});
+
+test('smoke timing (Stage 2 review): a sample is the mean frame interval over a wall second, from loop.frame', async () => {
+  const { frameIntervalFrom } = await import('../tools/headless_check.mjs');
+  assert.equal(frameIntervalFrom({ frame: 100, at: 0 }, { frame: 160, at: 1000 }), 1000 / 60);
+  assert.equal(frameIntervalFrom({ frame: 100, at: 0 }, { frame: 130, at: 1000 }), 1000 / 30);
+  assert.equal(frameIntervalFrom({ frame: 100, at: 0 }, { frame: 100, at: 1000 }), 1000, 'no frame in a second: the whole second');
+  assert.equal(frameIntervalFrom({ frame: 500, at: 0 }, { frame: 3, at: 1000 }), null, 'a reload restarts the count: no sample');
+  assert.equal(frameIntervalFrom(null, { frame: 3, at: 1000 }), null);
+  assert.equal(frameIntervalFrom({ frame: 1, at: 0 }, { frame: null, at: 1000 }), null);
+});

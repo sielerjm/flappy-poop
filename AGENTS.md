@@ -4093,7 +4093,10 @@ tests/                      node --test (schema.test.js, schemaOnline.test.js, s
                             the 📚 glyph's box (educationInfo: thumb-sized, clear of
                             the track, hit before the switch)
   serve.test.js             npm start points at tools/serve.py; bind + URL print;
-                            the no-store handler
+                            the no-store handler; --port and --root (plan 75)
+  smoke_slots.test.js       smoke_run.mjs's Chrome slots (take, wait, stale, race, release), --shards,
+                            the busy scan beside held slots, autoTrim (plan 75)
+  smoke_shards.test.js      tools/smoke_shards.mjs: needs groups and the shard planner (plan 75)
   leaderboard.test.js       LEADERBOARD config shape (limit 25, visibleRows 14); submitScore headers / body /
                             400 / throw / timeout; disabled config makes no request;
                             fetchTop parsing + order; fetchRank; submitPlan matrix
@@ -4538,7 +4541,7 @@ tests/                      node --test (schema.test.js, schemaOnline.test.js, s
                             reads GAME_WIDTH (the field is this.scale.width), and
                             Play.js reads this.scale.width only to fit the field (its
                             world is this.fieldW: a half of the canvas in a match).
-  smoke_run.test.js         tools/smoke_run.mjs and tools/smoke_map.mjs (41 tests): lock and wait, busy
+  smoke_run.test.js         tools/smoke_run.mjs and tools/smoke_map.mjs: the old lock, busy
                             check, server handling, --changed mapping, exit codes, the summary format
                             (with its ARTIFACTS line); every smoke section is placed in MAP or ALWAYS.
   smoke_artifacts.test.js   tools/smoke_artifacts.mjs (14 tests): folder choice and pruning, file names,
@@ -4606,7 +4609,12 @@ tools/
   publish_plans.py          The owner's pinned plans page (17 Dec 2026): renders .claude/plans/ (roadmap,
                             conventions, every plan on it) into Claude outputs/plans/index.html; a session
                             publishes it at each stop ("The plans page" under How to work on it).
-  serve.py                  npm start: bind 0.0.0.0:8000, print laptop + phone URLs;
+  smoke_shards.mjs          plan 75: needsGroups (sections chained by needs stay together) and
+                            planShards (longest first onto the lightest shard, by smoke_times.json).
+  smoke_times.json          each section's seconds in a serial full run; refresh from a serial run's
+                            "section times (s):" line.
+  load_burn.mjs             node tools/load_burn.mjs <cores> [--max=50m]: busy CPU load for timing proofs.
+  serve.py                  npm start: bind 0.0.0.0:8000 (--port, --root: plan 75, threaded), print laptop + phone URLs;
                             NoStoreHandler sends Cache-Control: no-store on every
                             response so a reload never serves a mix of cached and
                             fresh ES modules (an old scene with a new config.js
@@ -4656,8 +4664,8 @@ tools/
                             *.supabase.co unresolvable. Check 1's probe aims at the shipped Supabase URL, read in Node, and a check confirms the page booted with no board on a dev host (763a8ce). Covers registration after the lazy sounds,
                             an offline launch, a same-VERSION push, a VERSION bump, Reload online
                             and offline, ?nosw, the kill switch, and that no cross-origin request
-                            passes through the worker. Run it through smoke-runner after the smoke,
-                            never beside one (the wrapper's lock does not cover sw_check).
+                            passes through the worker. Run it with the four smoke slots held
+                            (smoke_run.mjs slot take --owner swcheck --n 4), never beside a smoke.
   schema_check.mjs          npm run schema:check: which db/schema.sql the live database
                             last ran (its schema_version(), one read-only call): this
                             file, the fixture's (this file has changes to apply),
@@ -4710,12 +4718,16 @@ tools/
                             invites; line 14: teardown; a test project expects 13 of 14, live 14 of 14); each session unlinks itself; never a
                             secret key. tests/onlineLiveCheck.test.js covers it.
   smoke_run.mjs             npm run smoke:run [-- --only=a,b | --changed[=base] | --date=YYYY-MM-DD |
-                            --force | --wait=<s> | --stall=<s> | --artifacts=<dir>]: wraps
-                            headless_check.mjs for agents.
-                            One machine-wide lock (/tmp/flappy-smoke.lock; a second run waits up to
-                            --wait=600 s, then ends busy); a busy check for other smoke or screenshot
-                            drivers and headless Chrome; uses the server at --url (default
-                            http://localhost:8000) or starts tools/serve.py and stops only that one;
+                            --force | --wait=<s> | --stall=<s> | --artifacts=<dir> |
+                            --shards=auto|1-4 | --snapshot=<rev>]: wraps headless_check.mjs for agents
+                            (plan 75). Four Chrome slots for the whole Mac (/tmp/flappy-smoke.slots;
+                            a run takes one per shard and waits up to --wait=600 s for them, then ends
+                            busy); auto splits a full run into 4 shards (2 when only 2 slots are free,
+                            never 3) by tools/smoke_shards.mjs and tools/smoke_times.json; a busy
+                            check for sw_check, screenshot drivers and any headless Chrome not on a
+                            held slot; --snapshot runs a commit from a temp copy on a free port; uses
+                            the server at --url (default http://localhost:8000) or starts
+                            tools/serve.py --port --root and stops only that one;
                             refuses a server serving another checkout; a 3-minute stall watchdog.
                             Prints LOG: and SUMMARY: paths first, ends with at most 15 lines (RESULT
                             pass|fail|error|busy|none, COMMAND, COUNTS, FAILED, FIRST FAILURE, LOG,
@@ -5113,12 +5125,15 @@ npm start         # tools/serve.py: http://localhost:8000 plus a printed
 #   with a variable physics step, to A/B the fixed one (plan 20). Debug only; numbers also on
 #   globalThis.__flappyPerf.summary().
 npm run smoke:run                  # the smoke agents use, started in the background by the main session
-                                   # (one wait for the exit, then read the summary): one machine-wide lock,
-                                   # a busy check, a summary of at most 15 lines; the full run is about 16 min
+                                   # (one wait for the exit, then read the summary): 4 shards on the Mac's 4
+                                   # Chrome slots, a busy check, a summary of at most 15 lines; about 6 min
+npm run smoke:run -- --shards=1    # one Chrome, about 20 min: the run that still checks speed (see below)
+npm run smoke:run -- --snapshot=HEAD   # a commit from a temp copy, so the worktree stays free to edit
+node tools/smoke_run.mjs slot list     # who holds the Chrome slots; slot take --owner X [--n N] / slot release --owner X
 npm run smoke:run -- --changed     # only the sections the files changed since main map to
 npm run smoke:run -- --only=wide,pad   # just those (plus what they need)
-npm run smoke     # the bare runner, no lock: headless Chrome drives the real game
-                  # (needs Google Chrome; CHROME=/path overrides), about 16 min.
+npm run smoke     # the bare runner, no slot (another smoke:run sees it as busy): headless Chrome drives the real game
+                  # (needs Google Chrome; CHROME=/path overrides), about 20 min. The smoke's Chrome runs with --mute-audio.
 npm run smoke -- --list            # the sections and what each needs
 node tools/sw_check.mjs   # the service worker in its own headless Chrome (see "Service worker")
 uv run --with pillow python3 tools/process_art.py   # rebuild poop set / items / bean from assets/src/
@@ -5143,8 +5158,19 @@ call it done (it catches exceptions inside scenes and a dead game loop, which
 and audio; don't report those as tested. A subset skips sections, so it never stands
 in for the full run. The full smoke runs once per branch, on the tip offered for merge or
 push, and again only if that tip changes; a stage end inside a branch no longer runs it
-by itself. `tools/smoke_run.mjs` holds the lock (`/tmp/flappy-smoke.lock`; a second run
-waits up to `--wait=600` s, then ends busy), so no session waits by hand. A full run that
+by itself. `tools/smoke_run.mjs` takes Chrome slots (four for the whole Mac,
+`/tmp/flappy-smoke.slots`; a second run waits up to `--wait=600` s for free ones, then ends
+busy), so no session waits by hand. It ends busy at once if a headless Chrome not on a held slot
+runs (a previewer, sw_check, another project's Playwright). Two full runs do not share the Mac:
+eight Chromes at once failed timing checks in plan 75, so the second waits. A pid's slot frees
+when the pid exits; a `slot take --owner` slot after 30 min; a stuck one by removing
+`/tmp/flappy-smoke.slots/slot-<n>`.
+Timing checks scale by a load factor (frames the page ran per wall second, capped at 3x; each
+shard prints `timing: load factor …`). A sharded run reads about 1.4 to 2.3 on an idle Mac, so its
+budgets are looser; `--shards=1` on a quiet Mac still checks speed, and is the rerun for a timing
+fail in a sharded run. A sharded total is the serial total plus 21 boot checks per extra shard
+(1290 at 4); compare runs by section. After a section is added or changes length, refresh
+`tools/smoke_times.json` from a serial run's `section times (s):` line. A full run that
 already passed on the same clean tree in the last 24 h ends at once with
 `RESULT: pass (recorded)`; `--force` runs it again. `tests/smoke_run.test.js` covers it.
 A failed section leaves evidence in `os.tmpdir()/flappy-smoke-artifacts-<run id>/` (the 5
@@ -5176,9 +5202,10 @@ Before a push (the 2026-11-15-c audit's open item; `npm run push` does the stamp
 - Art or a sound changed under an existing name needs a `VERSION` bump (their URLs carry `?v=`, not
   a hash), or a cached page keeps the old file.
 - Run the full `npm run smoke:run` and `node tools/sw_check.mjs`, then `npm run push`. A recorded
-  pass of the full smoke on the same clean tree stands. The wrapper's lock waits when another
-  session is running a smoke; do not wait by hand for it. The lock does not cover sw_check: start it
-  only after the wrapper has exited and `/tmp/flappy-smoke.lock` is gone.
+  pass of the full smoke on the same clean tree stands. The wrapper waits for Chrome slots when
+  another session is running a smoke; do not wait by hand for it. sw_check takes no slot itself:
+  hold all four for it (`node tools/smoke_run.mjs slot take --owner swcheck --n 4`, then
+  `slot release --owner swcheck`) after the wrapper has exited.
 
 Commits follow `type(scope): summary` (`feat`, `fix`, `docs`, `chore`, `test`, `tune`,
 `refactor`, `audit`); a step of a plan adds `step n/N` to the scope. Keep it. `audit` is for a

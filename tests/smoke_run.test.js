@@ -298,7 +298,7 @@ const LS_FILES = [
 ].join('\n');
 const URL_ = 'http://localhost:8000';
 
-test('treeKey: a sha256 hex that changes with one blob hash, the date, only and url', () => {
+test('treeKey: a sha256 hex that changes with one blob hash, the date and only, not the url', () => {
   const base = treeKey(LS_FILES, { url: URL_ });
   assert.match(base, /^[0-9a-f]{64}$/);
   assert.equal(treeKey(LS_FILES, { url: URL_ }), base, 'same input, same key');
@@ -310,7 +310,7 @@ test('treeKey: a sha256 hex that changes with one blob hash, the date, only and 
   assert.notEqual(treeKey(LS_FILES, { url: URL_, date: '2026-12-25' }), treeKey(LS_FILES, { url: URL_, date: '2026-12-26' }));
   assert.notEqual(treeKey(LS_FILES, { url: URL_, only: ['home'] }), base, 'only');
   assert.notEqual(treeKey(LS_FILES, { url: URL_, only: ['home'] }), treeKey(LS_FILES, { url: URL_, only: ['home', 'levels'] }));
-  assert.notEqual(treeKey(LS_FILES, { url: 'http://localhost:8001' }), base, 'url');
+  assert.equal(treeKey(LS_FILES, { url: 'http://localhost:8001' }), base, 'no url in the key since plan 75 (any port passes the same tree)');
 });
 
 test('isCleanTree: only empty porcelain output is clean; modified and untracked lines are dirty', () => {
@@ -434,7 +434,7 @@ test('planRun: an empty --changed selection never passes (mode none)', () => {
 
 test('parseRunArgs: defaults', () => {
   assert.deepEqual(parseRunArgs([]), {
-    url: 'http://localhost:8000', only: null, changed: null, date: null, force: false, waitMs: 600000, stallMs: 180000,
+    url: 'http://localhost:8000', only: null, changed: null, date: null, force: false, waitMs: 600000, stallMs: 180000, shards: 'auto', snapshot: null,
   });
 });
 
@@ -595,4 +595,14 @@ test('formatSummary: an ARTIFACTS line within 15 lines, even with 50 failures an
   }
   const pass = formatSummary({ result: 'pass', counts: '3 checks', log: '/tmp/l.log' });
   assert.ok(!pass.includes('ARTIFACTS'), 'no ARTIFACTS line without a folder');
+});
+
+test('localServeArgs: serve.py on the URL\'s own port and this checkout for any local http URL, null otherwise (plan 75, 75.4)', async () => {
+  const { localServeArgs } = await import('../tools/smoke_run.mjs');
+  assert.deepEqual(localServeArgs('http://localhost:8000', '/r'), ['tools/serve.py', '--port', '8000', '--root', '/r']);
+  assert.deepEqual(localServeArgs('http://localhost:8085', '/w/plan75'), ['tools/serve.py', '--port', '8085', '--root', '/w/plan75']);
+  assert.deepEqual(localServeArgs('http://127.0.0.1:8086/', '/r'), ['tools/serve.py', '--port', '8086', '--root', '/r']);
+  assert.equal(localServeArgs('https://localhost:8085', '/r'), null); // serve.py speaks http only
+  assert.equal(localServeArgs('http://example.com:8085', '/r'), null);
+  assert.equal(localServeArgs('http://localhost', '/r'), null); // no port: 80 is not ours to take
 });

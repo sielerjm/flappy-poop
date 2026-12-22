@@ -20,7 +20,7 @@
 // (the Phaser.Game handle main.js exposes for exactly this).
 
 import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { LEADERBOARD } from '../src/config.js';
@@ -113,24 +113,24 @@ export const SECTIONS = [
   { name: 'level1', needs: [], about: "level 1's scripted pairs and still pickups; the finish-line texture" },
   { name: 'howto-seen', needs: ['overlays'], about: 'opening How to play stops the ? pulse and stamps this build' },
   { name: 'run', needs: [], about: 'a run starts; the leaderboard mid-run pauses it; the reopen race; board names fit (stubbed rows, the widest names)' },
-  { name: 'farts', about: 'probiotic HUD and its pulse, score popups, normal and super fart, the glow texture' },
-  { name: 'levels', about: "finish line → level break, overlays in the break, the shop, a fart cut at level 2's line" },
-  { name: 'mystery', about: "mystery boxes and draws, the guaranteed kernel and purse, a sweeping gap item, the level bar" },
-  { name: 'death', about: 'death clears coins and power-ups; the game-over run summary' },
-  { name: 'share', about: 'game-over share: the share card, Share through a stubbed navigator.share, cancel, download, Home' },
+  { name: 'farts', needs: ['home', 'run'], about: 'probiotic HUD and its pulse, score popups, normal and super fart, the glow texture' },
+  { name: 'levels', needs: ['farts'], about: "finish line → level break, overlays in the break, the shop, a fart cut at level 2's line" },
+  { name: 'mystery', needs: ['levels'], about: "mystery boxes and draws, the guaranteed kernel and purse, a sweeping gap item, the level bar" },
+  { name: 'death', needs: ['mystery'], about: 'death clears coins and power-ups; the game-over run summary' },
+  { name: 'share', needs: ['death'], about: 'game-over share: the share card, Share through a stubbed navigator.share, cancel, download, Home' },
   { name: 'pad', needs: [], about: 'the gamepad on Play, overlays and the save panel; the tray and game-over rings' },
   { name: 'pad-overlays', needs: [], about: "the controller inside every overlay's ring" },
   { name: 'pipes-after-over', needs: [], about: 'after a game over, new pipes still use the full pipe texture' },
   { name: 'skip', needs: ['pipes-after-over'], about: "the 🏁 skip (test mode's since plan 28, 4.6: boxes no longer hold it) under a postbiotic into level 4" },
   { name: 'final', needs: ['skip'], about: 'the final level: crossing the rectum line wins the run' },
-  { name: 'testmode', about: 'test mode: trigger word, start level, Invincible, power-ups, nothing recorded, Exit' },
-  { name: 'wide', about: 'the wide field: re-fit, column chrome, pre-fill and sweep-in, resize and rotation' },
+  { name: 'testmode', needs: ['home', 'pad'], about: 'test mode: trigger word, start level, Invincible, power-ups, nothing recorded, Exit' },
+  { name: 'wide', needs: ['testmode'], about: 'the wide field: re-fit, column chrome, pre-fill and sweep-in, resize and rotation' },
   { name: 'versus-join', needs: [], about: 'two players: the 👥 toggle, the lobby, a race\'s join screen, claims, countdown (a press in its perfect window books the start boost, plan 74), routed input, leaving' },
   { name: 'versus-match', needs: [], about: 'two players: shared pause (Resume, Quit), level sync and ready check, the count\'s last-step lock (Too early!, the hold, Perfect start!; plan 74), catch-up, respawn, result, the result panel\'s gate, the smoke\'s rematch' },
   { name: 'versus-ghost', needs: [], about: "two players: the ghost at the distance gap and the rival marker on the level bar" },
   { name: 'tournament', needs: [], about: '🏅 tournament (every two-player session): the lobby (guest, pasted code, host, help), the pad in the panel, seeding (↑ ↓, 🎲, drag), the 🏅 pill in a level break, Bracket / Continue after a race, the podium, abandon to the lobby, two players; each race post backed by its half\'s run (2.8); plan 74: Up next before each race, a named guest, Recent and Same players as last time across a reload, the picker\'s forget; guest Save (the name check stubbed): the code\'s id seated, kept in Recent across a reload, the host\'s save untouched' },
   { name: 'daily', needs: [], about: "🌞 Daily Dump: the day's level and shared course, endless (no finish line), no coins or skips, the attempt claimed at the start and final at the crash, nothing on the 🏆 lists, an abandoned run finalised; a run that crosses no pipe gives the attempt back (at its crash, or cut off, at the next sync), and its panel's Play again starts the day's run again" },
-  { name: 'profile', about: "player profiles (plan 08): the own profile (local counters, a locked badge's progress), another player's from a stubbed player_stats (with their day streaks, 34.14), the explanation card (a badge, a career cell, by mouse and controller), the wheel and a drag, the controller walking the grid, not found, offline, a board name opening a profile (not on a drag), the sign-in gate (no username), the save panel's Profile button" },
+  { name: 'profile', needs: ['share'], about: "player profiles (plan 08): the own profile (local counters, a locked badge's progress), another player's from a stubbed player_stats (with their day streaks, 34.14), the explanation card (a badge, a career cell, by mouse and controller), the wheel and a drag, the controller walking the grid, not found, offline, a board name opening a profile (not on a drag), the sign-in gate (no username), the save panel's Profile button" },
   { name: 'education-unlock', needs: [], about: "📚 for everyone (plan 28, 2.3; the section keeps its old name): the 📚 switch from the first boot and remembered across a restart, the old word refused as a name with its line, the off switch hiding 📚, 👥 and 📚 never on together on a wide window, an education run recording nothing, a Daily Dump never an education run, each DOM window inside an iPhone's faked safe area (plan 28, 4.1), the 📚 popup's Show / Hide remembered (4.2)" },
   { name: 'education-quiz', needs: [], about: "📚 the quiz card (plan 21) in an education run's level break: the 📚 pill and its hint, the card answered by tap, key and controller (each answer saved to its card), corn for a right answer by the card's kind (3 / 2 / 1) and none for a wrong one, Next held after a wrong answer, taps under it ignored, every bank card fitting the card, Esc closing it with the resume lockout, the shop at the level's prices" },
   { name: 'education-revive', needs: [], about: "📚 the revive after an education crash (plan 21): three misses end the run with the field and score untouched; wrong then right then Fly on revives without the power-ups at the penalty; a full streak gives coins and power-ups back; nothing lost skips the choice; Quit, warned on every card (plan 26, A2); Esc cannot close it; the field refills at the first right answer and Fly on goes straight on (plan 22)" },
@@ -224,6 +224,91 @@ const CHROME_CANDIDATES = [
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+/*
+ * Timing classes (plan 75, 75.5 and 75.6, D1 (a)). Every load-sensitive limit or wait the smoke knows of
+ * goes through one of these, so a busy machine is handled here and a reader can see which kind of
+ * timing a check leans on. The inventory, site by site, is in plan 75's log.
+ *   tBudget(n)   upper budget: something must happen within n ms (or n polls). Grows with the load factor.
+ *   tLower(ms)   lower bound: at least ms must pass. Load only lengthens what it measures: unchanged.
+ *   tWindow(ms)  a bound of a window in a one-shot flow, on the game's own timer: unchanged (moving it
+ *                would test another window); its failures under load are starved frames, met by the
+ *                budgets and settles around it.
+ *   tAbsdiff(ms) how far two measured times may differ. Grows with the factor (a frame lasts longer).
+ *   tFrames(n)   frames expected in a stretch of time. Shrinks with the factor (frames per measured second).
+ *   tSettle(ms)  a fixed wait before a read: waits ms of wall time, then on until the game's own clock
+ *                (loop.time) has moved ms too, so "a frame later" or "past the lockout" holds in game time.
+ * The load factor is the median of the last ~5 one-second samples of the page's mean frame interval (wall
+ * time over frames run, from loop.frame) over 1/60 s, between 1 and 3 (D1: capped). No retry.
+ */
+export function loadFactorFrom(intervals, { idealMs = 1000 / 60, cap = 3 } = {}) {
+  if (!intervals.length) return 1;
+  const s = [...intervals].sort((a, b) => a - b);
+  const mid = s.length >> 1;
+  const median = s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
+  return Math.min(cap, Math.max(1, Math.round((median / idealMs) * 10) / 10));
+}
+
+/** One sample: the mean frame interval between two reads of loop.frame; null across a reload or without a read. */
+export function frameIntervalFrom(prev, cur) {
+  if (!prev || prev.frame === null || cur.frame === null || !Number.isFinite(cur.frame) || cur.frame < prev.frame) return null;
+  const ms = cur.at - prev.at;
+  if (ms <= 0) return null;
+  return ms / Math.max(1, cur.frame - prev.frame);
+}
+
+/** A timing class's value under a load factor (see above). */
+export function scaleTiming(cls, n, factor) {
+  if (cls === 'budget' || cls === 'absdiff') return Math.ceil(n * factor);
+  if (cls === 'frames') return Math.floor(n / factor);
+  if (cls === 'lower' || cls === 'window') return n;
+  throw new Error(`scaleTiming: no timing class ${cls}`);
+}
+
+const timing = { factor: 1, intervals: [], samples: 0, max: 1, sum: 0, readClock: null, timer: null };
+/** Sample the page's frame intervals once a second (Phaser's loop.deltaHistory) into timing.factor. */
+function startLoadSampler(evaluate) {
+  timing.readClock = () => evaluate('globalThis.__flappy?.loop?.time ?? null').catch(() => null);
+  // Frames the page actually ran per wall second (Stage 2 review): Phaser's deltaHistory is smoothed and
+  // capped after every start or resume, so it under-read a busy machine.
+  let prev = null;
+  const sample = async () => {
+    const frame = await evaluate('globalThis.__flappy?.loop?.frame ?? null').catch(() => null);
+    const cur = { frame, at: Date.now() };
+    const interval = frameIntervalFrom(prev, cur);
+    prev = frame === null ? null : cur;
+    if (interval === null) return;
+    timing.intervals = [...timing.intervals, interval].slice(-5); // the last ~5 s
+    timing.factor = loadFactorFrom(timing.intervals);
+    timing.samples += 1;
+    timing.sum += timing.factor;
+    timing.max = Math.max(timing.max, timing.factor);
+  };
+  timing.timer = setInterval(() => { sample(); }, 1000);
+}
+function stopLoadSampler() {
+  clearInterval(timing.timer);
+  timing.timer = null;
+  timing.readClock = null;
+}
+
+const tBudget = (n) => scaleTiming('budget', n, timing.factor);
+const tLower = (ms) => scaleTiming('lower', ms, timing.factor);
+const tWindow = (ms) => scaleTiming('window', ms, timing.factor);
+const tAbsdiff = (ms) => scaleTiming('absdiff', ms, timing.factor);
+const tFrames = (n) => scaleTiming('frames', n, timing.factor);
+const tSettle = async (ms) => {
+  const read = timing.readClock;
+  const t0 = read ? await read() : null;
+  await sleep(ms); // the wall time asked, as before: on an idle machine nothing more
+  if (t0 === null) return;
+  const wallEnd = Date.now() + 3 * ms + 1000;
+  while (Date.now() < wallEnd) {
+    const t = await read();
+    if (t === null || t - t0 >= ms) return;
+    await sleep(Math.min(50, ms));
+  }
+};
+
 function findChrome() {
   const found = CHROME_CANDIDATES.find((p) => existsSync(p));
   if (!found) {
@@ -233,16 +318,33 @@ function findChrome() {
   return found;
 }
 
-/** Launch headless Chrome with remote debugging; returns { proc, port, profile }. */
-function launchChrome() {
-  const port = 9300 + Math.floor(Math.random() * 500);
-  const profile = mkdtempSync(join(tmpdir(), 'flappy-smoke-'));
+/** The port in Chrome's `<profile>/DevToolsActivePort` (first line), or null until Chrome has written a valid one. */
+export function parseDevToolsActivePort(text) {
+  const first = String(text ?? '').split('\n')[0].trim();
+  if (!/^\d+$/.test(first)) return null;
+  const port = Number(first);
+  return port >= 1 && port <= 65535 ? port : null;
+}
+
+/** The temp profile's name prefix: `flappy-smoke-s<slot>-` from FLAPPY_SMOKE_SHARD (a plain number, the slot
+ * smoke_run holds); an unslotted run (bare `npm run smoke`) is `flappy-smoke-u-`, which another run's busy scan refuses. */
+export function profilePrefix(env = process.env) {
+  return /^\d+$/.test(env.FLAPPY_SMOKE_SHARD ?? '') ? `flappy-smoke-s${env.FLAPPY_SMOKE_SHARD}-` : 'flappy-smoke-u-';
+}
+
+/**
+ * Launch headless Chrome with remote debugging on a port the OS picks (port 0), so runs side by side
+ * never collide (plan 75); the port is read back from the profile's DevToolsActivePort.
+ * Returns { proc, port, profile }.
+ */
+async function launchChrome() {
+  const profile = mkdtempSync(join(tmpdir(), profilePrefix()));
   const proc = spawn(
     findChrome(),
     [
       '--headless=new',
       '--mute-audio', // quiet on the machine's speakers; Web Audio still runs, so the sound checks hold
-      `--remote-debugging-port=${port}`,
+      '--remote-debugging-port=0',
       `--user-data-dir=${profile}`,
       '--no-first-run',
       '--disable-gpu',
@@ -253,7 +355,15 @@ function launchChrome() {
     ],
     { stdio: 'ignore' },
   );
-  return { proc, port, profile };
+  const file = join(profile, 'DevToolsActivePort');
+  for (let i = 0; i < 120; i += 1) { // up to 30 s, as connect() waits for the page target
+    let port = null;
+    try { port = parseDevToolsActivePort(readFileSync(file, 'utf8')); } catch { /* not written yet */ }
+    if (port) return { proc, port, profile };
+    if (proc.exitCode !== null) break;
+    await sleep(250);
+  }
+  return { proc, port: null, profile };
 }
 
 /**
@@ -262,6 +372,7 @@ function launchChrome() {
  * sectionName(), for a failed section's report (plan 69).
  */
 async function connect(port, { sectionName = () => 'boot' } = {}) {
+  if (!port) throw new Error('headless_check: Chrome wrote no DevToolsActivePort in 30 s');
   let targets = null;
   for (let i = 0; i < 60 && !targets; i += 1) {
     try {
@@ -343,7 +454,7 @@ export async function run(url = DEFAULT_URL, { only = null, date = null, artifac
   let clockOffset = 0;
   let clockScriptId = null;
   Date.now = () => realNow() + clockOffset;
-  const { proc, port, profile } = launchChrome();
+  const { proc, port, profile } = await launchChrome();
   const failures = [];
   let checks = 0;
   let cdp;
@@ -407,7 +518,8 @@ export async function run(url = DEFAULT_URL, { only = null, date = null, artifac
     if (selected && !selected.has(name)) return;
     await flush(cur); // boot, or the checks between two sections, if any failed there
     const before = checks;
-    ran.push({ name, checks: 0 });
+    console.log(`== section ${name}`); // where each check belongs, for smoke_run's merged shard summary (plan 75)
+    ran.push({ name, checks: 0, t0: realNow() });
     cur = capture(name);
     try {
       await fn();
@@ -421,9 +533,11 @@ export async function run(url = DEFAULT_URL, { only = null, date = null, artifac
       await flush(done);
     }
     ran[ran.length - 1].checks = checks - before;
+    ran[ran.length - 1].s = Math.round((realNow() - ran[ran.length - 1].t0) / 1000);
   };
   try {
     cdp = await connect(port, { sectionName: () => cur.name });
+    startLoadSampler(cdp.evaluate); // the load factor for the timing classes (plan 75, 75.6)
     const { evaluate, exceptions } = cdp;
     // Hermetic input: a controller paired to this machine is visible to headless Chrome too, and
     // its presses would reach the game mid-check. The page sees no pads; the pad checks below go
@@ -590,18 +704,18 @@ export async function run(url = DEFAULT_URL, { only = null, date = null, artifac
       for (let attempt = 0; attempt < 3 && (await playState()) !== 'playing'; attempt += 1) {
         // A settled ready screen: a home()'s restart lands on the next frame, and a start sent before
         // it would open the 📚 popup on the scene being replaced (its shutdown closes the popup).
-        for (let i = 0; i < 20 && (await playState()) !== 'ready'; i += 1) await sleep(100);
-        await sleep(300);
-        for (let i = 0; i < 20 && !(await evaluate(`(() => { const p = __flappy.scene.getScene('Play'); return p.state === 'ready' && !p.launching && !p.fieldResizeWanted && Boolean(p.poop?.body); })()`)); i += 1) await sleep(100);
+        for (let i = 0; i < tBudget(20) && (await playState()) !== 'ready'; i += 1) await sleep(100);
+        await tSettle(300);
+        for (let i = 0; i < tBudget(20) && !(await evaluate(`(() => { const p = __flappy.scene.getScene('Play'); return p.state === 'ready' && !p.launching && !p.fieldResizeWanted && Boolean(p.poop?.body); })()`)); i += 1) await sleep(100);
         await evaluate(`__flappy.scene.getScene('Play').flap(), true`);
         // With 📚 on, the start opens the 📚 popup (plan 26, A2): its Play starts the run, once the
         // popup's click lockout is over.
         if (await introShown()) {
           sawPopup = true;
-          await sleep(TT.retryLockoutMs + 100);
+          await tSettle(TT.retryLockoutMs + 100);
           if (await introShown()) await evaluate(`document.getElementById('edu-intro-play').click(), true`);
         }
-        for (let i = 0; i < 40 && (await playState()) !== 'playing'; i += 1) await sleep(100);
+        for (let i = 0; i < tBudget(40) && (await playState()) !== 'playing'; i += 1) await sleep(100);
       }
       const started = await evaluate(`(() => { const p = __flappy.scene.getScene('Play'); return JSON.stringify({ state: p.state, edu: Boolean(p.runIsEducation) }); })()`).then(JSON.parse);
       if (started.state !== 'playing' || !started.edu || (wantPopup && !sawPopup)) ok(false, `startEducationRun started an education run through the 📚 popup (${JSON.stringify({ ...started, wantPopup, sawPopup })})`);
@@ -615,7 +729,7 @@ export async function run(url = DEFAULT_URL, { only = null, date = null, artifac
       const pt = await evaluate(`(() => { const r = __flappy.canvas.getBoundingClientRect(); const s = __flappy.scale; return JSON.stringify({ x: r.left + ${x} * r.width / s.width, y: r.top + ${y} * r.height / s.height }); })()`).then(JSON.parse);
       await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: pt.x, y: pt.y, button: 'left', clickCount: 1 });
       await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: pt.x, y: pt.y, button: 'left', clickCount: 1 });
-      await sleep(250);
+      await tSettle(250);
     };
     // The 📚 quiz's sounds, spied on: listen() starts a fresh list of what plays (Play.playSample's
     // samples as 'sample:<key>', the synth's score and hazard as 'sfx:<name>'), heard() takes the
@@ -634,18 +748,18 @@ export async function run(url = DEFAULT_URL, { only = null, date = null, artifac
     const lobbyToRace = async (names = ['P1', 'P2']) => {
       const VS = `__flappy.scene.getScene('Versus')`;
       const PANEL = `import('./src/ui/tournamentPanel.js')`;
-      for (let i = 0; i < 40 && !(await evaluate(`__flappy.scene.isActive('Versus') && ${VS}.match.status === 'lobby' && Boolean(document.getElementById('tour-start'))`)); i += 1) await sleep(100);
+      for (let i = 0; i < tBudget(40) && !(await evaluate(`__flappy.scene.isActive('Versus') && ${VS}.match.status === 'lobby' && Boolean(document.getElementById('tour-start'))`)); i += 1) await sleep(100);
       await evaluate(`Promise.all([import('./src/tournament.js'), import('./src/logic.js'), ${PANEL}]).then(([t, l, p]) => { let tour = t.createTournament(${JSON.stringify(names)}.map((name) => ({ name, playerId: null, guest: true })), l.createRng(1)); if (tour.order[0] !== 0) tour = t.reseed(tour, 0, 1); __flappy.registry.set('tournament', { tour, matchId: null }); p.openTournamentPanel({ game: __flappy, locale: 'en', play: __flappy.scene.getScene('Play') }); document.getElementById('tour-play').click(); document.getElementById('tour-upnext-play').click(); return true; })`); // Play opens Up next (plan 74, 1.5), whose Play starts the race
-      for (let i = 0; i < 60; i += 1) {
+      for (let i = 0; i < tBudget(60); i += 1) {
         if (await evaluate(`__flappy.scene.isActive('Versus') && ${VS}.match.status === 'join' && Boolean(${VS}.match.tournament) && __flappy.scene.getScene('Play').match === ${VS}.match`)) return true;
-        await sleep(100);
+        await tSettle(100);
       }
       return false;
     };
     // Leave a two-player session for single player: close the panel, forget the tournament, Versus.leave().
     const leaveVersus = async () => {
       await evaluate(`import('./src/ui/tournamentPanel.js').then((m) => (m.closeTournamentPanel(), __flappy.registry.remove('tournament'), __flappy.scene.getScene('Versus').leave(), true))`);
-      for (let i = 0; i < 40 && !(await evaluate(`!__flappy.scene.isActive('Versus') && __flappy.scene.getScene('Play').state === 'ready'`)); i += 1) await sleep(100);
+      for (let i = 0; i < tBudget(40) && !(await evaluate(`!__flappy.scene.isActive('Versus') && __flappy.scene.getScene('Play').state === 'ready'`)); i += 1) await sleep(100);
     };
 
     await section('home', async () => {
@@ -1285,7 +1399,7 @@ export async function run(url = DEFAULT_URL, { only = null, date = null, artifac
       // Plan 35, 2.3: the sounds no run needs at once (the quiz's books, the sparkle, the bubble's pop, the
       // two-player flush) load after Play's first frame instead of holding the splash; they are in within 5 s.
       {
-        const lazy = await evaluate(`new Promise((res) => { const keys = ['book-open', 'book-flip', 'book-close', 'sparkle', 'bubble-pop', 'flush']; const t0 = Date.now(); const tick = () => { const v = keys.map((k) => __flappy.cache.audio.exists(k)); if (v.every(Boolean) || Date.now() - t0 > 5000) res(JSON.stringify(v)); else setTimeout(tick, 50); }; tick(); })`).then(JSON.parse);
+        const lazy = await evaluate(`new Promise((res) => { const keys = ['book-open', 'book-flip', 'book-close', 'sparkle', 'bubble-pop', 'flush']; const t0 = Date.now(); const tick = () => { const v = keys.map((k) => __flappy.cache.audio.exists(k)); if (v.every(Boolean) || Date.now() - t0 > ${tBudget(5000)}) res(JSON.stringify(v)); else setTimeout(tick, 50); }; tick(); })`).then(JSON.parse);
         ok(lazy.every(Boolean), `the six lazy sounds load after Play's first frame (${lazy.join(', ')})`);
       }
       // A run: tap starts it; opening the board mid-run pauses; closing leaves it paused.
@@ -1348,7 +1462,7 @@ export async function run(url = DEFAULT_URL, { only = null, date = null, artifac
     const T = await evaluate(`import('./src/config.js').then((m) => JSON.stringify(m.TUNING.beans))`).then(JSON.parse);
     const sampleFart = async () => {
       const samples = [];
-      for (let i = 0; i < 80 && (await evaluate(`${play}.effects.powerActive()`)); i += 1) {
+      for (let i = 0; i < tBudget(80) && (await evaluate(`${play}.effects.powerActive()`)); i += 1) {
         samples.push(await evaluate(`JSON.stringify({ y: ${play}.poop.y, angle: ${play}.poop.angle, fill: ${play}.glow.tintTopLeft, alpha: ${play}.glow.alpha, e: ${play}.effects.powerElapsed() })`).then(JSON.parse));
         await sleep(100);
       }
@@ -1364,9 +1478,9 @@ export async function run(url = DEFAULT_URL, { only = null, date = null, artifac
     // (5 s at most), then settleMs for it to draw (plan 39, 5.2b, AUD-148: 5.1's :8000 failure). press()
     // in the education sections waits out a hold the same way.
     const waitOver = async (settleMs = 300) => {
-      await sleep(TT.deathToOverMs);
-      for (let i = 0; i < 50 && !(await evaluate(`__flappy.scene.isActive('Over')`)); i += 1) await sleep(100);
-      await sleep(settleMs);
+      await tSettle(TT.deathToOverMs);
+      for (let i = 0; i < tBudget(50) && !(await evaluate(`__flappy.scene.isActive('Over')`)); i += 1) await sleep(100);
+      await tSettle(settleMs);
     };
     const [len1, len2, len3] = TT.levels.pipes;
     // Pipe spacing per level (wider on the slow levels 1–2), from the game's own logic.
@@ -1375,7 +1489,7 @@ export async function run(url = DEFAULT_URL, { only = null, date = null, artifac
     const end2 = len1 + len2;
     // Wait for a level break (levels, skip).
     const waitBreak = async () => {
-      for (let i = 0; i < 120; i += 1) {
+      for (let i = 0; i < tBudget(120); i += 1) {
         if (await evaluate(`${play}.state === 'paused' && ${play}.levelBreak`)) return true;
         await sleep(100);
       }
@@ -1502,13 +1616,16 @@ export async function run(url = DEFAULT_URL, { only = null, date = null, artifac
           ok(g1.text === 1 && g2.text === 1 && g2.gv && g2.gd < g2.td && g2.shadow === 0 && g2.gx === g2.tx && Math.abs(g2.gs - g2.ts) < 1e-6, `×2 outline stays crisp: the top layer has no shadow and full alpha, the glow layer sits behind it at the same spot and scale`);
           const place = await evaluate(`JSON.stringify({ left: ${play}.multText.x + ${TT.postbiotic.glowPx}, scoreRight: ${play}.scoreText.x + ${play}.scoreText.width / 2, iconLeft: ${play}.probioticHud.x - ${play}.probioticIcon.displayWidth / 2, y: ${play}.multText.y })`).then(JSON.parse);
           ok(a1 !== a2 && place.left >= place.scoreRight && place.left < place.iconLeft && place.y > TT.hudScoreY, `×2 badge pulses (alpha ${a1.toFixed(2)} → ${a2.toFixed(2)}) right of the score digits, below their centre`);
-          const before = await evaluate(`(() => { const p = ${play}; const top = p.pipes.create(p.poop.x + 160, 100, 'pipe', '__BASE'); top.setOrigin(0.5, 1).setFlipY(true); top.body.setSize(top.frame.width, top.frame.height); top.setVelocityX(-p.scrollSpeed()); top.setData('scoring', true); return p.score; })()`);
+          // Every other unscored pair is held as passed until this pipe scores (75.7: under slow frames a field pair
+          // crossed in the same poll and the check read +4), then released, so the fart below still counts them.
+          const before = await evaluate(`(() => { const p = ${play}; globalThis.__held = p.pipes.getChildren().filter((q) => q.getData('scoring') && !q.getData('passed')); for (const q of globalThis.__held) q.setData('passed', true); const top = p.pipes.create(p.poop.x + 160, 100, 'pipe', '__BASE'); top.setOrigin(0.5, 1).setFlipY(true); top.body.setSize(top.frame.width, top.frame.height); top.setVelocityX(-p.scrollSpeed()); top.setData('scoring', true); return p.score; })()`);
           let pipeHit = null;
           for (let i = 0; i < 60; i += 1) {
             await sleep(50);
             pipeHit = await evaluate(`JSON.stringify({ score: ${play}.score, text: ${play}.pipePopup.text, color: ${play}.pipePopup.style.color, y: ${play}.pipePopup.y })`).then(JSON.parse); // the "+6" may still be above it
             if (pipeHit.score !== before) break;
           }
+          await evaluate(`(() => { const x = ${play}.poop.x; for (const q of globalThis.__held ?? []) if (q.active && q.x > x) q.setData('passed', false); delete globalThis.__held; return true; })()`);
           ok(pipeHit.score === before + 2 && pipeHit.text === '+2' && pipeHit.color === TT.popup.pipeColor && pipeHit.y >= TT.popup.rowY[0] && pipeHit.y <= TT.popup.rowY[1], `a pipe under the postbiotic scores +${pipeHit.score - before} with a ${pipeHit.color} "${pipeHit.text}" under the score (y ${pipeHit.y})`);
           const ended = await evaluate(`(() => { const p = ${play}; p.effects.consumeProbiotic(); p.refreshProbioticHud(); const off = { mult: p.effects.multiplier(), badge: p.multText.visible, icon: p.probioticHud.visible }; p.effects.applyProbiotic(); p.refreshProbioticHud(); return JSON.stringify({ ...off, tex: p.probioticIcon.texture.key }); })()`).then(JSON.parse);
           ok(ended.mult === 1 && !ended.badge && !ended.icon && ended.tex === 'probiotic', `a bacteria hit ends the postbiotic (×${ended.mult}, badge and icon hidden); the next probiotic shows the probiotic icon`);
@@ -1553,12 +1670,12 @@ export async function run(url = DEFAULT_URL, { only = null, date = null, artifac
       ok((await evaluate(`${play}.effects.superReady()`)) === true && chargedFill !== 0xffffff && buttonFill !== 0xffffff, `three beans: rainbow glow (#${chargedFill.toString(16)}) and bean button (#${buttonFill.toString(16)})`);
       await evaluate(`${play}.activatePower(), true`);
       const superDur = await evaluate(`${play}.fartDurationMs`);
-      ok((await evaluate(`${play}.effects.powerActive() && ${play}.effects.powerIsSuper()`)) === true && superDur > TT.beans.normalPowerMs, `three beans fire a super fart that runs the clip (${superDur} ms)`);
+      ok((await evaluate(`${play}.effects.powerActive() && ${play}.effects.powerIsSuper()`)) === true && superDur > tLower(TT.beans.normalPowerMs), `three beans fire a super fart that runs the clip (${superDur} ms)`);
       const sup = await sampleFart();
       const supSettled = sup.filter((s) => s.e > T.centreMs);
       const halo = supSettled.every((s) => s.fill !== 0xffffff && Math.abs(s.alpha - T.superGlowAlpha) < 0.05);
       const supBand = supSettled.every((s) => s.y >= centre - T.waveAmplitudePx - 2 && s.y <= centre + T.waveAmplitudePx + 2 && Math.abs(s.angle) <= T.waveTiltDeg + 0.5);
-      ok(sup.length >= 30 && halo && supBand, `super fart: rainbow halo and wave throughout (${sup.length} samples)`);
+      ok(sup.length >= tFrames(30) && halo && supBand, `super fart: rainbow halo and wave throughout (${sup.length} samples)`);
       const score2 = await evaluate(`${play}.score`);
       ok((await playState()) === 'playing' && score2 - score1 >= 19 && (await evaluate(`${play}.effects.beans()`)) === 0, `super fart: alive, +${score2 - score1} pipes, beans spent`);
       await sleep(100);
@@ -1615,7 +1732,7 @@ export async function run(url = DEFAULT_URL, { only = null, date = null, artifac
         // meanwhile buys nothing.
         const R = TT.shop.reel;
         const waitFor = async (expr, tries) => {
-          for (let i = 0; i < tries; i += 1) {
+          for (let i = 0; i < tBudget(tries); i += 1) {
             if ((await evaluate(expr)) === true) return true;
             await sleep(100);
           }
@@ -1806,7 +1923,7 @@ export async function run(url = DEFAULT_URL, { only = null, date = null, artifac
         const BACK = 'p.items.clear(true, true); p.beans.clear(true, true); p.pipes.clear(true, true); p.course.item = keep.item; p.course.bean = keep.bean; p.level = keep.level; p.pipesSpawned = keep.spawned; p.pipesPassed = keep.passed; p.finishSpawned = keep.fin; p.mysteryPair = keep.box; p.nextGapY = null; p.applyLevel(); p.armKernel();';
         // Spawned in one evaluate, read a frame later (Arcade sizes a new body on its next step), then taken.
         await evaluate(`(() => { const p = ${play}; ${KEEP} globalThis.__keep = keep; p.items.clear(true, true); p.beans.clear(true, true); p.pipes.clear(true, true); p.level = 1; p.applyLevel(); p.nextGapY = null; p.centreNextGap = false; p.finishSpawned = true; p.armKernel(); p.pipesSpawned = ${TT.levels.pipes[0]} - 1; p.spawnPipePair(); const top = p.pipes.getChildren().find((q) => q.getData('scoring')); const it = p.items.getChildren().find((q) => q.getData('kernel')); const gapY = top.y + p.diff.gapHeight / 2; globalThis.__k1 = { pair: p.kernel.pair, n: p.pipesSpawned, has: Boolean(it), dx: it ? it.x - top.x : null, dy: it ? it.y - gapY : null, bob: it?.getData('bob') ?? null, w: it?.displayWidth, kind: it?.getData('kind') ?? null, anim: it?.anims.currentAnim?.key ?? null }; return true; })()`);
-        await sleep(100);
+        await tSettle(100); // 'a frame later': a fixed wait for one game frame (75.1: no frame came under load)
         const k1 = await evaluate(`(() => { const p = ${play}; const keep = globalThis.__keep; const out = globalThis.__k1; const it = p.items.getChildren().find((q) => q.getData('kernel')); out.bw = it?.body.width; const purse0 = p.effects.coins(); if (it) p.collectItem(it); Object.assign(out, { done: p.kernel.done, gained: p.effects.coins() - purse0, purse: p.effects.coins(), saved: ${SAVED} }); ${BACK} return JSON.stringify(out); })()`).then(JSON.parse);
         ok(k1.has && k1.n === TT.levels.pipes[0] && k1.pair === k1.n && Math.abs(k1.dx - TT.coin.firstAfterPipePx) < 1 && Math.abs(k1.dy) < 1 && k1.bob === null && k1.kind === 'coin', `level 1's kernel waits just past its last pair (pair ${k1.n}), ${Math.round(k1.dx)} px on at the pair's gap height, still`);
         ok(k1.w === TT.coin.displayPx && Math.abs(k1.bw - 2 * TT.coin.radius) < 0.5 && k1.anim === 'coin-spin', `kernels are drawn at half size (${k1.w} px) with a hitbox to match (${k1.bw} px across), spinning (${k1.anim})`);
@@ -1890,12 +2007,12 @@ export async function run(url = DEFAULT_URL, { only = null, date = null, artifac
         const pre = await evaluate(`JSON.stringify({ bought: ${play}.runBoxesBought, four: ${play}.fourOfAKind, streak: ${play}.drawStreak })`).then(JSON.parse);
         ok(pre.bought === bought0 + 1 && pre.four && pre.streak.last === 'probiotic' && pre.streak.streak >= 4, `a shop box counts one more 🎰 (${bought0} → ${pre.bought}); four probiotics in a row make 🃏 (streak ${pre.streak.streak})`);
         await evaluate(`(${play}.poop.setVelocityY(0), ${play}.poop.setY(${TT.ceilingHeight + TT.poopRadius - 6}), true)`);
-        for (let i = 0; i < 30 && (await playState()) !== 'dead'; i += 1) await sleep(50);
+        for (let i = 0; i < tBudget(30) && (await playState()) !== 'dead'; i += 1) await sleep(50);
         ok((await evaluate(`${play}.runCeilingHits`)) === 1, 'the run ends on the ceiling: one ☀️ ceiling hit');
       }
       // Let the poop fall and die: the game-over panel carries the run summary.
       await evaluate(`${play}.poop.body.setAllowGravity(true), true`);
-      for (let i = 0; i < 60 && (await playState()) !== 'dead'; i += 1) await sleep(100);
+      for (let i = 0; i < tBudget(60) && (await playState()) !== 'dead'; i += 1) await sleep(100);
       await waitOver(300);
       const over = await evaluate(`JSON.stringify({ dead: ${play}.state === 'dead', active: __flappy.scene.isActive('Over'), counts: __flappy.scene.getScene('Over').children.list.filter((c) => c.type === 'Text' && /^×\\d+$/.test(c.text)).map((c) => c.text), collected: ${play}.collected, pipes: ${play}.pipesPassed })`).then(JSON.parse);
       const runFC = await evaluate(`JSON.stringify([${play}.runFalls, ${play}.runCloseCalls])`).then(JSON.parse);
@@ -1980,7 +2097,7 @@ export async function run(url = DEFAULT_URL, { only = null, date = null, artifac
         const texts = await evaluate(`${over}.children.list.filter((c) => c.type === 'Text').map((c) => c.text)`);
         ok(!texts.some((x) => /Save \/ Load|newTopHint/.test(x)), 'game over no longer shows the save / load hint');
         let file = null;
-        for (let i = 0; i < 30 && !file; i += 1) {
+        for (let i = 0; i < tBudget(100) && !file; i += 1) { // the share card renders off the frame loop: 10 s (75.6)
           await sleep(100);
           file = await evaluate(`(async () => { const o = ${over}; const f = o.shareFile; if (!f) return null; const head = new DataView(await f.slice(16, 24).arrayBuffer()); return JSON.stringify({ name: f.name, type: f.type, size: f.size, w: head.getUint32(0), h: head.getUint32(4), mode: o.shareMode, visible: o.shareButton.getText() === '${shareLabel}' && o.children.list.some((c) => c.type === 'Text' && c.text === '${shareLabel}' && c.visible) }); })()`).then((v) => (v ? JSON.parse(v) : null));
         }
@@ -2047,7 +2164,7 @@ export async function run(url = DEFAULT_URL, { only = null, date = null, artifac
         const pb = await tx('newPersonalBest');
         const saved = await evaluate(`JSON.stringify({ save: localStorage.getItem('flappyPoop.save'), best: localStorage.getItem(${JSON.stringify(TT.bestKey)}) })`).then(JSON.parse);
         const waitUntil = async (expr, tries = 60) => {
-          for (let i = 0; i < tries; i += 1) {
+          for (let i = 0; i < tBudget(tries); i += 1) {
             if (await evaluate(expr)) return true;
             await sleep(100);
           }
@@ -2594,7 +2711,7 @@ export async function run(url = DEFAULT_URL, { only = null, date = null, artifac
         await evaluate(`(() => { const p = ${play}; const top = globalThis.__mvTop; const move = top.getData('move'); move.phase = 0; top.clockMs = move.periodMs / 4 - 250; globalThis.__mvSamples = []; globalThis.__mvSample = () => globalThis.__mvSamples.push([__flappy.loop.time, top.y]); p.events.on('postupdate', globalThis.__mvSample); return true; })()`);
         await sleep(1100);
         const rest = await evaluate(`(() => { ${play}.events.off('postupdate', globalThis.__mvSample); const s = globalThis.__mvSamples; let best = 0; let from = 0; for (let i = 1; i < s.length; i += 1) { if (Math.abs(s[i][1] - s[i - 1][1]) >= 0.05) from = i; best = Math.max(best, s[i][0] - s[from][0]); } return JSON.stringify({ still: Math.round(best), n: s.length, hold: globalThis.__mvTop.getData('move').holdMs }); })()`).then(JSON.parse);
-        ok(rest.hold === TT.pipeMove.holdMs && rest.still >= TT.pipeMove.holdMs + 100, `a moving gap rests at the end of its swing: still for ${rest.still} ms (holdMs ${rest.hold}; a plain sine is still ~190 ms)`);
+        ok(rest.hold === TT.pipeMove.holdMs && rest.still >= tLower(TT.pipeMove.holdMs + 100), `a moving gap rests at the end of its swing: still for ${rest.still} ms (holdMs ${rest.hold}; a plain sine is still ~190 ms)`);
         await evaluate(`(() => { const top = globalThis.__mvTop; globalThis.__mvItem?.destroy(); top.getData('mate').destroy(); top.destroy(); globalThis.__mvTop = globalThis.__mvItem = null; return true; })()`);
         // A moving pair wears the lighter pink: both columns on 'pipe-moving', a still pair on 'pipe'; the same pixel is lighter, not white.
         const shade = await evaluate(`(() => { const t = ${play}.textures; const w = t.get('pipe').getSourceImage().width; const px = (key) => { const c = t.getPixel(Math.floor(w / 2), 600, key, '__BASE'); return c ? [c.red, c.green, c.blue, c.alpha] : null; }; return JSON.stringify({ still: px('pipe'), moving: px('pipe-moving') }); })()`).then(JSON.parse);
@@ -2679,7 +2796,9 @@ export async function run(url = DEFAULT_URL, { only = null, date = null, artifac
           ok(r0.shown && r0.id === 'again', `the game-over ring lands on the glowing Play again by itself under a controller (${r0.id})`);
           await evaluate(`${over}.focus.setIndex(${over}.focus.indexOf('home')), true`); // the walk below starts from Home
           let file = null;
-          for (let i = 0; i < 30 && !file; i += 1) {
+          // The share card renders off the frame loop (a canvas to a file), so a busy CPU slows it while the
+          // frames, and so the load factor, look fine: its own budget is 10 s, scaled as any (75.6).
+          for (let i = 0; i < tBudget(100) && !file; i += 1) {
             await sleep(100);
             file = await evaluate(`Boolean(${over}.shareFile)`);
           }
@@ -2751,10 +2870,14 @@ export async function run(url = DEFAULT_URL, { only = null, date = null, artifac
           const pre0 = (_b, f) => want.poopX + f.lead;
           ok(same(begun.base, fill.xs) && begun.d === fill.distanceSinceSpawn && begun.base[0] === pre0(begun, fill), `a run start pre-fills the wide field: bases at ${begun.base.join(', ')} (first ${fill.lead} px ahead of the poop), cadence from ${begun.d}`);
           ok(begun.xs[0] === edge && begun.xs.every((x, i) => x === begun.base[i] + begun.sweep.o0) && begun.alpha.every((a) => a === 0) && begun.vx.every((v) => v === 0) && begun.tagged && begun.sweep.o0 === edge - fill.xs[0] && begun.sweep.ms === TT.prefill.sweepMs, `the sweep starts with the first pair at the edge (${begun.xs.join(', ')}), invisible and unpowered, o0 ${begun.sweep?.o0} over ${begun.sweep?.ms} ms`);
-          await sleep(TT.prefill.sweepMs / 2);
-          const half = await evaluate(`(() => { const p = ${play}; const t = p.pipes.getChildren().filter((c) => c.getData('scoring')).sort((a, b) => a.getData('sweep').baseX - b.getData('sweep').baseX); return JSON.stringify({ x: t[0].x, alpha: t[0].alpha, elapsed: p.sweep?.elapsed }); })()`).then(JSON.parse);
+          // Halfway on the sweep's own clock, not a wall-clock sleep (75.0 try 1, 75.6: a sleep read after the
+          // sweep had ended); polled finely, so it reads close to the half however slow the frames are.
+          for (let i = 0; i < tBudget(400) && !(await evaluate(`(() => { const w = ${play}.sweep; return !w || w.elapsed >= ${TT.prefill.sweepMs / 2}; })()`)); i += 1) await sleep(5);
+          // Only the swept pairs: under slow frames a fresh pair (normal spawning runs through the sweep) can
+          // already stand at the edge untagged (75.6).
+          const half = await evaluate(`(() => { const p = ${play}; const t = p.pipes.getChildren().filter((c) => c.getData('scoring') && c.getData('sweep')).sort((a, b) => a.getData('sweep').baseX - b.getData('sweep').baseX); return JSON.stringify({ x: t[0].x, alpha: t[0].alpha, elapsed: p.sweep?.elapsed }); })()`).then(JSON.parse);
           ok(half.x < edge && half.x > fill.xs[0] - 400 && half.alpha > 0.05 && half.alpha < 0.95 && half.x > want.W / 2, `mid-sweep (${half.elapsed?.toFixed(0)} ms) the first pair is on its way (x ${half.x.toFixed(0)}, alpha ${half.alpha.toFixed(2)})`);
-          await sleep(TT.prefill.sweepMs / 2 + 300);
+          await tSettle(TT.prefill.sweepMs / 2 + 300);
           const settled = await evaluate(`(() => { const p = ${play}; const t = p.pipes.getChildren().filter((c) => c.getData('scoring')).sort((a, b) => a.x - b.x); return JSON.stringify({ xs: t.map((c) => c.x), alpha: t.map((c) => c.alpha), vx: t.map((c) => c.body.velocity.x), sweep: p.sweep, tagged: p.worldObjects().some((c) => c.getData('sweep')), speed: p.scrollSpeed() }); })()`).then(JSON.parse);
           // The swept pairs keep their exact spacing; a pair the cadence has since spawned at the edge carries a frame's overshoot.
           const gaps = settled.xs.slice(1).map((x, i) => x - settled.xs[i]);
@@ -2913,7 +3036,7 @@ export async function run(url = DEFAULT_URL, { only = null, date = null, artifac
           return W;
         };
         const until = async (expr, tries = 40) => {
-          for (let i = 0; i < tries; i += 1) {
+          for (let i = 0; i < tBudget(tries); i += 1) {
             if (await evaluate(expr)) return true;
             await sleep(100);
           }
@@ -2965,7 +3088,7 @@ export async function run(url = DEFAULT_URL, { only = null, date = null, artifac
         // Plan 74, 1.1: a claimed device's press in the count's perfect window (its last startBoost.preMs,
         // read from the pending step's timer, never a sleep) books its half's start boost, and GO starts it.
         // Both press, so the halves stay level for the checks below.
-        const booked = await evaluate(`new Promise((done) => { const v = ${VS}; const end = performance.now() + 8000; const step = () => { const c = v.countClock; const left = c?.timer?.getRemaining?.(); if (c && c.next === 3 && left < 100) { ${P1}.padDown(${want.select}, 1); ${P2}.flap({ x: 300, y: 700 }); return done(JSON.stringify({ left, status: v.match.status, marks: [${P1}.startMark, ${P2}.startMark] })); } if (performance.now() > end) return done('null'); requestAnimationFrame(step); }; step(); })`).then(JSON.parse);
+        const booked = await evaluate(`new Promise((done) => { const v = ${VS}; const end = performance.now() + ${tBudget(8000)}; const step = () => { const c = v.countClock; const left = c?.timer?.getRemaining?.(); if (c && c.next === 3 && left < ${tWindow(100)}) { ${P1}.padDown(${want.select}, 1); ${P2}.flap({ x: 300, y: 700 }); return done(JSON.stringify({ left, status: v.match.status, marks: [${P1}.startMark, ${P2}.startMark] })); } if (performance.now() > end) return done('null'); requestAnimationFrame(step); }; step(); })`).then(JSON.parse);
         ok(booked && booked.status === 'countdown' && booked.marks.join() === 'booked,booked', `a press from each claimed device ${Math.round(booked?.left)} ms before GO books both start boosts (${booked?.marks?.join(' / ')}); the count runs on`);
         const racing = await until(`${VS}.match.status === 'playing' && ${P1}.state === 'playing' && ${P2}.state === 'playing' && (globalThis.__start = JSON.stringify({ go: ${VS}.countText.visible ? ${VS}.countText.text : null, x: [${P1}.poop.x - ${P1}.poopX, ${P2}.poop.x - ${P2}.poopX], boost: [Boolean(${P1}.boost), Boolean(${P2}.boost)], marks: [${P1}.startMark, ${P2}.startMark] }), true)`, (4 * want.countdownMs + 2500) / 100);
         const startSeen = JSON.parse(await evaluate('globalThis.__start ?? "{}"'));
@@ -3031,7 +3154,7 @@ export async function run(url = DEFAULT_URL, { only = null, date = null, artifac
           return W;
         };
         const until = async (expr, tries = 40) => {
-          for (let i = 0; i < tries; i += 1) {
+          for (let i = 0; i < tBudget(tries); i += 1) {
             if (await evaluate(expr)) return true;
             await sleep(100);
           }
@@ -3044,6 +3167,10 @@ export async function run(url = DEFAULT_URL, { only = null, date = null, artifac
           await pin();
           return racing;
         };
+        // Its own start (75.13): a shard can reach this section straight after one that leaves a game over or a
+        // live run (final, farts), where the serial order had versus-join's ready screen before it.
+        await evaluate(`__flappy.scene.stop('Over'), ${P1}.scene.restart(), true`);
+        for (let i = 0; i < tBudget(40) && (await playState()) !== 'ready'; i += 1) await sleep(100);
         await metrics(1800, 1000);
         await settle(want.W);
         const saveBefore = await evaluate(`localStorage.getItem('flappyPoop.save')`);
@@ -3270,7 +3397,7 @@ export async function run(url = DEFAULT_URL, { only = null, date = null, artifac
         // Plan 74, 1.1: the count's last step is a lock. P2's tap in "1", before the perfect window, is too
         // early: the count runs on, P2 stays ready, and its boost for this GO is spent. Settings then holds the
         // count at "1", and the hold forgets every call.
-        const tooEarly = await evaluate(`new Promise((done) => { const v = ${VS}; const end = performance.now() + 8000; const step = () => { const c = v.countClock; const left = c?.timer?.getRemaining?.(); if (c && c.next === 3 && left > 400 && left < 800) { ${P2}.flap({ x: 100, y: 600 }); return done(JSON.stringify({ left, stage: v.levelStage, counting: v.countText.visible, text: v.countText.text, b: v.isReady(${P2}), mark: ${P2}.startMark, pops: [${P1}.scorePopup.text, ${P2}.scorePopup.text], right: ${P2}.cameras.main.x > 0 && ${P1}.cameras.main.x === 0 })); } if (performance.now() > end) return done('null'); requestAnimationFrame(step); }; step(); })`).then(JSON.parse);
+        const tooEarly = await evaluate(`new Promise((done) => { const v = ${VS}; const end = performance.now() + ${tBudget(8000)}; const step = () => { const c = v.countClock; const left = c?.timer?.getRemaining?.(); if (c && c.next === 3 && left > ${tWindow(400)} && left < ${tWindow(800)}) { ${P2}.flap({ x: 100, y: 600 }); return done(JSON.stringify({ left, stage: v.levelStage, counting: v.countText.visible, text: v.countText.text, b: v.isReady(${P2}), mark: ${P2}.startMark, pops: [${P1}.scorePopup.text, ${P2}.scorePopup.text], right: ${P2}.cameras.main.x > 0 && ${P1}.cameras.main.x === 0 })); } if (performance.now() > end) return done('null'); requestAnimationFrame(step); }; step(); })`).then(JSON.parse);
         await evaluate(`${P1}.handleChrome('settings'), true`);
         ok(tooEarly && tooEarly.stage === 'count' && tooEarly.counting && tooEarly.text === '1' && tooEarly.b && tooEarly.mark === 'spent', `a tap from P2 in "1" (${Math.round(tooEarly?.left)} ms before GO) keeps the count and P2 ready; its boost for this GO is spent (${tooEarly?.mark})`);
         await sleep(200);
@@ -3278,22 +3405,23 @@ export async function run(url = DEFAULT_URL, { only = null, date = null, artifac
         await sleep(want.countdownMs + 400);
         const heldStill = await evaluate(`JSON.stringify({ text: ${VS}.countText.text, a: ${P1}.state, b: ${P2}.state, marks: [${P1}.startMark, ${P2}.startMark] })`).then(JSON.parse);
         ok(heldAt.open && heldAt.text === '1' && heldStill.text === heldAt.text && heldStill.a === 'paused' && heldStill.b === 'paused' && heldStill.marks.every((m) => m === null), `Settings from P1 holds the count at ${heldAt.text} (still ${heldStill.text} a beat later), both halves still waiting, P2's spent call forgotten (${JSON.stringify(heldStill.marks)})`);
-        await evaluate(`__flappy.scene.getScene('Settings').close(), true`);
-        const closedAt = Date.now();
+        // Timed on the match scene's own clock (75.7): its count runs on it, and a frame's delta can reach back
+        // before the close, so a wall clock can read GO a frame early.
+        const closedAt = await evaluate(`__flappy.scene.getScene('Settings').close(), ${VS}.time.now`);
         // The re-shown "1": both press in the perfect window and each books its boost; GO starts both, level.
         const perfect = await evaluate(`new Promise((done) => { const v = ${VS}; const end = performance.now() + 8000; const step = () => { const c = v.countClock; const left = c?.timer?.getRemaining?.(); if (c && c.next === 3 && left < 100) { ${P1}.flap({ x: 100, y: 600 }); ${P2}.flap({ x: 100, y: 600 }); return done(JSON.stringify({ left, stage: v.levelStage, marks: [${P1}.startMark, ${P2}.startMark] })); } if (performance.now() > end) return done('null'); requestAnimationFrame(step); }; step(); })`).then(JSON.parse);
-        const go = await until(`${P1}.state === 'playing' && ${P2}.state === 'playing' && (globalThis.__go = JSON.stringify({ d: [${P1}.distance, ${P2}.distance], levels: [${P1}.level, ${P2}.level], lb: [${P1}.levelBreak, ${P2}.levelBreak], stage: ${VS}.levelStage, status: ${VS}.match.status, shown: ${VS}.countText.visible, text: ${VS}.countText.text, ready: ${VS}.readyHalves.size, boost: [Boolean(${P1}.boost), Boolean(${P2}.boost)], marks: [${P1}.startMark, ${P2}.startMark], pops: [${P1}.scorePopup.text, ${P2}.scorePopup.text] }), [${P1}, ${P2}].forEach((p) => { p.poop.body.setAllowGravity(false); p.poop.setVelocity(0, 0); p.poop.y = 640; p.graceLeftMs = 1e9; }), true)`, (5 * want.countdownMs + 2000) / 100);
-        const elapsed = Date.now() - closedAt;
+        const go = await until(`${P1}.state === 'playing' && ${P2}.state === 'playing' && (globalThis.__go = JSON.stringify({ vt: ${VS}.time.now, d: [${P1}.distance, ${P2}.distance], levels: [${P1}.level, ${P2}.level], lb: [${P1}.levelBreak, ${P2}.levelBreak], stage: ${VS}.levelStage, status: ${VS}.match.status, shown: ${VS}.countText.visible, text: ${VS}.countText.text, ready: ${VS}.readyHalves.size, boost: [Boolean(${P1}.boost), Boolean(${P2}.boost)], marks: [${P1}.startMark, ${P2}.startMark], pops: [${P1}.scorePopup.text, ${P2}.scorePopup.text] }), [${P1}, ${P2}].forEach((p) => { p.poop.body.setAllowGravity(false); p.poop.setVelocity(0, 0); p.poop.y = 640; p.graceLeftMs = 1e9; }), true)`, (5 * want.countdownMs + 2000) / 100);
         const started = JSON.parse(await evaluate('globalThis.__go'));
+        const elapsed = Math.round(started.vt - closedAt);
         const earlyText = await evaluate(`import('./src/i18n.js').then((m) => m.t('en', 'versusTooEarly'))`);
         const perfectText = await evaluate(`import('./src/i18n.js').then((m) => m.t('en', 'versusPerfectStart'))`);
         ok(tooEarly?.right && tooEarly.pops[1] === earlyText && tooEarly.pops[0] !== earlyText && started.pops?.[1] === perfectText, `the calls show on the right half (P2's): "${tooEarly?.pops?.[1]}" at the early tap, "${started.pops?.[1]}" at GO; P1 never got "${earlyText}"`);
         ok(perfect && perfect.stage === 'count' && perfect.marks.join() === 'booked,booked' && started.boost?.every(Boolean) && started.marks?.every((m) => m === null), `a press from each half ${Math.round(perfect?.left)} ms before GO books its boost (${perfect?.marks?.join(' / ')}); GO starts both (${JSON.stringify(started.boost)})`);
-        ok(go && elapsed >= want.countdownMs && started.levels[0] === 2 && started.levels[1] === 2 && !started.lb[0] && !started.lb[1] && started.stage === null && started.ready === 0 && started.shown && started.text === 'GO!' && started.status === 'playing' && Math.abs(started.d[0] - started.d[1]) < 1, `GO starts level 2 on both halves together as it shows, ${elapsed} ms after Settings closed (distances ${started.d.map((d) => d.toFixed(1)).join(' / ')})`);
+        ok(go && elapsed >= tLower(want.countdownMs) && started.levels[0] === 2 && started.levels[1] === 2 && !started.lb[0] && !started.lb[1] && started.stage === null && started.ready === 0 && started.shown && started.text === 'GO!' && started.status === 'playing' && Math.abs(started.d[0] - started.d[1]) < 1, `GO starts level 2 on both halves together as it shows, ${elapsed} ms after Settings closed (distances ${started.d.map((d) => d.toFixed(1)).join(' / ')})`);
         ok(await until(`!${VS}.countText.visible`, (want.countdownMs + 800) / 100), 'GO goes after its beat, the level under way');
         const bar3 = [await barNow(P1, P2), await barNow(P2, P1)];
         ok(bar3.every((b) => b.done === null && b.label === b.lv2 && b.fill < 0.5 && b.rival?.relation === 'same'), `GO: both bars moved on to level 2, the markers with them (${JSON.stringify(bar3.map((b) => [b.label, b.fill, b.rival]))})`);
-        await sleep(150);
+        await tSettle(150);
         const ghosts = await evaluate(`JSON.stringify({ v: [${P1}.ghost.visible, ${P2}.ghost.visible], a: [${P1}.ghost.alpha, ${P2}.ghost.alpha], dx: [${P1}.ghost.x - ${P1}.poopX, ${P2}.ghost.x - ${P2}.poopX] })`).then(JSON.parse);
         ok(ghosts.v[0] && ghosts.v[1] && ghosts.a.every((x) => x > 0.3) && ghosts.dx.every((x) => Math.abs(x) < 25), `side by side on the course, each ghost sits on the other's poop (dx ${ghosts.dx.map((x) => x.toFixed(0)).join(' / ')}, alpha ${ghosts.a.map((x) => x.toFixed(2)).join(' / ')})`);
         await pin();
@@ -3318,7 +3446,7 @@ export async function run(url = DEFAULT_URL, { only = null, date = null, artifac
         const totalMs = glideEnd + 2 * R.blinkMs * R.blinkCycles;
         const seed1 = await evaluate(`${VS}.match.seed`);
         await evaluate(`(() => { const a = ${P1}; const b = ${P2}; a.score = 5; b.score = 9; a.pipesPassed = 7; a.pipesSpawned = 7; b.level = 1; b.pipes.clear(true, true); b.items.clear(true, true); b.beans.clear(true, true); b.nextGapY = null; b.pipesPassed = 3; b.pipesSpawned = 3; b.spawnPipePair(); b.spawnPipePair(); b.spawnPipePair(); const [t0, b0] = b.pipes.getChildren(); t0.x = 100; b0.x = 100; for (const q of [t0, b0]) if (q.getData('scoring')) q.setData('passed', true); b.finishSpawned = false; b.spawnFinishLine(); b.effects.spendCoins(b.effects.coins()); b.effects.addCoins(15); b.effects.addBean(); b.effects.addBean(); b.effects.applyProbiotic(); b.graceLeftMs = 0; b.poop.body.setAllowGravity(true); b.die(); return true; })()`);
-        await sleep(120);
+        await tSettle(120);
         const crash = await evaluate(`JSON.stringify({ status: ${VS}.match.status, a: ${P1}.state, b: ${P2}.state, face: ${P2}.poop.texture.key, deaths: ${VS}.match.slots[1].deaths, score: ${P2}.score, slotScore: ${VS}.match.slots[1].score, popup: ${P2}.scorePopup.text, popupShown: ${P2}.scorePopup.alpha > 0, charged: ${P2}.charged, respawning: ${VS}.match.slots[1].respawning, ended: ${VS}.match.slots.map((s) => s.ended), pipes: ${P2}.pipes.getChildren().length, line: Boolean(${P2}.finishLine), over: __flappy.scene.isActive('Over'), vx: ${P2}.pipes.getChildren().map((q) => q.body.velocity.x), coins: ${P2}.effects.coins(), beans: ${P2}.effects.beans(), probiotic: ${P2}.effects.hasProbiotic(), rows: [${P2}.coinIcon.visible, ${P2}.coinText.text, ${P2}.beanIcon.visible] })`).then(JSON.parse);
         ok(crash.status === 'playing' && crash.a === 'playing' && crash.b === 'respawn' && crash.face === 'poop-dead' && crash.deaths === 1 && crash.score === 9 - want.penalty && crash.slotScore === crash.score && crash.popup === `\u2212${want.penalty}` && crash.popupShown && !crash.charged && crash.respawning && !crash.ended[0] && !crash.ended[1] && crash.pipes === 6 && crash.line && !crash.over && crash.vx.every((v) => v === 0), `P2's crash: the match plays on (status ${crash.status}, P1 ${crash.a}), P2 is ${crash.b} with its ${crash.face} face, 1 death, score 9 → ${crash.score} (popup ${crash.popup}), its world halted (${crash.pipes} pipes still there, velocities 0)`);
         ok(crash.coins === 13 && crash.beans === 0 && !crash.probiotic && crash.rows[0] && crash.rows[1] === '×13' && !crash.rows[2], `the crash keeps 90 % of P2's coins, rounded down (15 → ${crash.coins}), and takes its beans and probiotic`);
@@ -3497,12 +3625,15 @@ export async function run(url = DEFAULT_URL, { only = null, date = null, artifac
           return W;
         };
         const until = async (expr, tries = 40) => {
-          for (let i = 0; i < tries; i += 1) {
+          for (let i = 0; i < tBudget(tries); i += 1) {
             if (await evaluate(expr)) return true;
             await sleep(100);
           }
           return false;
         };
+        // Its own start (75.13), as versus-match's: a shard can reach it straight after a game over or a live run.
+        await evaluate(`__flappy.scene.stop('Over'), ${P1}.scene.restart(), true`);
+        for (let i = 0; i < tBudget(40) && (await playState()) !== 'ready'; i += 1) await sleep(100);
         await metrics(1800, 1000);
         await settle(want.W);
         await evaluate(`${P1}.toggleVersus(), ${P1}.launch(), true`);
@@ -3514,7 +3645,7 @@ export async function run(url = DEFAULT_URL, { only = null, date = null, artifac
         await evaluate(`[${P1}, ${P2}].forEach((p) => { p.poop.body.setAllowGravity(false); p.poop.setVelocity(0, 0); p.poop.y = 640; p.graceLeftMs = 1e9; }), true`);
         const place = (d1, d2, extra = '') => evaluate(`(() => { const a = ${P1}; const b = ${P2}; a.distance = ${d1}; b.distance = ${d2}; b.poop.y = 500; b.poop.setAngle(12); ${extra} a.publishSlot(); b.publishSlot(); return true; })()`);
         await place(1000, 1300, "b.setPoopTexture('poop-falling');");
-        await sleep(150);
+        await tSettle(150);
         // The halves update one after the other, so a ghost reads the other's distance up to a frame late: a few px of slack.
         const g1 = await evaluate(`JSON.stringify({ a: { v: ${P1}.ghost.visible, x: ${P1}.ghost.x, y: ${P1}.ghost.y, angle: ${P1}.ghost.angle, alpha: ${P1}.ghost.alpha, tex: ${P1}.ghost.texture.key, poopX: ${P1}.poopX }, b: { v: ${P2}.ghost.visible, x: ${P2}.ghost.x, alpha: ${P2}.ghost.alpha, poopX: ${P2}.poopX, angle: ${P2}.poop.angle, tex: ${P2}.poop.texture.key } })`).then(JSON.parse);
         const near = (a, b, tol) => Math.abs(a - b) <= tol;
@@ -3610,7 +3741,7 @@ export async function run(url = DEFAULT_URL, { only = null, date = null, artifac
         const metrics = (width, height) => cdp.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
         const want = await evaluate(`${L}.then(([l, c]) => JSON.stringify({ W: l.fieldWidth(1800, 1000, c.FIELD), countdownMs: c.TUNING.versus.countdownMs, last: c.TUNING.levels.lastLevel, table: c.TUNING.tournament.levelPipes, end1: c.TUNING.tournament.levelPipes[0], end: l.levelEnd(c.TUNING.levels.lastLevel, l.withLevelPipes(c.TUNING, c.TUNING.tournament.levelPipes)), deathMs: c.TUNING.deathToOverMs, lockout: c.TUNING.retryLockoutMs, syncMs: c.TUNING.versus.levelSyncDelayMs }))`).then(JSON.parse);
         const until = async (expr, tries = 40) => {
-          for (let i = 0; i < tries; i += 1) {
+          for (let i = 0; i < tBudget(tries); i += 1) {
             if (await evaluate(expr)) return true;
             await sleep(100);
           }
@@ -3958,7 +4089,7 @@ export async function run(url = DEFAULT_URL, { only = null, date = null, artifac
         const DAY2 = '2026-11-09';
         const keys = await evaluate(`import('./src/config.js').then((m) => JSON.stringify([m.LEADERBOARD.dailyKey, m.LEADERBOARD.dailyQueueKey]))`).then(JSON.parse);
         const waitFor = async (expr, tries = 60) => {
-          for (let i = 0; i < tries; i += 1) {
+          for (let i = 0; i < tBudget(tries); i += 1) {
             if (await evaluate(expr)) return true;
             await sleep(100);
           }
@@ -4291,7 +4422,7 @@ export async function run(url = DEFAULT_URL, { only = null, date = null, artifac
       const P = `__flappy.scene.getScene('Play')`;
       const ST = `__flappy.scene.getScene('Stats')`;
       const waitFor = async (expr, tries = 60) => {
-        for (let i = 0; i < tries; i += 1) {
+        for (let i = 0; i < tBudget(tries); i += 1) {
           if (await evaluate(`Boolean(${expr})`)) return true;
           await sleep(100);
         }
@@ -5387,26 +5518,26 @@ export async function run(url = DEFAULT_URL, { only = null, date = null, artifac
         // a revive's and the bonus quiz's right answers, which pay nothing, still ding).
         const { listen, heard, unlisten } = quizSounds;
         // Plan 35, 2.3: these load after Play's first frame, not in Boot; wait for them (at most 5 s).
-        const loaded = await evaluate(`new Promise((res) => { const keys = ['book-open', 'book-flip', 'book-close', 'sparkle']; const t0 = Date.now(); const tick = () => { const v = keys.map((k) => __flappy.cache.audio.exists(k)); if (v.every(Boolean) || Date.now() - t0 > 5000) res(JSON.stringify(v)); else setTimeout(tick, 50); }; tick(); })`).then(JSON.parse);
+        const loaded = await evaluate(`new Promise((res) => { const keys = ['book-open', 'book-flip', 'book-close', 'sparkle']; const t0 = Date.now(); const tick = () => { const v = keys.map((k) => __flappy.cache.audio.exists(k)); if (v.every(Boolean) || Date.now() - t0 > ${tBudget(5000)}) res(JSON.stringify(v)); else setTimeout(tick, 50); }; tick(); })`).then(JSON.parse);
         ok(loaded.every(Boolean), `Play's lazy load brought the four quiz sounds in (${loaded.join(', ')})`);
         await listen();
         await reopen();
         const sOpen = await heard();
         ok(sOpen.join() === 'sample:book-open', `opening the quiz plays the book opening, and no page turn (${sOpen.join(', ')})`);
         await evaluate(`(() => { const q = ${Q}; q.choose(q.order.indexOf('answer')); return true; })()`);
-        await sleep(150);
+        await tSettle(150);
         const sRight = await heard();
         ok(sRight.join() === 'sample:coin', `a right answer in a break makes one sound, the coin's, with no ding (${sRight.join(', ')})`);
         await evaluate(`${Q}.rightBtn.press(), true`); // Next
-        await sleep(200);
+        await tSettle(200);
         const sFlip = await heard();
         ok(sFlip.join() === 'sample:book-flip', `Next turns a page (${sFlip.join(', ')})`);
         await evaluate(`(() => { const q = ${Q}; q.choose(q.order.findIndex((k) => k !== 'answer')); return true; })()`);
-        await sleep(150);
+        await tSettle(150);
         const sWrong = await heard();
         ok(sWrong.join() === 'sfx:hazard', `a wrong answer sounds like the bad bacteria (${sWrong.join(', ')})`);
         await evaluate(`${Q}.closeBtn.emit('pointerdown'), true`); // the ✕
-        await sleep(300);
+        await tSettle(300);
         const sClose = await heard();
         ok(sClose.join() === 'sample:book-close' && !(await evaluate(`__flappy.scene.isActive('Quiz')`)), `the ✕ shuts the book (${sClose.join(', ')})`);
         await unlisten();
@@ -5721,7 +5852,7 @@ export async function run(url = DEFAULT_URL, { only = null, date = null, artifac
         const st1 = await waitPlaying();
         const took = Date.now() - flown;
         const after1 = await settled();
-        ok(st1 === 'playing' && after1.hold === null && took < TT.education.reviveBlinkMs + 800, `play resumes by itself ${took} ms after Fly on (the blink is ${TT.education.reviveBlinkMs} ms; the glide and the full blinks took 2200)`);
+        ok(st1 === 'playing' && after1.hold === null && took < tBudget(TT.education.reviveBlinkMs + 800), `play resumes by itself ${took} ms after Fly on (the blink is ${TT.education.reviveBlinkMs} ms; the glide and the full blinks took 2200)`);
         ok(!after1.finish && after1.pipes > 0 && after1.vx > 0 && !after1.filled, `with pairs still to come the field holds pairs and no finish line, now scrolling (${after1.pipes} pipe parts, ${Math.round(after1.vx)} px/s)`);
 
         // A full streak: everything the crash took comes back, and play goes on. Its sounds (plan 22,
@@ -5848,9 +5979,15 @@ export async function run(url = DEFAULT_URL, { only = null, date = null, artifac
         await answer(true); // nothing lost: revived at once, and the field cleared and refilled under the card
         const near1 = await lineNow();
         ok(near0.x !== null && near1.state === 'respawn' && near1.filled && near1.spawned && near1.x === near0.x, `a finish line a short way ahead survives the revive's clear (x ${near0.x} → ${near1.x}, ${Math.round(near0.x - near0.poopX)} px ahead)`);
+        // Read in the page on the first frame that plays, before that frame's physics (75.7: a read after the
+        // round trips came after the poop had already collected it under slow frames).
+        await evaluate(`(() => { const p = ${play}; globalThis.__armed = null; const f = () => { if (p.state !== 'playing') return; const k = p.kernel; const l = p.finishLine; globalThis.__armed = { x: l ? l.x : null, poopX: p.poop.x, kernelX: k?.item?.active ? k.item.x : null, kernelDone: Boolean(k?.done) }; p.events.off('preupdate', f); }; p.events.on('preupdate', f); return true; })()`);
         await press('rightBtn'); // Fly on
         await waitPlaying();
-        const armed = await lineNow(); // right after Fly on, before it can be collected (plan 24, AUD-016)
+        // The listener fills on the first frame after Play's update sets 'playing', which waitPlaying can see
+        // a frame before it: wait for the record itself (Stage 2 review).
+        for (let i = 0; i < tBudget(40) && !(await evaluate('Boolean(globalThis.__armed)')); i += 1) await sleep(50);
+        const armed = await evaluate('JSON.stringify(globalThis.__armed)').then(JSON.parse); // right after Fly on, before it can be collected (plan 24, AUD-016)
         await hover();
         const near2 = await lineNow();
         ok(!armed.kernelDone && armed.kernelX !== null && armed.kernelX >= armed.poopX && armed.kernelX < armed.x - halfLine, `the cleared kernel is re-armed before the line (kernel ${armed.kernelX === null ? 'none' : Math.round(armed.kernelX)}, the line's near edge ${Math.round(armed.x - halfLine)})`);
@@ -6038,20 +6175,26 @@ export async function run(url = DEFAULT_URL, { only = null, date = null, artifac
         // A revive's Quit warns on every card (plan 26, A2; education-revive checks it): quitQuiz presses it,
         // waits out the hold, and presses again.
         await evaluate(`localStorage.removeItem('flappyPoop.eduSrs'), ${play}.settings.set({ education: true }), true`);
+        // A held button ignores presses; its hold runs on the Quiz scene's own clock, which trails the wall
+        // and the loop clock under slow frames (75.7), so wait for the hold itself, not a fixed time.
+        const unheld = async (btn) => {
+          await tSettle(TT.education.explainMinMs + 200);
+          for (let i = 0; i < tBudget(60) && (await evaluate(`Boolean(${Q}.${btn}?.held)`)); i += 1) await sleep(100);
+        };
         const quitQuiz = async () => {
           await evaluate(`${Q}.leftBtn.press(), true`); // the warning
-          await sleep(TT.education.explainMinMs + 200);
+          await unheld('leftBtn');
           await evaluate(`${Q}.leftBtn.press(), true`); // Quit
         };
 
         // A game over (one miss, then Quit): the tally and the note; nothing to share.
         await startEdu();
         await evaluate(`(() => { const p = ${play}; p.graceLeftMs = 0; p.die(); return true; })()`);
-        for (let i = 0; i < 40 && !(await evaluate(`__flappy.scene.isActive('Quiz') && Boolean(${Q}.card)`)); i += 1) await sleep(100);
+        for (let i = 0; i < tBudget(40) && !(await evaluate(`__flappy.scene.isActive('Quiz') && Boolean(${Q}.card)`)); i += 1) await sleep(100);
         await evaluate(`(() => { const q = ${Q}; q.choose(q.order.findIndex((k) => k !== 'answer')); return true; })()`);
-        await sleep(TT.education.explainMinMs + 200);
+        await unheld('rightBtn');
         await evaluate(`${Q}.rightBtn.press(), true`);
-        await sleep(300);
+        await tSettle(300);
         await quitQuiz();
         await waitOver(500);
         const p1 = await panel();
@@ -6424,7 +6567,7 @@ export async function run(url = DEFAULT_URL, { only = null, date = null, artifac
         await evaluate(`__flappy.registry.set('versus', false), ${play}.settings.set({ education: true }), true`);
         await home();
         const until = async (expr) => {
-          for (let i = 0; i < 60 && !(await evaluate(expr)); i += 1) await sleep(100);
+          for (let i = 0; i < tBudget(60) && !(await evaluate(expr)); i += 1) await sleep(100);
         };
         await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
         await until(`__flappy.scale.width > 1000 && ${play}.state === 'ready' && !${play}.launching`);
@@ -7241,7 +7384,7 @@ export async function run(url = DEFAULT_URL, { only = null, date = null, artifac
       const P = `__flappy.scene.getScene('Play')`;
       const ST = `__flappy.scene.getScene('Stats')`;
       const waitFor = async (expr, tries = 60) => {
-        for (let i = 0; i < tries; i += 1) {
+        for (let i = 0; i < tBudget(tries); i += 1) {
           if (await evaluate(`Boolean(${expr})`)) return true;
           await sleep(100);
         }
@@ -7377,7 +7520,7 @@ export async function run(url = DEFAULT_URL, { only = null, date = null, artifac
       const P = `__flappy.scene.getScene('Play')`;
       const QZ = `__flappy.scene.getScene('Quiz')`;
       const waitFor = async (expr, tries = 80) => {
-        for (let i = 0; i < tries; i += 1) {
+        for (let i = 0; i < tBudget(tries); i += 1) {
           if (await evaluate(`Boolean(${expr})`)) return true;
           await sleep(50);
         }
@@ -7430,12 +7573,14 @@ export async function run(url = DEFAULT_URL, { only = null, date = null, artifac
       ok(held.header === 'Challenge question' && held.lines.includes(`earns you ${reward} corn kernels`) && held.lines.includes('costs up to 5 corn kernels') && held.lines.endsWith('Do you wish to try?'), `the offer says what it pays (${reward}) and costs (up to 5): ${held.lines}`);
       ok(held.square && held.fits.ok, `the offer is its own square card, the sentence ending ${Math.round(held.fits.buttonsTop - held.fits.textBottom)} px above Decline | Try it (plan 34, round 2: ${JSON.stringify(held.fits)})`);
       // Taps and Space do nothing for a moment; P and a hidden page do nothing at all.
-      // The lockout is restarted here, so the presses below land inside it however slow the round trips so far were.
-      const tryBtn = await evaluate(`(() => { const q = ${QZ}; q.openedAt = q.game.loop.time; return JSON.stringify({ x: q.tryBtn.zone.x, y: q.tryBtn.zone.y }); })()`).then(JSON.parse);
+      // The lockout is pushed 5 s ahead here, so the three presses below land inside it however slow each round
+      // trip is (75.7: under load they outlasted a lockout restarted at now, and the Esc declined); it is ended
+      // on the game's clock after them, in place of a wall-clock wait.
+      const tryBtn = await evaluate(`(() => { const q = ${QZ}; q.openedAt = q.game.loop.time + 5000; return JSON.stringify({ x: q.tryBtn.zone.x, y: q.tryBtn.zone.y }); })()`).then(JSON.parse);
       await tapAt(tryBtn.x, tryBtn.y);
       for (const type of ['keyDown', 'keyUp']) await cdp.send('Input.dispatchKeyEvent', { type, key: ' ', code: 'Space', windowsVirtualKeyCode: 32 });
       await evaluate(`${QZ}.input.keyboard.emit('keydown-ESC'), true`); // Esc, ✕ and the pad's B decline only after it too (AUD-067)
-      await sleep(80);
+      await tSettle(80);
       ok(await evaluate(`${QZ}.offering === true && !${QZ}.card && __flappy.scene.isActive('Quiz')`), 'a tap on Try, a Space and an Esc inside the lockout press nothing');
       const art1 = await evaluate(`Boolean(${QZ}.offerArt?.scene && ${QZ}.offerArt.visible)`);
       for (const type of ['keyDown', 'keyUp']) await cdp.send('Input.dispatchKeyEvent', { type, key: 'p', code: 'KeyP', windowsVirtualKeyCode: 80 });
@@ -7444,7 +7589,7 @@ export async function run(url = DEFAULT_URL, { only = null, date = null, artifac
       ok(await evaluate(`${P}.state === 'paused' && ${P}.superQHold && __flappy.scene.isActive('Quiz') && !${P}.pauseText.visible`), 'P and a hidden page change nothing under the offer');
 
       // 3. Decline: the run flies on with a grace; nothing saved, nothing paid.
-      await sleep(TT.retryLockoutMs);
+      await evaluate(`(() => { const q = ${QZ}; q.openedAt = q.game.loop.time - ${TT.retryLockoutMs} - 1; return true; })()`); // the lockout over
       // AUD-068: a controller's ring, shown on the pad's first press (Play calls focus.show), lands on Try it.
       const ringOffer = await evaluate(`(() => { const q = ${QZ}; q.registry.set('padMode', true); q.focus.show(); const id = q.focus.items[q.focus.index]?.id ?? null; q.focus.hide(); q.registry.set('padMode', false); return id; })()`);
       ok(ringOffer === 'try', `on the offer the controller's ring starts on Try it, as Enter / Space (AUD-068: ${ringOffer})`);
@@ -7511,7 +7656,9 @@ export async function run(url = DEFAULT_URL, { only = null, date = null, artifac
       ok(!w.tallyOnOffer, 'the offer shows no run tally, even once the run has answers');
       ok(!w.res.last.correct && w.res.last.lost === 5 && w.after === w.before - 5 && w.res.rec?.state === 'missed' && w.res.rec.dueAt <= Date.now() && w.res.held && w.res.missed.includes(w.open.id) && w.res.tally === w.tally,
         `wrong: −5 🌽 (${w.before} → ${w.after}), saved as missed, Fly on held, not in the run's tally`);
-      await sleep(TT.education.explainMinMs + 100);
+      // The hold runs on the Quiz scene's clock, which trails the wall under slow frames: wait for it (75.7).
+      await tSettle(TT.education.explainMinMs + 100);
+      for (let i = 0; i < tBudget(60) && (await evaluate(`Boolean(${QZ}.rightBtn.held)`)); i += 1) await sleep(100);
       await evaluate(`${QZ}.rightBtn.press(), true`);
       ok(await waitFor(`!__flappy.scene.isActive('Quiz') && ${P}.state === 'playing'`), 'Fly on after the wait: the run goes on');
       await evaluate(`(clearInterval(globalThis.__sqKeep), ${P}.settings.set({ education: false, eduStartLevel: 1 }), __flappy.scene.stop('Quiz'), ${P}.scene.restart(), true)`);
@@ -7534,7 +7681,7 @@ export async function run(url = DEFAULT_URL, { only = null, date = null, artifac
         const t0 = Date.now();
         await cdp.send('Page.navigate', { url: `${url}/?r=${Date.now()}` });
         let st = null;
-        while (Date.now() - t0 < maxMs) {
+        while (Date.now() - t0 < tBudget(maxMs)) {
           await sleep(250);
           st = await pageNow().catch(() => null);
           if (st && until(st)) break;
@@ -7564,7 +7711,7 @@ export async function run(url = DEFAULT_URL, { only = null, date = null, artifac
           `both copies blocked: the splash reads "${both.cont}" with the retry lit, no game (${JSON.stringify(both)})`);
         await evaluate(`(globalThis.__smokeMarker = 1, document.getElementById('splash-continue').click(), true)`);
         let reloaded = false;
-        for (let i = 0; i < 40 && !reloaded; i += 1) {
+        for (let i = 0; i < tBudget(40) && !reloaded; i += 1) {
           await sleep(250);
           reloaded = await evaluate(`globalThis.__smokeMarker === undefined && Boolean(document.querySelector('#splash.failed'))`).catch(() => false);
         }
@@ -7602,7 +7749,7 @@ export async function run(url = DEFAULT_URL, { only = null, date = null, artifac
       // loop runs is only kept. The thrown errors are this section's own page exceptions, taken off the list.
       const P = `__flappy.scene.getScene('Play')`;
       const waitFor = async (expr, tries = 40) => {
-        for (let i = 0; i < tries; i += 1) {
+        for (let i = 0; i < tBudget(tries); i += 1) {
           if ((await evaluate(expr)) === true) return true;
           await sleep(100);
         }
@@ -7811,7 +7958,7 @@ export async function run(url = DEFAULT_URL, { only = null, date = null, artifac
       const OR = `__flappy.scene.getScene('OnlineRace')`;
       const ex0 = exceptions.length;
       const until = async (expr, ms = 8000) => {
-        const end = Date.now() + ms;
+        const end = Date.now() + tBudget(ms);
         while (Date.now() < end) {
           if (await evaluate(expr)) return true;
           await sleep(50);
@@ -7911,7 +8058,7 @@ export async function run(url = DEFAULT_URL, { only = null, date = null, artifac
         ok(await until(`!${P}.levelBreak && ${P}.state === 'playing'`, 5000), 'GO: the host left its break');
         const rb2 = await raceBar();
         ok(rb2.done === null && rb2.label === rb2.lv2 && rb2.fill < 0.5, `GO: the host's bar moved on to level 2 (${JSON.stringify(rb2)})`);
-        ok(await until(`__race.bot.beginAt !== null`, 1000) && Math.abs((await evaluate('__race.bot.beginAt')) - go) < 50, `the guest began within a frame of the server GO (${(await evaluate('__race.bot.beginAt')) - go} ms)`);
+        ok(await until(`__race.bot.beginAt !== null`, 1000) && Math.abs((await evaluate('__race.bot.beginAt')) - go) < tAbsdiff(50), `the guest began within a frame of the server GO (${(await evaluate('__race.bot.beginAt')) - go} ms)`);
         await pin();
         ok(await until(`__race.bot.finalAt !== null`, 3000) && (await until(`__race.log.some((l) => l.startsWith('A> first') && l.includes('"seat":"guest"'))`, 1500)), 'the guest crossed the final line first and the host gave it the line');
         await sleep(600);
@@ -7997,7 +8144,7 @@ export async function run(url = DEFAULT_URL, { only = null, date = null, artifac
       const OR = `__flappy.scene.getScene('OnlineRace')`;
       const ex0 = exceptions.length;
       const until = async (expr, ms = 8000) => {
-        const end = Date.now() + ms;
+        const end = Date.now() + tBudget(ms);
         while (Date.now() < end) {
           if (await evaluate(expr)) return true;
           await sleep(50);
@@ -8255,7 +8402,7 @@ export async function run(url = DEFAULT_URL, { only = null, date = null, artifac
       for (let i = 0; i < 120 && (await playState().catch(() => null)) !== 'ready'; i += 1) await sleep(500);
       const ex0 = exceptions.length;
       const until = async (expr, ms = 5000) => {
-        const end = Date.now() + ms;
+        const end = Date.now() + tBudget(ms);
         while (Date.now() < end) {
           if (await evaluate(expr)) return true;
           await sleep(50);
@@ -8360,7 +8507,7 @@ export async function run(url = DEFAULT_URL, { only = null, date = null, artifac
       for (let i = 0; i < 120 && (await playState().catch(() => null)) !== 'ready'; i += 1) await sleep(500);
       const ex0 = exceptions.length;
       const until = async (expr, ms = 5000) => {
-        const end = Date.now() + ms;
+        const end = Date.now() + tBudget(ms);
         while (Date.now() < end) {
           if (await evaluate(expr)) return true;
           await sleep(50);
@@ -8465,7 +8612,7 @@ export async function run(url = DEFAULT_URL, { only = null, date = null, artifac
       for (let i = 0; i < 120 && (await playState().catch(() => null)) !== 'ready'; i += 1) await sleep(500);
       const ex0 = exceptions.length;
       const until = async (expr, ms = 5000) => {
-        const end = Date.now() + ms;
+        const end = Date.now() + tBudget(ms);
         while (Date.now() < end) {
           if (await evaluate(expr)) return true;
           await sleep(50);
@@ -8571,7 +8718,7 @@ export async function run(url = DEFAULT_URL, { only = null, date = null, artifac
       const ART = await evaluate(`import('./src/advent.js').then((m) => JSON.stringify(m.ADVENT_ART))`).then(JSON.parse);
       const files = Object.keys(ART.files);
       const until = async (expr, tries = 60, ms = 100) => {
-        for (let i = 0; i < tries; i += 1) {
+        for (let i = 0; i < tBudget(tries); i += 1) {
           if (await evaluate(expr).catch(() => false)) return true;
           await sleep(ms);
         }
@@ -8710,8 +8857,11 @@ export async function run(url = DEFAULT_URL, { only = null, date = null, artifac
       // A fart: the stock key stays poop-fart while the two hatted fart frames alternate on the stink frames' clock.
       await evaluate(`(() => { const p = ${play}; p.effects.addBean(); p.effects.addBean(); p.setCharged(true); p.activatePower(); return true; })()`);
       const farts = [];
+      // Stops once both frames have shown (75.13): on a busy machine each read is slow, and twelve of them
+      // outlasted the fart, so the crash below landed in the stink that follows it.
       for (let i = 0; i < 12; i += 1) {
         farts.push(await evaluate(`${play}.poopStockKey + '|' + ${play}.poop.texture.key`));
+        if (new Set(farts.map((f) => f.split('|')[1])).size >= 2) break;
         await sleep(TT.beans.stinkFrameMs / 2);
       }
       const shownFarts = new Set(farts.filter((f) => f.startsWith('poop-fart|')).map((f) => f.split('|')[1]));
@@ -8868,7 +9018,7 @@ export async function run(url = DEFAULT_URL, { only = null, date = null, artifac
       const r3 = await pickNow();
       ok(r3.choice === null && r3.seenKey === null && pool.includes(r3.sun) && r3.homeDot, `with both keys removed a reload brings back the changing 🎅 (${r3.sun}) and the home dot`);
       const perfDec = await perfRun(6000);
-      ok(Boolean(perfDec?.frames > 60), `?perf on ${dec}: ${perfLine(perfDec)}`);
+      ok(Boolean(perfDec?.frames > tFrames(60)), `?perf on ${dec}: ${perfLine(perfDec)}`);
       const vDec = await versusPerf(6000);
       ok(vDec.racing && vDec.snow === `${TT.advent.snow.count},${TT.advent.snow.count}` && Boolean(vDec.s?.frames > 60), `?perf on ${dec}, a two-player race (snow ${vDec.snow}): ${perfLine(vDec.s)}`);
       ok(vDec.racing && vDec.lit === 'lit,lit', `a two-player race on ${dec}: fairy lights along both halves' ceilings, each its own field's width, no body (${vDec.lit}) (1c.9)`);
@@ -8892,7 +9042,7 @@ export async function run(url = DEFAULT_URL, { only = null, date = null, artifac
       const perfNov = await perfRun(6000);
       ok(Boolean(perfNov?.frames > 60), `?perf on ${nov}: ${perfLine(perfNov)}`);
       const vNov = await versusPerf(6000);
-      ok(vNov.racing && (date || vNov.snow === '0,0') && Boolean(vNov.s?.frames > 60), `?perf on ${nov}, a two-player race (snow ${vNov.snow}): ${perfLine(vNov.s)}`);
+      ok(vNov.racing && (date || vNov.snow === '0,0') && Boolean(vNov.s?.frames > tFrames(60)), `?perf on ${nov}, a two-player race (snow ${vNov.snow}): ${perfLine(vNov.s)}`);
       if (!date) ok(vNov.racing && vNov.lit === 'none,none', `off season a two-player race has no fairy lights (${vNov.lit})`);
       if (!date) ok(vNov.racing && vNov.floor === 'none,none', `off season a two-player race has no floor snow (${vNov.floor}) (plan 59)`);
       if (vDec.s && vNov.s) console.log(`note: ?perf two-player race, December vs off season: cpu ${vDec.s.cpuMs.toFixed(2)} vs ${vNov.s.cpuMs.toFixed(2)} ms a frame, ${vDec.s.long} vs ${vNov.s.long} long frames, ${vDec.s.fps.toFixed(1)} vs ${vNov.s.fps.toFixed(1)} fps`);
@@ -8921,7 +9071,7 @@ export async function run(url = DEFAULT_URL, { only = null, date = null, artifac
       const ex0 = exceptions.length;
       const T17 = TT.advent;
       const until = async (expr, tries = 60, ms = 100) => {
-        for (let i = 0; i < tries; i += 1) {
+        for (let i = 0; i < tBudget(tries); i += 1) {
           if (await evaluate(expr).catch(() => false)) return true;
           await sleep(ms);
         }
@@ -9396,7 +9546,7 @@ export async function run(url = DEFAULT_URL, { only = null, date = null, artifac
       const ex0 = exceptions.length;
       const TR = TT.trials;
       const until = async (expr, tries = 60, ms = 100) => {
-        for (let i = 0; i < tries; i += 1) {
+        for (let i = 0; i < tBudget(tries); i += 1) {
           if (await evaluate(expr).catch(() => false)) return true;
           await sleep(ms);
         }
@@ -9650,7 +9800,11 @@ export async function run(url = DEFAULT_URL, { only = null, date = null, artifac
       console.log(`artifacts: ${art.dir}`);
       if (art.managed) pruneRuns(tmpdir(), 5);
     }
+    stopLoadSampler();
+    console.log(`timing: load factor mean ${timing.samples ? (timing.sum / timing.samples).toFixed(2) : '1.00'}, max ${timing.max.toFixed(1)} over ${timing.samples} samples`);
     Date.now = realNow;
+    // Each finished section's wall time, for the shard planner's tools/smoke_times.json (plan 75).
+    console.log(`section times (s): ${ran.filter((r) => r.s !== undefined).map((r) => `${r.name} ${r.s}`).join(' · ') || 'none'}`);
     console.log(`\n${checks} checks; by section: ${ran.map((s) => `${s.name} ${s.checks}`).join(' · ') || 'none ran'}`);
     cdp?.close();
     const exited = new Promise((resolve) => proc.once('exit', resolve));
